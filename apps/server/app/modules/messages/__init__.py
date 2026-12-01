@@ -1,9 +1,39 @@
-"""消息模块（M0 仅模型；M1 实现 service/router）。
+"""消息模块（M1-MSG）。
 
-TODO(M1-MSG): 实现发送/seq 分配/幂等/历史分页/已读与领域事件。
-任务清单见仓库根目录 TODO.md 的「M1-MSG · messages 消息模块」。
+对外暴露：Message 模型、MessageService、对外 schema 与领域事件名。
+其他模块请从本文件导入，不要直接引用子模块（架构守卫测试会拦）。
 """
 
+from app.modules.messages.events import (
+    EVENT_MESSAGE_CREATED,
+    EVENT_MESSAGE_READ,
+    EVENT_MESSAGE_RECALLED,
+    MessageCreatedPayload,
+    MessageReadPayload,
+    MessageRecalledPayload,
+)
 from app.modules.messages.models import Message
+from app.modules.messages.repository import MessageRepository
+from app.modules.messages.schemas import (
+    CipherEnvelope,
+    MessageOut,
+    MessagePageOut,
+    MessageSendRequest,
+)
+from app.modules.messages.service import MessageService
 
-__all__ = ["Message"]
+__all__ = [
+    "EVENT_MESSAGE_CREATED",
+    "EVENT_MESSAGE_READ",
+    "EVENT_MESSAGE_RECALLED",
+    "CipherEnvelope",
+    "Message",
+    "MessageCreatedPayload",
+    "MessageOut",
+    "MessagePageOut",
+    "MessageReadPayload",
+    "MessageRecalledPayload",
+    "MessageRepository",
+    "MessageSendRequest",
+    "MessageService",
+]

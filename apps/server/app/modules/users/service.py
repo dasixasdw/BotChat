@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import NotFoundError
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
-from app.modules.users.schemas import UserOut, UserPublic
+from app.modules.users.schemas import PublicKeyOut, UserOut, UserPublic
 
 
 class UserService:
@@ -38,6 +38,20 @@ class UserService:
     async def get_public(self, user_id: uuid.UUID) -> UserPublic:
         user = await self.get_by_id(user_id)
         return UserPublic.model_validate(user)
+
+    async def set_public_key(self, user: User, *, public_key: str, algorithm: str) -> PublicKeyOut:
+        """保存本机公钥（覆盖式；同一用户换设备即换钥）。"""
+        updated = await self._repo.set_public_key(user, public_key=public_key, algorithm=algorithm)
+        return PublicKeyOut(user_id=updated.id, public_key=public_key, algorithm=algorithm)
+
+    async def get_public_key(self, user_id: uuid.UUID) -> PublicKeyOut:
+        """取某个用户的公钥（客户端加密前需要）。"""
+        user = await self.get_by_id(user_id)
+        if not user.public_key or not user.key_algorithm:
+            raise NotFoundError("该用户尚未上报公钥")
+        return PublicKeyOut(
+            user_id=user.id, public_key=user.public_key, algorithm=user.key_algorithm
+        )
 
     @staticmethod
     def to_out(user: User) -> UserOut:

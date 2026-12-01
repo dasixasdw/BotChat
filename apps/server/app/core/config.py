@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = 30
     single_device_login: bool = True
 
+    # --- 消息 ---
+    #: 消息可撤回时限（秒）；超时后只能由 owner/admin 处理
+    message_recall_window_seconds: int = 120
+
     # --- 实时通信 ---
     ws_handshake_timeout_seconds: float = 5.0
     ws_max_message_bytes: int = 16 * 1024

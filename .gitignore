@@ -57,3 +57,14 @@ apps/desktop/src-tauri/target/
 apps/desktop/dist/
 artifacts/
 deploy/data/
+
+# ---------- 本机环境补充（个人本地，不入库） ----------
+apps/server/.venv312/
+apps/server/.venv*/
+apps/gateway/target/
+*.db-shm
+*.db-wal
+*.db-journal
+botchat-dev.db*
+uv-smoke.db*
+verify.db*

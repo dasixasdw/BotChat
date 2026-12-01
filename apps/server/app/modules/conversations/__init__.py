@@ -1,9 +1,30 @@
-"""会话模块（M0 仅模型；M1 实现 service/router）。
+"""会话模块（M1-CONV）。
 
-TODO(M1-CONV): 实现 repository/service/router、会话列表与未读聚合。
-任务清单见仓库根目录 TODO.md 的「M1-CONV · conversations 会话模块」。
+对外只暴露本文件导出的名字；其他模块请 `from app.modules.conversations import ...`，
+不要直接 import 本包的 models/repository/service 子模块（架构守卫测试会拦）。
 """
 
 from app.modules.conversations.models import Conversation, ConversationMember
+from app.modules.conversations.repository import ConversationRepository
+from app.modules.conversations.schemas import (
+    ConversationCreateRequest,
+    ConversationListOut,
+    ConversationOut,
+    ConversationUpdateRequest,
+    MemberOut,
+    ReadStateOut,
+)
+from app.modules.conversations.service import ConversationService
 
-__all__ = ["Conversation", "ConversationMember"]
+__all__ = [
+    "Conversation",
+    "ConversationCreateRequest",
+    "ConversationListOut",
+    "ConversationMember",
+    "ConversationOut",
+    "ConversationRepository",
+    "ConversationService",
+    "ConversationUpdateRequest",
+    "MemberOut",
+    "ReadStateOut",
+]

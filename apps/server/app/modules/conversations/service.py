@@ -1,0 +1,259 @@
+"""会话域业务逻辑：创建（单聊去重）、列表、成员管理、偏好、已读游标。
+
+权限：所有入口先过 `core/authz` 再动数据；非成员 403，会话不存在 404
+（对应 TODO M1-CONV 的验收标准）。
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import authz
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from app.modules.conversations.models import Conversation, ConversationMember
+from app.modules.conversations.repository import ConversationRepository
+from app.modules.conversations.schemas import (
+    ConversationCreateRequest,
+    ConversationListOut,
+    ConversationOut,
+    ConversationUpdateRequest,
+    MemberOut,
+    ReadStateOut,
+)
+from app.modules.users import User, UserService
+
+#: `muted=true` 时的默认免打扰时长
+_DEFAULT_MUTE_HOURS = 8
+
+
+class ConversationService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._repo = ConversationRepository(session)
+        self._users = UserService(session)
+
+    # ----------------------------------------------------------------- 查询
+    async def list_for_user(self, user: User) -> ConversationListOut:
+        rows = await self._repo.list_for_principal("user", user.id)
+        items = [self._to_out(conversation, member) for conversation, member in rows]
+        items.sort(key=lambda item: item.pinned, reverse=True)  # 置顶优先，其余保持时间序
+        return ConversationListOut(items=items, total=len(items))
+
+    async def get_for_user(self, *, user: User, conversation_id: uuid.UUID) -> ConversationOut:
+        conversation, member = await self.require_member(
+            user=user, conversation_id=conversation_id, action="conversation.read"
+        )
+        return self._to_out(conversation, member)
+
+    async def get_members_for_user(
+        self, *, user: User, conversation_id: uuid.UUID
+    ) -> list[MemberOut]:
+        await self.require_member(
+            user=user, conversation_id=conversation_id, action="conversation.read"
+        )
+        members = await self._repo.list_members(conversation_id)
+        return [MemberOut.model_validate(member) for member in members]
+
+    # ----------------------------------------------------------------- 创建
+    async def create(self, *, user: User, payload: ConversationCreateRequest) -> ConversationOut:
+        target_ids = [member_id for member_id in payload.member_ids if member_id != user.id]
+        if not target_ids:
+            msg = "至少要指定一个其他用户"
+            raise ValidationError(msg)
+
+        for target_id in target_ids:
+            target = await self._users.find_by_id(target_id)
+            if target is None:
+                raise NotFoundError(f"用户不存在: {target_id}")
+            if target.status != "active":
+                raise ConflictError(f"用户不可用: {target.display_name}")
+
+        conversation: Conversation
+        if payload.type == "direct":
+            existing = await self._repo.find_direct(user.id, target_ids[0])
+            if existing is not None:  # 幂等：已有单聊直接复用
+                member = await self._repo.get_member(existing.id, "user", user.id)
+                if member is not None:
+                    return self._to_out(existing, member)
+            conversation = await self._repo.create(type_="direct", owner_id=user.id, title=None)
+            await self._repo.add_member(
+                conversation_id=conversation.id,
+                principal_type="user",
+                principal_id=user.id,
+                role="member",
+            )
+            await self._repo.add_member(
+                conversation_id=conversation.id,
+                principal_type="user",
+                principal_id=target_ids[0],
+                role="member",
+            )
+        elif payload.type == "group":
+            conversation = await self._repo.create(
+                type_="group", owner_id=user.id, title=(payload.title or "").strip()
+            )
+            await self._repo.add_member(
+                conversation_id=conversation.id,
+                principal_type="user",
+                principal_id=user.id,
+                role="owner",
+            )
+            for target_id in target_ids:
+                await self._repo.add_member(
+                    conversation_id=conversation.id,
+                    principal_type="user",
+                    principal_id=target_id,
+                    role="member",
+                )
+        else:
+            raise ValidationError(f"暂不支持创建 {payload.type} 会话")
+
+        await self._repo.flush()
+        await self._session.commit()
+        member = await self._repo.get_member(conversation.id, "user", user.id)
+        if member is None:  # pragma: no cover - 创建流程必然写入成员行
+            raise NotFoundError("会话创建后未找到成员记录")
+        return self._to_out(conversation, member)
+
+    # ----------------------------------------------------------------- 更新
+    async def update(
+        self, *, user: User, conversation_id: uuid.UUID, payload: ConversationUpdateRequest
+    ) -> ConversationOut:
+        conversation, member = await self.require_member(
+            user=user, conversation_id=conversation_id, action="conversation.read"
+        )
+
+        if payload.title is not None:
+            authz.require(member.role, "conversation.update")
+            conversation.title = payload.title.strip()
+
+        now = datetime.now(UTC)
+        if payload.pinned is not None:
+            authz.require(member.role, "member.pin")
+            await self._repo.update_member_prefs(
+                member, pinned_at=now if payload.pinned else None, set_pinned=True
+            )
+        if payload.muted is not None:
+            await self._repo.update_member_prefs(
+                member,
+                muted_until=(now + timedelta(hours=_DEFAULT_MUTE_HOURS)) if payload.muted else None,
+                set_muted=True,
+            )
+
+        await self._repo.flush()
+        await self._session.commit()
+        return self._to_out(conversation, member)
+
+    # ----------------------------------------------------------------- 成员
+    async def add_members(
+        self, *, user: User, conversation_id: uuid.UUID, member_ids: list[uuid.UUID]
+    ) -> ConversationOut:
+        conversation, member = await self.require_member(
+            user=user, conversation_id=conversation_id, action="conversation.read"
+        )
+        authz.require(member.role, "conversation.member_add")
+        if conversation.type == "direct":
+            raise ConflictError("单聊不支持添加成员")
+
+        for target_id in member_ids:
+            if await self._repo.get_member(conversation_id, "user", target_id) is not None:
+                continue  # 已在会话中，幂等跳过
+            if await self._users.find_by_id(target_id) is None:
+                raise NotFoundError(f"用户不存在: {target_id}")
+            await self._repo.add_member(
+                conversation_id=conversation_id,
+                principal_type="user",
+                principal_id=target_id,
+                role="member",
+            )
+        await self._repo.flush()
+        await self._session.commit()
+        return self._to_out(conversation, member)
+
+    async def remove_member(
+        self, *, user: User, conversation_id: uuid.UUID, member_id: uuid.UUID
+    ) -> None:
+        _conversation, member = await self.require_member(
+            user=user, conversation_id=conversation_id, action="conversation.read"
+        )
+        if member_id != user.id:
+            authz.require(member.role, "conversation.member_remove")
+        target = await self._repo.get_member(conversation_id, "user", member_id)
+        if target is None or target.left_at is not None:
+            raise NotFoundError("成员不存在")
+        target.left_at = datetime.now(UTC)
+        await self._repo.flush()
+        await self._session.commit()
+
+    # ----------------------------------------------------------------- 已读
+    async def mark_read(self, *, user: User, conversation_id: uuid.UUID, seq: int) -> ReadStateOut:
+        conversation, member = await self.require_member(
+            user=user, conversation_id=conversation_id, action="message.read"
+        )
+        new_seq = max(member.last_read_seq, min(seq, conversation.last_seq))  # 只前进
+        await self._repo.update_member_prefs(member, last_read_seq=new_seq)
+        await self._session.commit()
+        return ReadStateOut(
+            conversation_id=conversation.id,
+            last_read_seq=new_seq,
+            unread=max(conversation.last_seq - new_seq, 0),
+        )
+
+    # ----------------------------------------------------------------- 供消息模块使用
+    async def allocate_seq(self, conversation_id: uuid.UUID, *, at: datetime) -> int:
+        """在事务内分配会话的下一个 seq（行锁），同步刷新 last_message_at。
+
+        消息模块只通过本方法拿 seq，不直接碰 conversations 表。
+        """
+        conversation = await self._repo.lock(conversation_id)
+        if conversation is None:
+            raise NotFoundError("会话不存在")
+        conversation.last_seq += 1
+        conversation.last_message_at = at
+        await self._repo.flush()
+        return conversation.last_seq
+
+    async def get_member_ids(self, conversation_id: uuid.UUID) -> list[uuid.UUID]:
+        """会话内未退出成员的用户 ID（供 realtime 决定推送对象）。"""
+        members = await self._repo.list_members(conversation_id)
+        return [member.principal_id for member in members if member.left_at is None]
+
+    # ----------------------------------------------------------------- 内部
+    async def require_member(
+        self,
+        *,
+        user: User,
+        conversation_id: uuid.UUID,
+        action: str = "conversation.read",
+    ) -> tuple[Conversation, ConversationMember]:
+        """校验"是成员且具备该动作权限"，返回 (会话, 成员行)。"""
+        conversation = await self._repo.get_active(conversation_id)
+        if conversation is None:
+            raise NotFoundError("会话不存在")
+        member = await self._repo.get_member(conversation_id, "user", user.id)
+        if member is None or member.left_at is not None:
+            raise ForbiddenError("你不是该会话的成员")
+        authz.require(member.role, action)
+        return conversation, member
+
+    @staticmethod
+    def _to_out(conversation: Conversation, member: ConversationMember) -> ConversationOut:
+        now = datetime.now(UTC)
+        return ConversationOut(
+            id=conversation.id,
+            type=conversation.type,
+            title=conversation.title,
+            avatar_url=conversation.avatar_url,
+            owner_id=conversation.owner_id,
+            last_seq=conversation.last_seq,
+            last_message_at=conversation.last_message_at,
+            created_at=conversation.created_at,
+            updated_at=conversation.updated_at,
+            unread=max(conversation.last_seq - member.last_read_seq, 0),
+            my_role=member.role,
+            pinned=member.pinned_at is not None,
+            muted=member.muted_until is not None and member.muted_until > now,
+        )

@@ -287,3 +287,33 @@ VALUES (:id, :conversation_id, :seq, :sender_type, :sender_id, :kind, :content::
 | 单会话消息量 | > 10 万条 | 客户端虚拟滚动 + REST 分页；服务端无需特殊处理 |
 | 历史查询压力 | 读多写少 | 冷热分层：近期热数据留 PG，历史归档到对象存储/数仓（M5+） |
 | 多实例并发写 | 单库连接打满 | 读写分离 + `seq` 分配改造（Redis INCR + 号段），需要时再上 |
+---
+
+## 8. 端到端加密扩展（2026-12 新增，实现分工中的"隐私"要求）
+
+原设计里 messages.content 是**明文 JSONB**；为满足"中心服务器不得保留通信明文"，
+content 的语义改为**客户端加密信封**，列类型（JSON/JSONB）保持不变：
+
+``json
+{
+  "v": 1,
+  "alg": "P256-ECDH-HKDF-SHA256+A256GCM",
+  "body": {"iv": "<base64>", "ct": "<base64>"},
+  "keys": {"<接收者用户ID>": {"epk": "<base64>", "iv": "<base64>", "ct": "<base64>"}}
+}
+``
+
+规则：
+
+1. **服务端不解密**：只校验结构（schemas.CipherEnvelope），明文永远不落库；
+2. **每个接收者一份被包装密钥**（keys），因此消息体积随人数线性增长；
+   群聊大规模时需要 Sender Keys / MLS（列入 M3 演进）；
+3. **撤回清空正文**：status=recalled 且 content={}，历史密文不再保留；
+4. **公钥分发**：users.public_key + users.key_algorithm（迁移
+   20261201_1200_add_user_public_key），接口
+   PUT /api/v1/me/public-key（上报）与 GET /api/v1/users/{id}/public-key（取对方公钥）；
+   私钥只存在客户端本地（桌面端 IndexedDB / 系统钥匙串），**永不提交**；
+5. **代价**：服务端无法做内容检索/敏感词过滤/服务端搜索，这些能力只能下沉到客户端。
+
+> 兼容性：老数据里若存在明文 content，客户端解密会失败；迁移期内前端应把
+> content.text 视为降级展示或直接忽略。本仓库尚无生产数据，故未做双写过渡。

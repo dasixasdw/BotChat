@@ -1,0 +1,190 @@
+"""消息域业务逻辑：发送（seq 分配 / 幂等）、历史分页、离线补拉、撤回。
+
+不可变与隐私约定
+----------------
+- 正文写入后不 UPDATE：撤回只清空 `content` 并置 `status=recalled`；
+- `content` 是端到端加密信封，服务端**只做结构校验**，任何路径都不解密；
+- 离线投递 = 密文入库（本模块）+ 客户端连上后按 `after_seq` 补拉（分页接口）。
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+import structlog
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.errors import ForbiddenError, NotFoundError
+from app.core.events import DomainEvent, get_event_bus
+from app.modules.conversations import ConversationService
+from app.modules.messages.events import (
+    EVENT_MESSAGE_CREATED,
+    EVENT_MESSAGE_RECALLED,
+    MessageCreatedPayload,
+    MessageRecalledPayload,
+)
+from app.modules.messages.models import Message
+from app.modules.messages.repository import MessageRepository
+from app.modules.messages.schemas import (
+    MessageOut,
+    MessagePageOut,
+    MessageSendRequest,
+)
+from app.modules.users import User
+
+logger = structlog.get_logger(__name__)
+
+#: 分页大小
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 100
+
+
+class MessageService:
+    def __init__(self, session: AsyncSession, settings: Settings) -> None:
+        self._session = session
+        self._settings = settings
+        self._repo = MessageRepository(session)
+        self._conversations = ConversationService(session)
+
+    # ----------------------------------------------------------------- 发送
+    async def send(
+        self, *, user: User, conversation_id: uuid.UUID, payload: MessageSendRequest
+    ) -> MessageOut:
+        """发送消息：校验成员 → 幂等查询 → 事务内分配 seq → 入库 → 发事件。"""
+        await self._conversations.require_member(
+            user=user, conversation_id=conversation_id, action="message.send"
+        )
+
+        # 幂等：同一发送者的同一 client_msg_id 只入库一次
+        if payload.client_msg_id:
+            existing = await self._repo.find_by_client_msg_id(
+                sender_type="user",
+                sender_id=user.id,
+                client_msg_id=payload.client_msg_id,
+            )
+            if existing is not None:
+                return MessageOut.model_validate(existing)
+
+        now = datetime.now(UTC)
+        # seq 由 conversations 模块在行锁内分配（并发下不重号）
+        seq = await self._conversations.allocate_seq(conversation_id, at=now)
+
+        message = await self._repo.create(
+            conversation_id=conversation_id,
+            seq=seq,
+            sender_type="user",
+            sender_id=user.id,
+            kind=payload.kind,
+            content=payload.content.model_dump(),  # 只存密文信封
+            client_msg_id=payload.client_msg_id,
+            reply_to_message_id=payload.reply_to_message_id,
+        )
+
+        await self._session.commit()  # 先落库，realtime 才能查到
+        recipients = await self._other_member_ids(conversation_id, user.id)
+        await get_event_bus().publish(
+            DomainEvent(
+                event_type=EVENT_MESSAGE_CREATED,
+                payload=MessageCreatedPayload(
+                    message_id=message.id,
+                    conversation_id=conversation_id,
+                    seq=seq,
+                    sender_type="user",
+                    sender_id=user.id,
+                    kind=message.kind,
+                    content=message.content,
+                    client_msg_id=message.client_msg_id,
+                    created_at=message.created_at,
+                    recipient_ids=recipients,
+                ),
+            )
+        )
+        return MessageOut.model_validate(message)
+
+    # ----------------------------------------------------------------- 历史
+    async def list_page(
+        self,
+        *,
+        user: User,
+        conversation_id: uuid.UUID,
+        before_seq: int | None = None,
+        after_seq: int | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> MessagePageOut:
+        """历史分页 / 离线补拉。
+
+        - `after_seq`：取更新的消息（离线期间收到的密文在这里补拉）
+        - `before_seq`：往前翻历史
+        - 都不传：返回最新一页
+        """
+        conversation, _member = await self._conversations.require_member(
+            user=user, conversation_id=conversation_id, action="message.read"
+        )
+        limit = max(1, min(limit, MAX_LIMIT))
+
+        if after_seq is not None:
+            rows = await self._repo.list_after(conversation_id, after_seq, limit)
+            has_more = len(rows) > limit
+            rows = rows[:limit]
+        else:
+            rows = await self._repo.list_before(conversation_id, before_seq, limit)
+            has_more = len(rows) > limit
+            rows = rows[-limit:] if has_more else rows
+
+        next_before_seq = rows[0].seq if rows else before_seq
+        return MessagePageOut(
+            items=[MessageOut.model_validate(row) for row in rows],
+            has_more=has_more,
+            latest_seq=conversation.last_seq,
+            next_before_seq=next_before_seq,
+        )
+
+    # ----------------------------------------------------------------- 撤回
+    async def recall(self, *, user: User, message_id: uuid.UUID) -> MessageOut:
+        message = await self._repo.get(message_id)
+        if message is None or message.deleted_at is not None:
+            raise NotFoundError("消息不存在")
+
+        _conversation, member = await self._conversations.require_member(
+            user=user, conversation_id=message.conversation_id, action="message.recall"
+        )
+        if message.sender_id != user.id and member.role not in {"owner", "admin"}:
+            raise ForbiddenError("只能撤回自己发送的消息")
+        if message.sender_id == user.id:
+            elapsed = (datetime.now(UTC) - message.created_at).total_seconds()
+            window = self._settings.message_recall_window_seconds
+            if elapsed > window:
+                raise ForbiddenError(f"超过可撤回时限（{window} 秒）")
+
+        # 清空密文正文，保留元数据（审计需要知道"这条被撤回了"）
+        message.content = {}
+        message.status = "recalled"
+        message.edited_at = datetime.now(UTC)
+        await self._repo.flush()
+        await self._session.commit()
+
+        await get_event_bus().publish(
+            DomainEvent(
+                event_type=EVENT_MESSAGE_RECALLED,
+                payload=MessageRecalledPayload(
+                    message_id=message.id,
+                    conversation_id=message.conversation_id,
+                    seq=message.seq,
+                    sender_id=message.sender_id,
+                ),
+            )
+        )
+        return MessageOut.model_validate(message)
+
+    # ----------------------------------------------------------------- 内部
+    async def _other_member_ids(
+        self, conversation_id: uuid.UUID, sender_id: uuid.UUID
+    ) -> list[uuid.UUID]:
+        """会话内除发送者外的用户 ID（供 realtime 决定推送对象）。"""
+        members = await self._conversations.get_member_ids(conversation_id)
+        return [member_id for member_id in members if member_id != sender_id]
+
+
+__all__ = ["DEFAULT_LIMIT", "MAX_LIMIT", "Message", "MessageService"]

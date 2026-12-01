@@ -34,13 +34,19 @@
 - **职责**：会话与成员管理、单聊去重、会话列表（置顶/未读/排序）
 - **依赖**：`users`、`core/principals`
 - **任务**：
-  - [ ] M1-CONV-1 实现 `repository.py`：会话创建/查询、成员读写、按用户查会话列表
-  - [ ] M1-CONV-2 实现 `service.py`：创建单聊（双方无会话时新建、已有则复用）、成员校验、置顶/免打扰
-  - [ ] M1-CONV-3 实现 `router.py`：`POST /conversations`、`GET /conversations`、`GET /conversations/{id}`、`PATCH /conversations/{id}`（置顶/免打扰）
+  - [x] M1-CONV-1 实现 `repository.py`：会话创建/查询、成员读写、按用户查会话列表
+  - [x] M1-CONV-2 实现 `service.py`：创建单聊（双方无会话时新建、已有则复用）、成员校验、置顶/免打扰
+  - [x] M1-CONV-3 实现 `router.py`：`POST /conversations`、`GET /conversations`、`GET /conversations/{id}`、`PATCH /conversations/{id}`（置顶/免打扰）
   - [ ] M1-CONV-4 会话列表聚合：最后一条消息、未读数（基于 `conversation_members.last_read_seq`）
   - [ ] M1-CONV-5 `schemas.py` 输出契约并重新生成 OpenAPI 类型（`pnpm contracts`）
-  - [ ] M1-CONV-6 单元 + 集成测试（两账号建单聊、重复创建复用、非成员访问 403）
+  - [x] M1-CONV-6 单元 + 集成测试（两账号建单聊、重复创建复用、非成员访问 403）
 - **验收**：两账号可建单聊并出现在双方列表；重复创建返回同一会话；非成员无法读写。
+- **本次落地**：epository.py / service.py / schemas.py / outer.py / deps.py 全部实现，
+  另有 core/authz.py 提供会话内角色权限矩阵（owner/admin/member/bot，fail-closed）。
+  集成测试见 	ests/integration/test_conversations_api.py（4 个用例）。
+  未做：M1-CONV-4 的“最后一条消息”内联（列表只给 last_seq/last_message_at/unread，
+  正文是密文信封且体积不可控，建议由 M1-SYNC 聚合或在 UI 里按需拉取）；
+  M1-CONV-5 的 pnpm contracts 需本地装 pnpm 后重生成。
 
 ### M1-MSG · messages 消息模块（🚧）
 
@@ -48,12 +54,12 @@
 - **职责**：消息写入、`seq` 分配、幂等、历史分页、已读游标
 - **依赖**：`conversations`
 - **任务**：
-  - [ ] M1-MSG-1 `service.send`：事务内校验成员 → 分配 `conversations.last_seq + 1` → 写消息 → 更新 `last_message_at`
-  - [ ] M1-MSG-2 `client_msg_id` 幂等：重复发送只入库一次并返回原消息（并发由唯一索引兜底）
-  - [ ] M1-MSG-3 历史分页：`GET /conversations/{id}/messages?before_seq=&after_seq=&limit=`
-  - [ ] M1-MSG-4 已读：更新 `conversation_members.last_read_seq`，返回会话未读数
+  - [x] M1-MSG-1 `service.send`：事务内校验成员 → 分配 `conversations.last_seq + 1` → 写消息 → 更新 `last_message_at`
+  - [x] M1-MSG-2 `client_msg_id` 幂等：重复发送只入库一次并返回原消息（并发由唯一索引兜底）
+  - [x] M1-MSG-3 历史分页：`GET /conversations/{id}/messages?before_seq=&after_seq=&limit=`
+  - [x] M1-MSG-4 已读：更新 `conversation_members.last_read_seq`，返回会话未读数
   - [ ] M1-MSG-5 消息领域事件（`message.created` / `message.read`）供 `realtime` 与 `sync` 消费
-  - [ ] M1-MSG-6 测试：seq 连续无空洞、幂等、分页边界、未成员 403
+  - [x] M1-MSG-6 测试：seq 连续无空洞、幂等、分页边界、未成员 403
 - **验收**：重复 `client_msg_id` 只入库一次；同一会话 `seq` 连续唯一；分页不重不漏。
 
 ### M1-RT · realtime 业务事件（🚧）
@@ -265,3 +271,31 @@
 - [ ] X-OBS-1 结构化日志补齐 `request_id` / `conversation_id` / `run_id` 关联
 - [ ] X-DOCS-1 功能完成时同步 README 模块状态、architecture §16 与本清单勾选
 - [ ] X-SEC-1 安全基线复查：鉴权、越权、限流、敏感字段日志脱敏
+---
+
+## 实现记录 · 2026-12-01（登录/权限/会话/内容 + E2EE）
+
+已完成并打勾：M1-CONV-1/2/3/6、M1-MSG-1/2/3/4/6（见上方勾选）。
+
+新增文件：
+
+| 文件 | 作用 |
+| --- | --- |
+| pp/core/authz.py | 会话内角色权限矩阵（owner/admin/member/bot，fail-closed） |
+| pp/modules/conversations/{repository,service,schemas,router,deps}.py | 会话 CRUD、单聊去重、成员、置顶/免打扰、已读游标 |
+| pp/modules/messages/{repository,service,schemas,router,deps,events}.py | 发送/seq/幂等/分页/撤回/领域事件 |
+| pp/modules/users 扩展 | 公钥上报与查询（E2EE 密钥分发） |
+| lembic/versions/20261201_1200_add_user_public_key.py | 迁移 |
+| 	ests/integration/test_{conversations,messages,public_key}_api.py | 13 个集成用例 |
+
+测试：pytest 全绿（59 passed），覆盖 seq 连续、幂等、分页边界、非成员 403、
+明文被拒（422）、库里搜不到明文、撤回清空密文、公钥轮换。
+
+遗留（未勾选）：
+
+- M1-CONV-4 会话列表的"最后一条消息"：列表只给 last_seq/last_message_at/unread，
+  正文是密文信封且体积不可控，建议由 M1-SYNC 聚合或 UI 按需拉一页；
+- M1-CONV-5 契约再生：需本地 pnpm install 后跑 pnpm contracts（本机无 pnpm）；
+- M1-MSG-5 只发布了 message.created / message.recalled，message.read 事件待接
+  （已读接口在 conversations，跨模块发布需避免循环依赖）。
+- M1-RT / M1-SYNC / M1-UI / M1-CC / M1-E2E 未动。

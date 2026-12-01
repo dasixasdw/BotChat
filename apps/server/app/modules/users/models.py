@@ -20,6 +20,10 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(64), nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     bio: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    # --- 端到端加密公钥（私钥永不离开客户端） ---
+    public_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    key_algorithm: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="active", server_default="active"
     )

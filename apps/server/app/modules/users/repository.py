@@ -32,3 +32,10 @@ class UserRepository:
         self._session.add(user)
         await self._session.flush()
         return user
+
+    async def set_public_key(self, user: User, *, public_key: str, algorithm: str) -> User:
+        user.public_key = public_key
+        user.key_algorithm = algorithm
+        await self._session.flush()
+        await self._session.commit()
+        return user
