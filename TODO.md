@@ -17,7 +17,7 @@
 
 | 里程碑 | 模块 | 状态 |
 | --- | --- | --- |
-| M1 | conversations ✅ · messages ✅ · realtime（业务）/ sync / client-core / 聊天界面 / e2e | 🚧 服务端已完成，其余进行中 |
+| M1 | conversations ✅ · messages ✅ · realtime ✅ · sync ✅ · client-core ✅ · 聊天界面 / e2e | 🚧 UI 与 E2E 进行中 |
 | M2 | presence · bots · ai（流式）· 运行记录 · Bot 管理 UI | ⬜ 计划 |
 | M3 | 群聊 · 附件 · 通知 · usage · 限流/审计 · 自动更新/发布 | ⬜ 计划 |
 | M4 | 内容安全 · RAG · 工具调用/MCP · 多 Bot 编排 · Web/移动复用 | ⬜ 长期 |
@@ -125,17 +125,20 @@
   - [ ] M1-UI-7 组件测试（vitest）：消息去重、发送状态、缓存读写
 - **验收**：两账号可实时聊天；冷启动先显示本地历史再同步；断线重连不丢消息。
 
-### M1-CC · client-core 同步内核（🚧）
+### M1-CC · client-core 同步内核（✅）
 
-- **路径**：`packages/client-core/src/`（M0 已有 WS 内核骨架）
+- **路径**：`packages/client-core/src/`
 - **职责**：平台无关的连接、重连、同步与 outbox
 - **任务**：
-  - [ ] M1-CC-1 连接状态机：connecting / connected / reconnecting / offline，指数退避重连
-  - [ ] M1-CC-2 同步器：应用 `sync/state` 与会话游标，串行应用增量
-  - [ ] M1-CC-3 outbox：离线消息排队、重连后按序发送、失败重试与去重
-  - [ ] M1-CC-4 消息缓存抽象（注入存储实现，桌面 localStorage/IndexedDB）
-  - [ ] M1-CC-5 单元测试：重连、乱序、重复事件、outbox 幂等
+  - [x] M1-CC-1 连接状态机：connecting / connected / reconnecting / offline，指数退避重连
+  - [x] M1-CC-2 同步器：应用 `sync/state` 与会话游标，串行应用增量
+  - [x] M1-CC-3 outbox：离线消息排队、重连后按序发送、失败重试与去重
+  - [x] M1-CC-4 消息缓存抽象（注入存储实现，桌面 localStorage/IndexedDB）
+  - [x] M1-CC-5 单元测试：重连、乱序、重复事件、outbox 幂等
 - **验收**：断网/恢复场景下消息最终一致；核心逻辑可脱离 UI 测试。
+- **实现说明**：`socket.ts` 提供连接状态机与有限重连；`sync.ts` 串行建立基线并缓冲乱序事件；
+  `outbox.ts` 以 `client_msg_id` 去重、保序发送并区分可重试/永久失败；`cache.ts` 注入 JSON
+  存储或异步 IndexedDB 实现；`runtime.ts` 在进入 connected 后先同步再冲刷 outbox。
 
 ### M1-E2E · 端到端链路（🚧）
 
@@ -316,7 +319,7 @@
 明文被拒（422）、库里搜不到明文、撤回清空密文、公钥轮换。
 
 - 说明：M1-CONV-4 / M1-CONV-5 / M1-MSG-5 已在后续提交补齐（见下方「补充记录」）；
-- `M1-RT / M1-SYNC / M1-UI / M1-CC / M1-E2E` 未动。
+- `M1-RT / M1-SYNC / M1-CC` 已完成；`M1-UI / M1-E2E` 继续推进。
 
 ### 补充记录（M1-CONV-4 / M1-CONV-5 / M1-MSG-5）
 
