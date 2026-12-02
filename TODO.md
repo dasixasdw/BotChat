@@ -110,6 +110,20 @@
   - 测试：新增 8 个同步集成用例（基线/幂等/分页不丢不重/新会话/已读对齐/过期/非法/越权隔离）；
     `scripts/smoke.mjs` 增加 sync E2E，CI Server job 增加 sync 测试步骤、Smoke job 覆盖增量同步。
 
+### M1-SEC · 客户端安全存储（✅ 已完成 2026-12-02）
+
+- **路径**：`apps/desktop/src/shared/secure-store/`（TS）+ `apps/desktop/src-tauri/src/secure_store.rs`（Rust）
+- **职责**：refresh token、文件解密密钥、未来 E2EE 私钥的唯一落盘通道，杜绝 localStorage 明文。
+- **任务**：
+  - [x] M1-SEC-1 统一接口 `SecureStorageAdapter`（`get/set/remove/clear/isAvailable`），平台适配层注入
+  - [x] M1-SEC-2 Tauri 实现：Windows DPAPI（用户作用域 + 应用熵）加密 JSON 仓库，临时文件 + 原子替换
+  - [x] M1-SEC-3 Web 兜底：WebCrypto AES-256-GCM 加密仓库（不可导出 CryptoKey + IndexedDB），
+        IndexedDB 不可用时降级为内存仓库
+  - [x] M1-SEC-4 迁移：登录会话与文件分享地址从旧版 localStorage 明文迁移进安全存储，成功后才删明文
+  - [x] M1-SEC-5 测试：Rust DPAPI 往返/错误熵/非法 key；TS 仓库往返/篡改/密钥丢失/并发；适配器回退；
+        auth store 与文件密钥环的迁移用例
+- **验收**：敏感数据不再明文落盘；升级用户自动迁移且不丢登录态/文件密钥；非 Windows/Web 自动降级。
+
 ### M1-UI · 桌面聊天界面（🚧 待开发）
 
 - **路径**：`apps/desktop/src/`（`pages/chat`、`features/*`）
@@ -436,3 +450,49 @@
 验证：`pytest` 113 passed；`ruff` / `mypy(72 files)` / `eslint` / 各包 `tsc` / Vitest 全通过；
 `contracts:check` 无漂移；另用真实 uvicorn（SQLite）跑了 25 项 HTTP 冒烟（上传/下载/匿名分享/
 轮换/删除回收/超限）全部通过。
+
+---
+
+## 实现记录 · 2026-12-02（M1-SEC 客户端安全存储）
+
+- **统一抽象**（[`apps/desktop/src/shared/secure-store/`](apps/desktop/src/shared/secure-store/)）：
+  `SecureStorageAdapter`（`get/set/remove/clear/isAvailable`）由 `platform.secure` 注入，
+  业务代码不再把敏感数据直接写 localStorage。
+- **Tauri 系统级实现**（[`secure_store.rs`](apps/desktop/src-tauri/src/secure_store.rs)）：
+  Windows DPAPI（用户作用域 + 应用熵）加密 `%LOCALAPPDATA%\BotChat\secure\vault.bin`，
+  临时文件 + 原子替换；`secure_storage_available/get/set/remove/clear` 注册进 `invoke_handler`。
+- **Web 兜底**（[`vault.ts`](apps/desktop/src/shared/secure-store/vault.ts)）：
+  AES-256-GCM + 不可导出 `CryptoKey`（IndexedDB 持久化），密文与密钥分开存放；
+  IndexedDB 不可用时降级内存；Tauri 能力探测失败自动回退（`tauri.ts`）。
+- **迁移**：`bootstrapAuth` / `bootstrapFileKeyring` 在渲染前执行，把旧 localStorage 明文
+  （`botchat.session.v1`、`botchat.files.address.*`）写入安全存储**成功后再删除**；失败保留旧数据。
+- **测试**：Rust 3 个（key 校验、DPAPI 往返、错误熵拒绝）；Vitest 新增 15 个
+  （仓库往返/篡改/密钥丢失/并发、Tauri 适配器回退、auth 迁移、keyring 迁移）。
+
+验证：`cargo check` / `cargo test`（3 passed）、desktop `tsc`、`eslint`、
+`vite build`（支持 top-level await 的前置装载）、Vitest 22 passed。
+
+---
+
+## 实现记录 · 2026-12-02（服务端 Linux 适配）
+
+- **容器镜像**（[`deploy/Dockerfile.server`](deploy/Dockerfile.server)）：非 root（uid/gid 10001）运行；
+  密文存储固定 `/data/storage` 并要求挂载持久卷；新增入口脚本
+  [`docker-entrypoint.sh`](deploy/docker-entrypoint.sh)（`AUTO_MIGRATE=true` 可自动迁移）；
+  `exec` 启动保证 SIGTERM 直达 uvicorn；`--proxy-headers` 只信任 `FORWARDED_ALLOW_IPS`；
+  新增 [`.dockerignore`](.dockerignore) 裁剪构建上下文。
+- **生产编排**（[`deploy/compose.prod.yml`](deploy/compose.prod.yml)）：新增 `botchat_files_prod` 具名卷、
+  `FILES_STORAGE_ROOT=/data/storage`、`stop_grace_period: 30s`、`init: true`；`.env.prod.example`
+  补充 Linux `openssl rand -base64 48` 生成示例。
+- **启动自检**（[`core/storage.py`](apps/server/app/core/storage.py)）：`prepare_storage_root` 在 lifespan
+  校验目录可写，Linux 挂载卷权限问题启动即失败并给出 `FILES_STORAGE_ROOT` 提示，不再是首个上传 500。
+- **Linux 开发体验**：新增 [`scripts/dev-server-sqlite.sh`](scripts/dev-server-sqlite.sh)，
+  `package.json` 增加 `pnpm dev:server:sqlite:unix`。
+- **裸机部署**：[`deploy/systemd/`](deploy/systemd/) 提供 unit、env 模板与安装说明；
+  [docs/BUILD.md](docs/BUILD.md) §3 增加 Linux bash 命令、Docker 卷/权限说明与 §3.5 systemd。
+- **CI**：新增 `server-image` job（ubuntu）构建镜像，并用 SQLite + `/tmp/storage` 跑
+  healthz 冒烟与非 root（uid 10001）校验。
+- **约束**：事件总线与 WebSocket 连接在进程内，**单进程部署**；横向扩展需先把事件总线换成 Redis pub/sub（M3-OPS）。
+
+验证：`pytest` 115 passed（新增存储自检 2 个）；`ruff` / `mypy(72 files)` 通过；
+`docker compose config` 解析通过（卷/环境变量生效）；镜像运行链路由 CI 的 `server-image` job 覆盖。

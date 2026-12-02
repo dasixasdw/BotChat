@@ -38,6 +38,7 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | WebSocket v1 事件契约（20 个事件）、鉴权与心跳网关、单实例保护、启动失败日志 | |
 | 契约流水线：OpenAPI + WS Schema → TypeScript 类型，CI 防漂移 | |
 | M1 客户端同步内核：连接状态机、同步引擎、outbox、缓存抽象与恢复协调器 | |
+| M1-SEC 客户端安全存储：Windows DPAPI 加密仓库 + Web 端 WebCrypto 仓库，refresh token / 文件密钥自动迁移 | |
 | M3 文件传输：客户端 AES-256-GCM 加密、服务端密文内容寻址缓存、分享地址与 `/files` 页面 | |
 | 桌面端：Tauri 2 + React 19 + TypeScript + Tailwind；登录/注册、聊天占位页、文件传输页、平台适配层、WS 客户端内核 | |
 | 安装与分发：NSIS 安装包（当前用户安装、免管理员）、WebView2 自动安装、代码签名流水线 | |
@@ -77,6 +78,7 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | 聊天界面 | 会话列表、消息流、输入框、发送状态、本地缓存 | 🚧 待开发（M1 剩余） | M1-UI |
 | 文件传输 | 拖入/选文件加密上传、地址取回并解密、用量与分享地址管理 | ✅ 已完成（M3-FILES） | M3-FILES |
 | client-core | 连接状态机、串行同步、outbox、缓存抽象、断网恢复协调器 | ✅ 已完成（M1-CC） | — |
+| 安全存储 | 敏感数据加密落盘：Tauri 走 Windows DPAPI，Web 走 WebCrypto 仓库；旧版明文自动迁移 | ✅ 已完成（M1-SEC） | M1-SEC |
 | crypto | 客户端 E2EE：ML-KEM / **PolarLAC（真实 WASM）** 可切换 + HKDF + AES-256-GCM 信封 v2；端到端链路 CI 覆盖 | ✅ 已完成核心（UI 接入待做） | M1-E2EE |
 | Bot 管理 / 流式 UI | Bot 配置页、流式草稿气泡、运行错误展示 | ⬜ 待开发（M2） | M2-UI |
 | 设置 / 通知 / 托盘 / 自动更新 | 桌面体验与发布能力 | ⬜ 待开发（M3） | M3-RELEASE / M3-NOTIFY |
@@ -153,6 +155,9 @@ BotChat/
 
 ### 环境要求
 
+> 桌面端仅 Windows（Tauri 2 + WebView2）；**服务端支持 Linux / Windows / Docker**，
+> Linux 部署见 [docs/BUILD.md](docs/BUILD.md) §3（Docker Compose、systemd 两种方式）。
+
 | 工具 | 要求 |
 | --- | --- |
 | Node.js | ≥ 22（建议 24 LTS） |
@@ -172,12 +177,19 @@ pnpm install
 uv sync --directory apps/server
 ```
 
+（Linux/macOS 用同一组命令，`uv sync --directory apps/server` 会自动装 Python 3.13。）
+
 ### 2. 启动服务端
 
 **A. SQLite 零依赖模式（最快，无需 Docker）**
 
 ```powershell
 pnpm dev:server:sqlite
+```
+
+```bash
+# Linux / macOS
+bash scripts/dev-server-sqlite.sh
 ```
 
 - 服务地址：http://127.0.0.1:8000
@@ -192,6 +204,8 @@ Copy-Item apps/server/.env.example apps/server/.env
 pnpm db:migrate
 pnpm dev:server
 ```
+
+Linux 下把 `Copy-Item` 换成 `cp apps/server/.env.example apps/server/.env` 即可。
 
 ### 3. 启动桌面端
 
