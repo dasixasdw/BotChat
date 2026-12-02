@@ -804,16 +804,19 @@ export interface components {
         /**
          * UpdatePublicKeyRequest
          * @description 上报当前设备公钥（用于别人给你发加密消息）。私钥绝不提交到服务端。
+         *
+         *     多算法场景（ML-KEM + PolarLAC 等）把公钥包序列化成 JSON 字符串提交，
+         *     `algorithm` 可填 `MULTI`；服务端只存储与分发，不解析算法细节。
          */
         UpdatePublicKeyRequest: {
             /**
              * Algorithm
-             * @description 如 P-256
+             * @description 如 P-256 / ML-KEM-768 / MULTI
              */
             algorithm: string;
             /**
              * Public Key
-             * @description base64 编码的公钥
+             * @description base64 公钥或 JSON 公钥包
              */
             public_key: string;
         };

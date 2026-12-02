@@ -30,7 +30,7 @@ describe('ML-KEM 身份与公钥包', () => {
     expect(ids).toContain('ml-kem-512');
     expect(ids).toContain('ml-kem-768');
     expect(ids).toContain('ml-kem-1024');
-    expect(algorithms.find((item) => item.id === 'polarlac-256')?.available).toBe(false);
+    expect(algorithms.find((item) => item.id === 'polar-lac-256')?.available).toBe(false);
     expect(() => getKemProvider('polar-lac-256')).toThrowError(/WASM/);
   });
 });

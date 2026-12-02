@@ -938,18 +938,18 @@
         "type": "object"
       },
       "UpdatePublicKeyRequest": {
-        "description": "上报当前设备公钥（用于别人给你发加密消息）。私钥绝不提交到服务端。",
+        "description": "上报当前设备公钥（用于别人给你发加密消息）。私钥绝不提交到服务端。\n\n多算法场景（ML-KEM + PolarLAC 等）把公钥包序列化成 JSON 字符串提交，\n`algorithm` 可填 `MULTI`；服务端只存储与分发，不解析算法细节。",
         "properties": {
           "algorithm": {
-            "description": "如 P-256",
+            "description": "如 P-256 / ML-KEM-768 / MULTI",
             "maxLength": 32,
             "minLength": 3,
             "title": "Algorithm",
             "type": "string"
           },
           "public_key": {
-            "description": "base64 编码的公钥",
-            "maxLength": 4096,
+            "description": "base64 公钥或 JSON 公钥包",
+            "maxLength": 16384,
             "minLength": 32,
             "title": "Public Key",
             "type": "string"

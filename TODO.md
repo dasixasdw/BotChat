@@ -150,7 +150,10 @@
   - [x] M1-E2EE-3 PolarLAC 可插拔接口（`registerPolarLacProvider`，WASM/原生模块待接入）
   - [x] M1-E2EE-4 服务端 `CipherEnvelope` 支持 v2（`kem_ct`）并保持 v1 兼容
   - [x] M1-E2EE-5 CI：crypto 单测 + 服务端 v2 信封集成测试
-  - [ ] M1-E2EE-6 桌面 UI 接入（与 M1-UI 一起：密钥初始化、公钥上报、收发加解密）
+  - [x] M1-E2EE-6 客户端算法切换：`E2eeClient.setAlgorithm()/addAlgorithmKey()`，解密按信封 alg 自动识别
+  - [x] M1-E2EE-7 服务端同时接收 KEM 与 LAC 信封（v2 结构校验；ML-KEM/PolarLAC 均有集成测试）；
+    公钥包支持多算法（algorithm=MULTI，上限 16KB）
+  - [ ] M1-E2EE-8 桌面 UI 接入（与 M1-UI 一起：密钥初始化、公钥上报、算法选择、收发加解密）
 - **验收**：客户端可生成/解密 ML-KEM 与 PolarLAC 信封；服务端只存密文；CI 覆盖往返与篡改检测。
 - **说明**：PolarLAC 的 PQCP/openHiTLS 实现目前只能在 Linux/WSL 构建，桌面端需先产出 WASM
   或 Tauri 原生插件；未注册时算法列表显示为不可用并给出明确错误。

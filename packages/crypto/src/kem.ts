@@ -96,7 +96,7 @@ export function registerPolarLacProvider(module: PolarLacWasmModule): KemProvide
   if (!/^POLARLAC-(LIGHT|128|256)$/.test(label)) {
     throw new Error(`未知 PolarLAC 参数集：${module.label}`);
   }
-  const id = label.toLowerCase();
+  const id = label.toLowerCase().replace(/^polarlac-/, 'polar-lac-');
   return register({
     id,
     label,
@@ -145,7 +145,7 @@ export function listKemAlgorithms(): KemAlgorithmInfo[] {
     }
   }
   for (const label of ['POLARLAC-256', 'POLARLAC-128', 'POLARLAC-LIGHT']) {
-    const id = label.toLowerCase();
+    const id = label.toLowerCase().replace(/^polarlac-/, 'polar-lac-');
     if (!seen.has(id)) seen.set(id, { id, label, available: false });
   }
   return [...seen.values()];

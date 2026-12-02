@@ -364,3 +364,28 @@ async def test_kem_envelope_v2_requires_kem_ct(client: AsyncClient) -> None:
         headers=alice["headers"],
     )
     assert response.status_code == 422, response.text
+
+
+@pytest.mark.integration
+async def test_polarlac_envelope_v2_is_accepted(client: AsyncClient) -> None:
+    """服务端对 LAC（PolarLAC）信封与 KEM 一样只做结构校验并接收。"""
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct_conversation(client, alice, bob)
+    envelope = _kem_envelope(
+        [alice["user"]["id"], bob["user"]["id"]],
+        algorithm="POLARLAC-256+HKDF-SHA256+AES-256-GCM",
+    )
+
+    response = await client.post(
+        f"{API}/conversations/{conversation_id}/messages",
+        json={"content": envelope},
+        headers=alice["headers"],
+    )
+    assert response.status_code == 201, response.text
+    page = await client.get(
+        f"{API}/conversations/{conversation_id}/messages", headers=bob["headers"]
+    )
+    stored = page.json()["items"][0]["content"]
+    assert stored["alg"] == "POLARLAC-256+HKDF-SHA256+AES-256-GCM"
+    assert "kem_ct" in next(iter(stored["keys"].values()))

@@ -92,6 +92,8 @@ Authorization: Bearer <access_token>
 >
 > **信封版本**：`v=1` 为 P-256 ECDH（`epk`）；`v=2` 为 KEM 信封（`kem_ct`，支持
 > ML-KEM-512/768/1024；PolarLAC 通过 WASM/原生模块扩展）。客户端实现见 `packages/crypto`。
+> 服务端对 KEM（ML-KEM）与 LAC（PolarLAC）信封**一视同仁**，仅校验结构；客户端可切换算法，
+> 接收方按信封 `alg` 自动选择对应私钥。
 >
 > ⚠️ 兼容性：本次 `content` 从明文改为密文属于 **M1-RT 内的 pre-release 破坏性调整**（尚无生产客户端）；
 > 新客户端必须发送/接收 `CipherEnvelope`，旧明文客户端会被校验拒绝。

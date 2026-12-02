@@ -9,6 +9,8 @@ export type TokenPair = Schemas['TokenPair'];
 export type RegisterRequest = Schemas['RegisterRequest'];
 export type LoginRequest = Schemas['LoginRequest'];
 export type RefreshRequest = Schemas['RefreshRequest'];
+export type UpdatePublicKeyRequest = Schemas['UpdatePublicKeyRequest'];
+export type PublicKeyOut = Schemas['PublicKeyOut'];
 
 export interface ApiClientOptions {
   /** 服务端地址，例如 http://127.0.0.1:8000 */
@@ -22,7 +24,7 @@ export interface ApiClientOptions {
 }
 
 interface RequestOptions {
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   auth?: boolean;
 }
@@ -120,6 +122,21 @@ export class ApiClient {
 
   me(): Promise<UserOut> {
     return this.request<UserOut>('/api/v1/me', { method: 'GET' });
+  }
+
+  /** 上报 E2EE 公钥 / 多算法公钥包（algorithm 可为 P-256 / ML-KEM-768 / MULTI）。 */
+  updatePublicKey(payload: UpdatePublicKeyRequest): Promise<PublicKeyOut> {
+    return this.request<PublicKeyOut>('/api/v1/me/public-key', {
+      method: 'PUT',
+      body: payload,
+    });
+  }
+
+  /** 查询某用户公钥（发送加密消息前取对方公钥）。 */
+  getPublicKey(userId: string): Promise<PublicKeyOut> {
+    return this.request<PublicKeyOut>(`/api/v1/users/${userId}/public-key`, {
+      method: 'GET',
+    });
   }
 }
 

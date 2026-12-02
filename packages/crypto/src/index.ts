@@ -3,6 +3,7 @@
 export * from './aes';
 export * from './bundle';
 export * from './bytes';
+export * from './client';
 export * from './envelope';
 export * from './hkdf';
 export * from './kem';

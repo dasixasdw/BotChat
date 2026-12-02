@@ -39,10 +39,16 @@ class UpdateProfileRequest(BaseModel):
 
 
 class UpdatePublicKeyRequest(BaseModel):
-    """上报当前设备公钥（用于别人给你发加密消息）。私钥绝不提交到服务端。"""
+    """上报当前设备公钥（用于别人给你发加密消息）。私钥绝不提交到服务端。
 
-    public_key: str = Field(min_length=32, max_length=4096, description="base64 编码的公钥")
-    algorithm: str = Field(min_length=3, max_length=32, description="如 P-256")
+    多算法场景（ML-KEM + PolarLAC 等）把公钥包序列化成 JSON 字符串提交，
+    `algorithm` 可填 `MULTI`；服务端只存储与分发，不解析算法细节。
+    """
+
+    public_key: str = Field(
+        min_length=32, max_length=16384, description="base64 公钥或 JSON 公钥包"
+    )
+    algorithm: str = Field(min_length=3, max_length=32, description="如 P-256 / ML-KEM-768 / MULTI")
 
 
 class PublicKeyOut(BaseModel):

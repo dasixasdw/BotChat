@@ -11,6 +11,7 @@
 | ML-KEM | ML-KEM-512 / 768 / 1024（`@noble/post-quantum`，FIPS 203） |
 | PolarLAC | 可插拔接口 `registerPolarLacProvider()`（WASM/原生模块接入；PQCP 为实验性实现） |
 | 密钥管理 | KEM 身份密钥对、公钥包序列化（`{v:1, keys:{...}}`）、私钥本地存储 |
+| 算法切换 | `E2eeClient.setAlgorithm()` 切换发送算法；`addAlgorithmKey()` 补齐密钥；解密按信封 `alg` 自动识别 |
 | 安全性 | GCM 认证、AAD 绑定算法/接收者、重复接收者拒绝、篡改/错误密钥/错误算法均报错 |
 
 ## 用法
@@ -47,6 +48,36 @@ const text = await decryptMessageText({
 
 `envelope` 可直接作为 REST `POST /conversations/{id}/messages` 或 WS `message.send`
 的 `content`；服务端 `CipherEnvelope` 已支持该 v2 结构。
+
+## 客户端算法切换（ML-KEM ↔ PolarLAC）
+
+`E2eeClient` 持有一套**多算法身份**（公钥包可同时包含 ML-KEM 与 PolarLAC）：
+
+```ts
+import { E2eeClient } from "@botchat/crypto";
+
+const client = await E2eeClient.create({
+  selfId: myUserId,
+  algorithms: ["ml-kem-768", "polar-lac-256"], // 默认=当前环境全部可用算法
+});
+
+// 发送：使用当前选中算法（默认第一个）
+const envelope = await client.encrypt("hi", recipients);
+
+// 切换发送算法（接收方按信封 alg 自动识别，切不切换都能解对方消息）
+client.setAlgorithm("POLARLAC-256");
+
+// 目标算法还没有本地密钥：生成并返回更新后的公钥包（需重新上报服务端）
+await client.addAlgorithmKey("ml-kem-512");
+await api.updatePublicKey({
+  public_key: client.publicKeyBundle,
+  algorithm: "MULTI",
+});
+```
+
+- 公钥包可一次上报多套算法公钥（`algorithm="MULTI"`，服务端上限 16KB）；
+- 信封 `alg` 标明实际算法，**服务端对 KEM（ML-KEM）与 LAC（PolarLAC）一视同仁**；
+- 接收方按信封 `alg` 选择对应私钥，不依赖自己当前选中的算法。
 
 ## PolarLAC 说明（重要）
 

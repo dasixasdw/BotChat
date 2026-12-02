@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -76,3 +77,27 @@ async def test_public_key_can_be_rotated(client: AsyncClient) -> None:
         f"{API}/users/{alice['user']['id']}/public-key", headers=alice["headers"]
     )
     assert fetched.json()["public_key"] == second, "重新上报应覆盖旧公钥（换设备场景）"
+
+
+@pytest.mark.integration
+async def test_multi_algorithm_public_key_bundle(client: AsyncClient) -> None:
+    """多算法（ML-KEM + PolarLAC）公钥包应能上报并原样分发。"""
+    alice = await _register(client, "alice")
+    bundle = {
+        "v": 1,
+        "keys": {
+            "ml-kem-768": "A" * 1600,
+            "ml-kem-1024": "B" * 2100,
+            "polar-lac-256": "C" * 1400,
+        },
+    }
+    serialized = json.dumps(bundle)
+
+    response = await client.put(
+        f"{API}/me/public-key",
+        json={"public_key": serialized, "algorithm": "MULTI"},
+        headers=alice["headers"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["algorithm"] == "MULTI"
+    assert json.loads(response.json()["public_key"]) == bundle
