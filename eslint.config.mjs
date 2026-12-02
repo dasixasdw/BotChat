@@ -12,6 +12,7 @@ export default tseslint.config(
       '**/target/**',
       '**/generated/**',
       '**/generated.ts',
+      '**/wasm/**',
       'apps/desktop/src-tauri/**',
       'apps/server/**',
       'contracts/**',

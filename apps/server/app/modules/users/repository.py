@@ -27,6 +27,17 @@ class UserRepository:
         result = await self._session.execute(select(User).where(User.id.in_(user_ids)))
         return list(result.scalars().all())
 
+    async def search_by_username(
+        self, query: str, *, limit: int, exclude_id: uuid.UUID | None = None
+    ) -> list[User]:
+        """按用户名模糊搜索（仅 active 用户）；UI 新建会话/联系人搜索用。"""
+        statement = select(User).where(User.status == "active")
+        if exclude_id is not None:
+            statement = statement.where(User.id != exclude_id)
+        statement = statement.where(User.username.ilike(f"%{query}%")).order_by(User.username)
+        result = await self._session.execute(statement.limit(limit))
+        return list(result.scalars().all())
+
     async def create(self, *, username: str, display_name: str) -> User:
         user = User(username=username, display_name=display_name)
         self._session.add(user)

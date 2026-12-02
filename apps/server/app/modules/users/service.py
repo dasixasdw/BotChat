@@ -39,6 +39,23 @@ class UserService:
         user = await self.get_by_id(user_id)
         return UserPublic.model_validate(user)
 
+    async def search_public(
+        self, *, query: str, limit: int, exclude_id: uuid.UUID | None = None
+    ) -> list[UserPublic]:
+        """按用户名搜索公开资料（排除自己；不返回密码/公钥等敏感字段）。"""
+        users = await self._repo.search_by_username(
+            query.strip(), limit=limit, exclude_id=exclude_id
+        )
+        return [UserPublic.model_validate(user) for user in users]
+
+    async def list_public_by_ids(self, user_ids: list[uuid.UUID]) -> list[UserPublic]:
+        """批量取公开资料，按请求顺序返回（缺失的 ID 会被忽略）。"""
+        users = await self._repo.list_by_ids(user_ids)
+        by_id = {user.id: user for user in users}
+        return [
+            UserPublic.model_validate(by_id[user_id]) for user_id in user_ids if user_id in by_id
+        ]
+
     async def set_public_key(self, user: User, *, public_key: str, algorithm: str) -> PublicKeyOut:
         """保存设备公钥（覆盖式；同一用户换设备即换钥）。"""
         updated = await self._repo.set_public_key(user, public_key=public_key, algorithm=algorithm)

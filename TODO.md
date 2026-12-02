@@ -115,14 +115,14 @@
 - **路径**：`apps/desktop/src/`（`pages/chat`、`features/*`）
 - **职责**：会话列表、消息流、输入框、发送状态、本地缓存、断线重连、E2EE 交互
 - **依赖**：
-  - ✅ 已完成：M1-CONV/MSG/RT/SYNC 契约、M1-CC 同步内核、M1-E2EE 客户端加密核心、算法切换/服务端双接收
-  - 🚧 仍需补：**用户资料/搜索接口**、`@botchat/api-client` 领域方法（会话/消息/同步）、**401 自动刷新**、桌面组件测试脚手架
+  - ✅ 已完成：M1-CONV/MSG/RT/SYNC 契约、M1-CC 同步内核、M1-E2EE 客户端加密（ML-KEM + PolarLAC WASM）、算法切换/服务端双接收、**用户资料/搜索 API**、`api-client` 领域方法、**401 自动刷新**、桌面组件测试脚手架
+  - 🚧 仍需做：UI 页面与联调本身（M1-UI-1 ~ M1-UI-9）
 - **任务**：
-  - [ ] M1-UI-0 前置补齐：
-    - [ ] `api-client` 增加会话/消息/同步运行时方法（类型已由契约生成）
-    - [ ] 用户资料批量/搜索接口（至少支持按 username 查用户；当前只有 `/me` 和公钥接口）
-    - [ ] 401 自动刷新：refresh 单飞 + 原请求重放；refresh 失效回登录
-    - [ ] 组件测试脚手架：`@testing-library/react` + `jsdom`/`happy-dom` + vitest setup
+  - [x] M1-UI-0 前置补齐（✅ 已完成）：
+    - [x] `api-client` 会话/成员/消息/同步/用户搜索/公钥运行时方法 + 401 refresh 单飞与重放（含测试）
+    - [x] 用户资料/搜索接口：`GET /users/{id}`、`GET /users/search`、`POST /users/batch`（含测试）
+    - [x] 401 自动刷新：`ApiClient` 单飞 refresh + 原请求重放；桌面 auth store 接入（`setTokens`）
+    - [x] 组件测试脚手架：`@testing-library/react` + jsdom + vitest setup；登录页/ auth store 测试通过
   - [ ] M1-UI-1 会话列表：置顶、未读数、最后一条消息、选中态；空状态与错误重试；新建会话入口
   - [ ] M1-UI-2 消息流：历史分页加载（`after_seq`）、按 `seq` 排序去重、自动滚底、消息状态（发送中/失败重试）；
     用 `E2eeClient.decrypt` 解密历史与实时消息
@@ -130,21 +130,20 @@
     （自动带上自己与成员公钥包），失败重试并接入 outbox
   - [ ] M1-UI-4 本地缓存：注入 `client-core` 缓存实现（localStorage/IndexedDB 抽象），
     冷启动先渲染本地历史，再走 `/sync/state` + `/sync/after` 增量
-  - [ ] M1-UI-5 401 自动刷新：access token 过期时用 refresh token 静默续期并重放请求
+  - [x] M1-UI-5 401 自动刷新：access token 过期时用 refresh token 静默续期并重放请求（基础设施已完成，UI 错误提示待接）
   - [ ] M1-UI-6 连接状态：基于 `client-core` runtime 显示在线/离线/重连中提示；
     断线期间发送进 outbox，恢复后按序补发
   - [ ] M1-UI-7 联系人/新建会话：用户搜索（依赖 M1-UI-0 接口）→ 创建单聊；
     用户搜索接口就绪前临时支持输入用户 ID
   - [ ] M1-UI-8 加密设置 / 算法切换：首次启动生成多算法密钥并上报公钥包（`algorithm=MULTI`）、
     拉取成员公钥；设置页展示可用算法（ML-KEM / PolarLAC），切换发送算法；
-    PolarLAC 未注册（无 WASM 模块）时显示不可用说明，不静默降级
+    PolarLAC 真实 WASM 已随 `@botchat/crypto` 提供（`loadPolarLacProviders()`），无需额外构建
   - [ ] M1-UI-9 组件测试（vitest + testing-library）：消息去重、发送状态、缓存读写、
-    加解密信封（mock KEM）、算法切换
+    加解密信封（真实 ML-KEM/PolarLAC）、算法切换
 - **验收**：两账号可实时聊天（服务端只见密文）；冷启动先显示本地历史再增量同步；断线重连不丢消息；
   可在设置中切换 ML-KEM / PolarLAC 并正常收发。
 - **建议顺序**：M1-UI-0 → M1-UI-5 → M1-UI-8（密钥/公钥/算法）→ M1-UI-1/7 → M1-UI-2/3 → M1-UI-4/6 → M1-UI-9
-- **备注**：PolarLAC 真实后端仍依赖 PQCP WASM/原生模块；UI 先把算法选择与"不可用"提示做好，
-  WASM 接入后即可无缝切换。
+- **备注**：PolarLAC 真实 WASM 已接入（详见 `packages/crypto/wasm/README.md`）；UI 只负责算法选择与状态展示。
 
 ### M1-CC · client-core 同步内核（✅）
 
@@ -168,7 +167,7 @@
 - **任务**：
   - [x] M1-E2EE-1 信封 v2：随机 DEK + AES-256-GCM 正文 + 按接收者 KEM 包裹
   - [x] M1-E2EE-2 ML-KEM-512/768/1024（`@noble/post-quantum`，FIPS 203）
-  - [x] M1-E2EE-3 PolarLAC 可插拔接口（`registerPolarLacProvider`，WASM/原生模块待接入）
+  - [x] M1-E2EE-3 PolarLAC **真实 WASM 后端**（PQCP 源码 + Emscripten；LIGHT/128/256，已验证与 openHiTLS provider 互操作）
   - [x] M1-E2EE-4 服务端 `CipherEnvelope` 支持 v2（`kem_ct`）并保持 v1 兼容
   - [x] M1-E2EE-5 CI：crypto 单测 + 服务端 v2 信封集成测试
   - [x] M1-E2EE-6 客户端算法切换：`E2eeClient.setAlgorithm()/addAlgorithmKey()`，解密按信封 alg 自动识别
@@ -176,10 +175,12 @@
     公钥包支持多算法（algorithm=MULTI，上限 16KB）
   - [x] M1-E2EE-8 端到端链路：`E2eeSession`（公钥发布/成员公钥拉取/加密发送/解密读取）
     + 真实服务端 E2E（注册→密钥分发→密文存储→历史/WS/sync 解密→PolarLAC 切换），CI `e2ee-e2e` job 覆盖
-  - [ ] M1-E2EE-9 桌面 UI 接入（与 M1-UI 一起：密钥初始化、公钥上报、算法选择、收发加解密）
+  - [x] M1-E2EE-9 PolarLAC 真实 WASM：PQCP 源码 + 最小 openHiTLS shim + Emscripten；
+    产物 `packages/crypto/wasm/polarlac_kem.js`；与原生 provider 互操作验证通过
+  - [ ] M1-E2EE-10 桌面 UI 接入（与 M1-UI 一起：密钥初始化、公钥上报、算法选择、收发加解密）
 - **验收**：客户端可生成/解密 ML-KEM 与 PolarLAC 信封；服务端只存密文；CI 覆盖往返与篡改检测。
-- **说明**：PolarLAC 的 PQCP/openHiTLS 实现目前只能在 Linux/WSL 构建，桌面端需先产出 WASM
-  或 Tauri 原生插件；未注册时算法列表显示为不可用并给出明确错误。
+- **说明**：PolarLAC 已编译为单文件 WASM（约 57KB，产物入库）并接入客户端；PQCP 仍标注实验性，
+  生产环境建议 ML-KEM / 标准算法并完成安全审计。
 
 ### M1-E2E · 端到端链路（🚧）
 

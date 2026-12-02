@@ -1,15 +1,17 @@
 import { createApiClient, type AuthResponse, type UserOut } from '@botchat/api-client';
 
 import { API_BASE_URL } from '../../shared/config';
-import { getAccessToken, useAuthStore } from './store';
+import { getAccessToken, getRefreshToken, useAuthStore } from './store';
 
-/** 全局唯一 REST 客户端（token 从 store 实时读取，避免闭包过期）。 */
+/** 全局唯一 REST 客户端（token 从 store 实时读取；401 自动 refresh + 重放）。 */
 export const apiClient = createApiClient({
   baseUrl: API_BASE_URL,
   getAccessToken,
-  onUnauthorized() {
-    // TODO(M1-UI-5): 当前 401 直接清理登录态；M1 用 refresh token 静默续期并重放请求。
-    // 任务清单见仓库根目录 TODO.md 的「M1-UI · 桌面聊天界面」。
+  getRefreshToken,
+  onTokensRefreshed(tokens) {
+    useAuthStore.getState().setTokens(tokens);
+  },
+  onSessionExpired() {
     useAuthStore.getState().clear();
   },
 });

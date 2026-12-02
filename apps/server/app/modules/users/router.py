@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUserDep
@@ -13,7 +13,9 @@ from app.core.db import get_session
 from app.modules.users.schemas import (
     PublicKeyOut,
     UpdatePublicKeyRequest,
+    UserBatchRequest,
     UserOut,
+    UserPublic,
 )
 from app.modules.users.service import UserService
 
@@ -47,6 +49,46 @@ async def update_public_key(
     return await service.set_public_key(
         user, public_key=payload.public_key, algorithm=payload.algorithm
     )
+
+
+@router.get(
+    "/users/search",
+    response_model=list[UserPublic],
+    summary="按用户名搜索用户（新建会话 / 联系人）",
+)
+async def search_users(
+    user: CurrentUserDep,
+    service: UserServiceDep,
+    q: Annotated[str, Query(min_length=1, max_length=32, description="用户名关键字")],
+    limit: Annotated[int, Query(ge=1, le=50, description="返回数量上限")] = 20,
+) -> list[UserPublic]:
+    return await service.search_public(query=q, limit=limit, exclude_id=user.id)
+
+
+@router.post(
+    "/users/batch",
+    response_model=list[UserPublic],
+    summary="批量获取用户公开资料（会话成员 / 消息发送者展示）",
+)
+async def batch_users(
+    payload: UserBatchRequest,
+    _: CurrentUserDep,
+    service: UserServiceDep,
+) -> list[UserPublic]:
+    return await service.list_public_by_ids(payload.user_ids)
+
+
+@router.get(
+    "/users/{user_id}",
+    response_model=UserPublic,
+    summary="获取用户公开资料",
+)
+async def get_user(
+    user_id: Annotated[uuid.UUID, Path(description="目标用户 ID")],
+    _: CurrentUserDep,
+    service: UserServiceDep,
+) -> UserPublic:
+    return await service.get_public(user_id)
 
 
 @router.get(

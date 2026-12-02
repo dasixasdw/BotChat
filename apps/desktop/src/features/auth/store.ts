@@ -12,6 +12,7 @@ interface PersistedSession {
 
 interface AuthState extends PersistedSession {
   setSession(tokens: TokenPair, user: UserOut): void;
+  setTokens(tokens: TokenPair): void;
   setUser(user: UserOut): void;
   clear(): void;
 }
@@ -45,6 +46,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setSession(tokens, user) {
     persist({ tokens, user });
     set({ tokens, user });
+  },
+  setTokens(tokens) {
+    persist({ tokens, user: get().user });
+    set({ tokens });
   },
   setUser(user) {
     persist({ tokens: get().tokens, user });

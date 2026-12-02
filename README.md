@@ -21,7 +21,7 @@ NSIS *-setup.exe（当前用户安装、免管理员）或 MSI（机器级安装
 ## 当前状态
 
 **M0 工程底座已完成，M1 服务端已完整合入**：Monorepo、认证链路、数据模型与迁移、实时通信契约、契约生成流水线、桌面端骨架、安装器与签名流水线、CI 均已落地并有自动化验证；
-M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥接口 + 密文信封）、实时业务事件（M1-RT）、增量同步（M1-SYNC）均已合并进 `main`（服务端 82 tests + E2E smoke 覆盖）。
+M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥接口 + 密文信封）、实时业务事件（M1-RT）、增量同步（M1-SYNC）、客户端加密（ML-KEM / PolarLAC WASM）均已合并进 `main`（服务端 93 tests + E2E smoke + E2EE E2E 覆盖）。
 客户端同步内核（M1-CC）已完成连接状态机、串行同步、outbox 与可注入缓存，并通过 24 个 Vitest 用例。
 下一步为 **M1 剩余部分：桌面聊天界面与端到端链路（M1-UI / M1-E2E）**。任务清单见 **[TODO.md](TODO.md)**。
 
@@ -73,10 +73,10 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | auth / 登录注册 | 登录、注册、单端登录踢下线 | ✅ 已完成 | — |
 | 聊天界面 | 会话列表、消息流、输入框、发送状态、本地缓存 | 🚧 待开发（M1 剩余） | M1-UI |
 | client-core | 连接状态机、串行同步、outbox、缓存抽象、断网恢复协调器 | ✅ 已完成（M1-CC） | — |
-| crypto | 客户端 E2EE：ML-KEM / PolarLAC（可切换，WASM 可插拔）+ HKDF + AES-256-GCM 信封 v2；端到端链路 CI 覆盖 | ✅ 已完成核心（UI 接入待做） | M1-E2EE |
+| crypto | 客户端 E2EE：ML-KEM / **PolarLAC（真实 WASM）** 可切换 + HKDF + AES-256-GCM 信封 v2；端到端链路 CI 覆盖 | ✅ 已完成核心（UI 接入待做） | M1-E2EE |
 | Bot 管理 / 流式 UI | Bot 配置页、流式草稿气泡、运行错误展示 | ⬜ 待开发（M2） | M2-UI |
 | 设置 / 通知 / 托盘 / 自动更新 | 桌面体验与发布能力 | ⬜ 待开发（M3） | M3-RELEASE / M3-NOTIFY |
-| shared / api-client / ws-protocol / ui | 共享常量、REST 客户端、WS 协议、设计系统骨架 | ✅ 骨架完成 | — |
+| shared / api-client / ws-protocol / ui | 共享常量、REST 客户端（领域方法 + 401 自动刷新）、WS 协议、设计系统骨架 | ✅ 骨架完成 | — |
 
 ### 工程与质量
 

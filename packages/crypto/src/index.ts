@@ -7,4 +7,5 @@ export * from './client';
 export * from './envelope';
 export * from './hkdf';
 export * from './kem';
+export * from './kem/polar-lac-wasm';
 export * from './session';

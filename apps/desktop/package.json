@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -33,6 +33,9 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/jest-dom": "^8.0.0",
+    "jsdom": "^31.0.1"
   }
 }

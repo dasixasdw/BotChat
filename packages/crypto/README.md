@@ -9,7 +9,7 @@
 | --- | --- |
 | 信封 v2 | 随机 DEK（AES-256-GCM）加密正文；每个接收者用 KEM 封装后包裹 DEK |
 | ML-KEM | ML-KEM-512 / 768 / 1024（`@noble/post-quantum`，FIPS 203） |
-| PolarLAC | 可插拔接口 `registerPolarLacProvider()`（WASM/原生模块接入；PQCP 为实验性实现） |
+| PolarLAC | **真实 WASM 后端**（`loadPolarLacProviders()`，LIGHT/128/256；PQCP 实验性实现） |
 | 密钥管理 | KEM 身份密钥对、公钥包序列化（`{v:1, keys:{...}}`）、私钥本地存储 |
 | 算法切换 | `E2eeClient.setAlgorithm()` 切换发送算法；`addAlgorithmKey()` 补齐密钥；解密按信封 `alg` 自动识别 |
 | 安全性 | GCM 认证、AAD 绑定算法/接收者、重复接收者拒绝、篡改/错误密钥/错误算法均报错 |
@@ -100,25 +100,25 @@ await api.updatePublicKey({
 - 信封 `alg` 标明实际算法，**服务端对 KEM（ML-KEM）与 LAC（PolarLAC）一视同仁**；
 - 接收方按信封 `alg` 选择对应私钥，不依赖自己当前选中的算法。
 
-## PolarLAC 说明（重要）
+## PolarLAC（真实 WASM 后端）
 
-PolarLAC 参考实现（PQCP/provider）目前只能在 **Linux/WSL** 构建，无法直接运行在
-Windows WebView2 / 纯 JS 环境。`@botchat/crypto` 提供了稳定的可插拔接口：
+PolarLAC 已由 PQCP 源码 + 最小 openHiTLS shim 编译为单文件 WASM（见
+`wasm/README.md`，含构建说明与 SHA256），随 `@botchat/crypto` 提供，可按需动态加载：
 
 ```ts
-import { registerPolarLacProvider } from '@botchat/crypto';
+import { E2eeClient, loadPolarLacProviders } from '@botchat/crypto';
 
-// module 由 WASM / Tauri 原生插件提供（需要自行构建）
-registerPolarLacProvider({
-  label: 'POLARLAC-256',
-  generate: () => ({ publicKey, secretKey }),
-  encapsulate: (publicKey) => ({ cipherText, sharedSecret }),
-  decapsulate: (cipherText, secretKey) => sharedSecret,
+await loadPolarLacProviders(); // LIGHT / 128 / 256
+const client = await E2eeClient.create({
+  selfId: myUserId,
+  algorithms: ['ml-kem-768', 'polar-lac-256'],
 });
+client.setAlgorithm('POLARLAC-256');
 ```
 
-未注册时 `listKemAlgorithms()` 会把 PolarLAC 标为不可用，`getKemProvider('polar-lac-256')`
-会抛出带构建指引的错误，不会静默降级。
+- 只有选择 PolarLAC 时才动态 import WASM（ML-KEM 客户端不承担 57KB 体积）；
+- 已与真实 openHiTLS PQCP provider 做互操作验证（native shim 生成密钥/密文 → provider 解封装一致）；
+- 仍可通过 `registerPolarLacProvider()` 接入自定义 WASM/原生模块（例如未来 Tauri 插件）。
 
 > ⚠️ 加密协议实现需要专业审计；PolarLAC/PQCP 明确标注实验性。生产环境建议
 > ML-KEM + 经典算法混合，并单独评估身份认证（证书/签名）的抗量子能力。

@@ -20,6 +20,8 @@ export type MessagePageOut = Schemas['MessagePageOut'];
 export type MessageSendRequest = Schemas['MessageSendRequest'];
 export type SyncStateOut = Schemas['SyncStateOut'];
 export type SyncAfterOut = Schemas['SyncAfterOut'];
+export type PublicUser = Schemas['UserPublic'];
+export type UserBatchRequest = Schemas['UserBatchRequest'];
 
 export interface ApiClientOptions {
   /** 服务端地址，例如 http://127.0.0.1:8000 */
@@ -28,7 +30,13 @@ export interface ApiClientOptions {
   fetchImpl?: typeof fetch;
   /** 获取当前 access token（未登录返回 null） */
   getAccessToken?: () => string | null;
-  /** access token 过期时由上层刷新（M1 实现自动刷新） */
+  /** 获取 refresh token（配置后 401 会自动静默续期并重放请求） */
+  getRefreshToken?: () => string | null;
+  /** 续期成功：上层持久化新 token */
+  onTokensRefreshed?: (tokens: TokenPair) => void;
+  /** refresh 也失败 / 未配置 refresh 时的 401：上层清登录态 */
+  onSessionExpired?: () => void;
+  /** @deprecated 兼容旧调用，等价于 onSessionExpired（未提供时使用） */
   onUnauthorized?: () => void;
 }
 
@@ -36,16 +44,21 @@ interface RequestOptions {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   auth?: boolean;
+  /** 认证端点的刷新重试关闭（例如 refresh 自己） */
+  allowRefresh?: boolean;
 }
+
+type FetchImpl = typeof fetch;
 
 /**
  * BotChat REST 客户端：类型全部来自 contracts/openapi.json 生成物。
- * 只封装传输与错误归一化，业务逻辑放 features/ 层。
+ * 只封装传输、错误归一化与 401 自动续期；业务逻辑放 features/ 层。
  */
 export class ApiClient {
   private readonly baseUrl: string;
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: FetchImpl;
   private readonly options: ApiClientOptions;
+  private refreshPromise: Promise<boolean> | null = null;
 
   constructor(options: ApiClientOptions) {
     this.options = options;
@@ -53,18 +66,44 @@ export class ApiClient {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
   }
 
-  private async request<T>(path: string, options: RequestOptions): Promise<T> {
+  /** 单飞刷新：并发的 401 只触发一次 refresh。 */
+  private async refreshAccessToken(): Promise<boolean> {
+    const getRefreshToken = this.options.getRefreshToken;
+    if (getRefreshToken === undefined) return false;
+    if (this.refreshPromise === null) {
+      this.refreshPromise = this.performRefresh(getRefreshToken).finally(() => {
+        this.refreshPromise = null;
+      });
+    }
+    return this.refreshPromise;
+  }
+
+  private async performRefresh(getRefreshToken: () => string | null): Promise<boolean> {
+    const refreshToken = getRefreshToken();
+    if (!refreshToken) return false;
+    try {
+      const tokens = await this.refresh(refreshToken);
+      this.options.onTokensRefreshed?.(tokens);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private expireSession(): void {
+    (this.options.onSessionExpired ?? this.options.onUnauthorized)?.();
+  }
+
+  private async send(path: string, options: RequestOptions): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-
     if (options.auth !== false) {
       const token = this.options.getAccessToken?.() ?? null;
       if (token) headers.Authorization = `Bearer ${token}`;
     }
 
-    let response: Response;
     try {
-      response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      return await this.fetchImpl(`${this.baseUrl}${path}`, {
         method: options.method,
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -75,6 +114,16 @@ export class ApiClient {
         retryable: true,
         detail: { cause: String(cause) },
       });
+    }
+  }
+
+  private async request<T>(path: string, options: RequestOptions): Promise<T> {
+    const allowRefresh = options.auth !== false && options.allowRefresh !== false;
+    let response = await this.send(path, options);
+
+    if (response.status === 401 && allowRefresh) {
+      const refreshed = await this.refreshAccessToken();
+      if (refreshed) response = await this.send(path, options);
     }
 
     if (response.status === 204) return undefined as T;
@@ -90,7 +139,7 @@ export class ApiClient {
     }
 
     if (!response.ok) {
-      if (response.status === 401) this.options.onUnauthorized?.();
+      if (response.status === 401 && options.auth !== false) this.expireSession();
       if (isApiErrorPayload(payload)) throw ApiError.fromPayload(payload, response.status);
       throw new ApiError(`请求失败（HTTP ${response.status}）`, {
         status: response.status,
@@ -122,6 +171,7 @@ export class ApiClient {
       method: 'POST',
       body: { refresh_token: refreshToken },
       auth: false,
+      allowRefresh: false,
     });
   }
 
@@ -145,6 +195,28 @@ export class ApiClient {
   getPublicKey(userId: string): Promise<PublicKeyOut> {
     return this.request<PublicKeyOut>(`/api/v1/users/${userId}/public-key`, {
       method: 'GET',
+    });
+  }
+
+  /** 用户公开资料（会话成员 / 消息发送者展示）。 */
+  getUser(userId: string): Promise<PublicUser> {
+    return this.request<PublicUser>(`/api/v1/users/${userId}`, { method: 'GET' });
+  }
+
+  /** 按用户名搜索用户（新建会话 / 联系人）。 */
+  searchUsers(query: string, limit = 20): Promise<PublicUser[]> {
+    const search = new URLSearchParams({ q: query, limit: String(limit) });
+    return this.request<PublicUser[]>(`/api/v1/users/search?${search.toString()}`, {
+      method: 'GET',
+    });
+  }
+
+  /** 批量获取用户公开资料（UI 渲染成员/发送者，缺失 ID 会被忽略）。 */
+  getUsersBatch(userIds: string[]): Promise<PublicUser[]> {
+    const payload: UserBatchRequest = { user_ids: userIds };
+    return this.request<PublicUser[]>('/api/v1/users/batch', {
+      method: 'POST',
+      body: payload,
     });
   }
 

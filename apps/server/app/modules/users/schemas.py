@@ -23,13 +23,21 @@ class UserOut(BaseModel):
 
 
 class UserPublic(BaseModel):
-    """其他用户可见的公开信息（后续群聊/好友用，M0 先冻结结构）。"""
+    """其他用户可见的公开信息（会话参与者、搜索/批量资料）。"""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    username: str
     display_name: str
     avatar_url: str | None = None
+    bio: str | None = None
+
+
+class UserBatchRequest(BaseModel):
+    """批量拉取用户公开资料（UI 渲染会话成员/消息发送者用）。"""
+
+    user_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
 
 
 class UpdateProfileRequest(BaseModel):

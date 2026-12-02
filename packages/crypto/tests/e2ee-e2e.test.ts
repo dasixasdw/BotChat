@@ -7,18 +7,12 @@
  *
  * 覆盖：注册 → 生成 KEM 身份 → 上报公钥 → 建会话 → 拉成员/对方公钥 →
  *      加密发送 → 服务端仅存密文 → 接收方解密历史 → WebSocket 实时密文解密 →
- *      /sync/after 离线补拉解密 → 切换 PolarLAC（契约替身）后再走一遍。
+ *      /sync/after 离线补拉解密 → 切换 PolarLAC（真实 WASM）后再走一遍。
  */
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  E2eeSession,
-  randomBytes,
-  registerPolarLacProvider,
-  type E2eeTransport,
-  type PolarLacWasmModule,
-} from '../src/index';
+import { E2eeSession, loadPolarLacProviders, type E2eeTransport } from '../src/index';
 
 const BASE = (process.env.BOTCHAT_E2E_BASE_URL ?? '').replace(/\/$/, '');
 const describeE2E = BASE ? describe : describe.skip;
@@ -148,32 +142,6 @@ function nextWsFrame(
   });
 }
 
-/** 与 polar-lac.test.ts 相同的契约替身；真实 PolarLAC WASM 接入后替换。 */
-function mockPolarLacModule(): PolarLacWasmModule {
-  return {
-    label: 'POLARLAC-256',
-    generate() {
-      const publicKey = randomBytes(32);
-      return { publicKey, secretKey: publicKey.slice() };
-    },
-    encapsulate(publicKey: Uint8Array) {
-      const sharedSecret = randomBytes(32);
-      const cipherText = new Uint8Array(32);
-      for (let i = 0; i < 32; i += 1) {
-        cipherText[i] = (sharedSecret[i] ?? 0) ^ (publicKey[i] ?? 0);
-      }
-      return { cipherText, sharedSecret };
-    },
-    decapsulate(cipherText: Uint8Array, secretKey: Uint8Array) {
-      const sharedSecret = new Uint8Array(32);
-      for (let i = 0; i < 32; i += 1) {
-        sharedSecret[i] = (cipherText[i] ?? 0) ^ (secretKey[i] ?? 0);
-      }
-      return sharedSecret;
-    },
-  };
-}
-
 describeE2E('E2EE 端到端链路（真实服务端）', () => {
   it('ML-KEM + AES-GCM：密钥分发 → 加密发送 → 历史/WS/增量同步解密 → 服务端零明文', async () => {
     const alice = await register('alice');
@@ -245,7 +213,7 @@ describeE2E('E2EE 端到端链路（真实服务端）', () => {
     expect(syncPlaintexts).toContain(secret);
 
     // 算法切换：补 PolarLAC 密钥 → 双方上报 → alice 切换 → bob 解密 LAC 信封
-    registerPolarLacProvider(mockPolarLacModule());
+    await loadPolarLacProviders();
     await bobSession.addAlgorithmKey('polar-lac-256');
     await aliceSession.addAlgorithmKey('polar-lac-256');
     aliceSession.setAlgorithm('POLARLAC-256');
