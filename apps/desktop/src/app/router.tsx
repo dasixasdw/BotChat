@@ -1,10 +1,13 @@
 /* eslint-disable react-refresh/only-export-components -- 路由文件同时导出 router 与守卫组件，属预期设计 */
+import { useEffect } from 'react';
 import { Navigate, createHashRouter } from 'react-router-dom';
 
 import { useAuthStore } from '../features/auth/store';
+import { initializeE2ee, resetE2ee } from '../features/e2ee/e2eeManager';
 import { ChatPage } from '../pages/chat/ChatPage';
 import { FilesPage } from '../pages/files/FilesPage';
 import { LoginPage } from '../pages/login/LoginPage';
+import { SettingsPage } from '../pages/settings/SettingsPage';
 
 function RootRedirect() {
   const authenticated = useAuthStore((state) => state.tokens !== null && state.user !== null);
@@ -12,7 +15,19 @@ function RootRedirect() {
 }
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
+  const user = useAuthStore((state) => state.user);
   const authenticated = useAuthStore((state) => state.tokens !== null && state.user !== null);
+  const userId = user?.id ?? null;
+
+  // 登录/切换账号时初始化对应身份；退出登录时隔离旧账号状态。
+  useEffect(() => {
+    if (userId !== null) {
+      void initializeE2ee(userId);
+    } else {
+      resetE2ee();
+    }
+  }, [userId]);
+
   if (!authenticated) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
@@ -37,6 +52,14 @@ export const router = createHashRouter([
     element: (
       <RequireAuth>
         <FilesPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/settings',
+    element: (
+      <RequireAuth>
+        <SettingsPage />
       </RequireAuth>
     ),
   },

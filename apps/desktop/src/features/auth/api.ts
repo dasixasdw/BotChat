@@ -12,7 +12,7 @@ export const apiClient = createApiClient({
     useAuthStore.getState().setTokens(tokens);
   },
   onSessionExpired() {
-    useAuthStore.getState().clear();
+    useAuthStore.getState().markSessionExpired();
   },
 });
 

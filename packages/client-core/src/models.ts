@@ -30,6 +30,10 @@ export interface SyncConversation {
   pinned?: boolean;
   muted?: boolean;
   title?: string | null;
+  /** 会话类型：direct / group / bot（UI 标题兜底用，旧缓存可能缺失）。 */
+  type?: string;
+  /** 最后一条消息摘要（UI 预览用，旧缓存可能缺失）。 */
+  last_message?: SyncMessage | null;
   last_message_at?: string | null;
   updated_at?: string;
 }

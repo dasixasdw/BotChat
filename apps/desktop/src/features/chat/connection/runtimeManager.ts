@@ -1,0 +1,175 @@
+import {
+  ChatSocket,
+  ClientCoreRuntime,
+  Outbox,
+  type ClientCache,
+  type MessageAck,
+  type OutboxItem,
+  type OutboxMessageInput,
+  type SyncEngine,
+  type SyncTransport,
+} from '@botchat/client-core';
+import { create } from 'zustand';
+
+import { getAccessToken } from '../../auth/store';
+import { WS_URL } from '../../../shared/config';
+
+export type RuntimeConnectionStatus = 'online' | 'offline' | 'reconnecting';
+
+interface RuntimeState {
+  status: RuntimeConnectionStatus;
+}
+
+export const useRuntimeStore = create<RuntimeState>(() => ({ status: 'offline' }));
+
+export interface OutboxSenderLike {
+  send(item: OutboxMessageInput): Promise<MessageAck>;
+}
+
+export interface RuntimeDeps {
+  engine: SyncEngine;
+  cache: ClientCache;
+  transport: SyncTransport;
+  outboxSender: OutboxSenderLike;
+  /** outbox 中某条消息进入 failed（永久失败）时回调，用于更新 UI。 */
+  onOutboxFailed?: (item: OutboxItem) => void;
+}
+
+// 模块级单例：一次只存在一个账号的 runtime。
+let socket: ChatSocket | null = null;
+let runtime: ClientCoreRuntime | null = null;
+let outbox: Outbox | null = null;
+let ownerId: string | null = null;
+let generation = 0;
+let socketStatus = 'idle';
+let networkOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+let listenersRegistered = false;
+
+/** 组合 WS 状态与浏览器网络状态：断网优先显示 offline。 */
+function recomputeStatus(): RuntimeConnectionStatus {
+  if (!networkOnline) return 'offline';
+  return mapSocketStatus(socketStatus);
+}
+
+function ensureNetworkListeners(): void {
+  if (listenersRegistered || typeof window === 'undefined') return;
+  listenersRegistered = true;
+  window.addEventListener('online', () => {
+    networkOnline = true;
+    useRuntimeStore.setState({ status: recomputeStatus() });
+    // 恢复网络：主动 sync + flush（即使 WS 未断开，DevTools Offline 不会断 WS）
+    if (runtime !== null) void runtime.resume();
+  });
+  window.addEventListener('offline', () => {
+    networkOnline = false;
+    useRuntimeStore.setState({ status: recomputeStatus() });
+  });
+}
+
+/** 从 HTTP(S) base URL 推导 WS(S) URL。 */
+export function deriveWsUrl(apiBaseUrl: string): string {
+  const base = apiBaseUrl.replace(/\/$/, '');
+  const ws = base.replace(/^http/, 'ws');
+  return `${ws}/ws`;
+}
+
+/** 把 client-core 的 SocketStatus 映射为 UI 连接状态。 */
+export function mapSocketStatus(status: string): RuntimeConnectionStatus {
+  switch (status) {
+    case 'connected':
+      return 'online';
+    case 'connecting':
+    case 'authenticating':
+    case 'reconnecting':
+      return 'reconnecting';
+    default:
+      return 'offline';
+  }
+}
+
+/** 启动（或复用）当前账号的 runtime。 */
+export async function startRuntime(userId: string, deps: RuntimeDeps): Promise<void> {
+  if (socket !== null) {
+    if (ownerId === userId) return; // 同账号已启动，避免重复连接
+    stopRuntime(); // 不同账号：先停旧
+  }
+  const gen = ++generation;
+  ownerId = userId;
+  ensureNetworkListeners();
+  outbox = new Outbox({
+    onChange: (snapshot) => {
+      for (const item of snapshot.items) {
+        if (item.status === 'failed') deps.onOutboxFailed?.(item);
+      }
+    },
+  });
+  runtime = new ClientCoreRuntime({
+    sync: deps.engine,
+    outbox,
+    syncTransport: deps.transport,
+    outboxSender: deps.outboxSender,
+    cache: deps.cache,
+  });
+  try {
+    await runtime.restore();
+  } catch {
+    // 缓存恢复失败：安全降级，继续建立连接（缓存冷启动由 ChatPage 同步流程另行处理）
+  }
+
+  socketStatus = 'idle';
+  useRuntimeStore.setState({ status: recomputeStatus() });
+
+  socket = new ChatSocket({
+    url: WS_URL,
+    getToken: () => getAccessToken(),
+    onEvent: (event) => {
+      if (gen !== generation) return; // 代次保护：旧 runtime 事件丢弃
+      void runtime?.handleEvent(event);
+    },
+    onStatusChange: (status) => {
+      if (gen !== generation) return; // 代次保护
+      socketStatus = status;
+      useRuntimeStore.setState({ status: recomputeStatus() });
+      if (status === 'connected') {
+        void runtime?.resume(); // 重连成功：先同步，再冲刷 outbox
+      }
+    },
+  });
+  void socket.connect();
+}
+
+/** 停止当前账号的 runtime 并释放连接。 */
+export function stopRuntime(): void {
+  generation += 1;
+  socket?.close();
+  socket = null;
+  runtime = null;
+  outbox = null;
+  ownerId = null;
+  socketStatus = 'idle';
+  useRuntimeStore.setState({ status: recomputeStatus() });
+}
+
+/** 把一条已加密的消息入队 outbox。 */
+export async function enqueueMessage(input: OutboxMessageInput): Promise<boolean> {
+  if (runtime === null) return false;
+  await runtime.enqueue(input);
+  return true;
+}
+
+/** 主动冲刷 outbox（在线时立即发送）。 */
+export async function flushOutbox(): Promise<void> {
+  if (runtime === null) return;
+  await runtime.flushOutbox();
+}
+
+/** 把 outbox 中某条 failed 消息重置为 pending（重试前调用；无匹配项则 no-op）。 */
+export async function retryOutboxMessage(clientMsgId: string): Promise<void> {
+  if (outbox === null) return;
+  await outbox.retryFailed(clientMsgId);
+}
+
+/** 暴露当前 outbox 是否有待发/失败消息（测试用）。 */
+export function hasPendingOutbox(): boolean {
+  return outbox !== null && outbox.entries().length > 0;
+}

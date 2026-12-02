@@ -1,0 +1,286 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { ConversationOut, PublicUser } from '@botchat/api-client';
+
+import { NewConversationDialog } from './NewConversationDialog';
+import type { ConversationSummary } from './types';
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function user(partial: Partial<PublicUser> = {}): PublicUser {
+  return {
+    id: 'u1',
+    username: 'alice',
+    display_name: 'Alice',
+    avatar_url: null,
+    bio: null,
+    ...partial,
+  };
+}
+
+function conversation(): ConversationOut {
+  return {
+    id: 'conv-new',
+    type: 'direct',
+    title: null,
+    avatar_url: null,
+    owner_id: null,
+    last_seq: 0,
+    last_read_seq: 0,
+    created_at: '2026-12-02T10:00:00.000Z',
+    updated_at: '2026-12-02T10:00:00.000Z',
+    unread: 0,
+    my_role: 'member',
+    pinned: false,
+    muted: false,
+    last_message: null,
+    last_message_at: null,
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function setup(
+  props: Partial<Parameters<typeof NewConversationDialog>[0]> = {},
+): { onCreated: ReturnType<typeof vi.fn>; onClose: ReturnType<typeof vi.fn> } {
+  const onCreated = vi.fn();
+  const onClose = vi.fn();
+  render(<NewConversationDialog onCreated={onCreated} onClose={onClose} {...props} />);
+  return { onCreated, onClose };
+}
+
+async function advanceDebounce() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
+}
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+const SEARCH_INPUT = '输入用户名搜索';
+
+describe('NewConversationDialog 搜索', () => {
+  it('搜索成功展示结果', async () => {
+    vi.useFakeTimers();
+    const searchUsers = vi.fn().mockResolvedValue([user({ display_name: 'Alice', username: 'alice' })]);
+    setup({ searchUsers });
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    expect(screen.getByText('Alice')).toBeTruthy();
+    expect(screen.getByText('@alice')).toBeTruthy();
+  });
+
+  it('搜索无结果展示空状态', async () => {
+    vi.useFakeTimers();
+    setup({ searchUsers: vi.fn().mockResolvedValue([]) });
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'zzz' } });
+    await advanceDebounce();
+    expect(screen.getByText('未找到用户')).toBeTruthy();
+  });
+
+  it('搜索失败展示错误提示', async () => {
+    vi.useFakeTimers();
+    setup({ searchUsers: vi.fn().mockRejectedValue(new Error('网络错误')) });
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    expect(screen.getByText('网络错误')).toBeTruthy();
+  });
+
+  it('搜索期间显示加载状态', async () => {
+    vi.useFakeTimers();
+    const d = deferred<PublicUser[]>();
+    setup({ searchUsers: vi.fn().mockReturnValue(d.promise) });
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    expect(screen.getByText('搜索中…')).toBeTruthy();
+    await act(async () => {
+      d.resolve([user({})]);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('搜索中…')).toBeNull();
+  });
+
+  it('快速连续搜索时旧请求不覆盖新结果', async () => {
+    vi.useFakeTimers();
+    const d1 = deferred<PublicUser[]>();
+    const d2 = deferred<PublicUser[]>();
+    const searchUsers = vi.fn().mockReturnValueOnce(d1.promise).mockReturnValueOnce(d2.promise);
+    setup({ searchUsers });
+    const input = screen.getByPlaceholderText(SEARCH_INPUT);
+
+    fireEvent.change(input, { target: { value: 'al' } });
+    await advanceDebounce();
+    fireEvent.change(input, { target: { value: 'ali' } });
+    await advanceDebounce();
+
+    await act(async () => {
+      d2.resolve([user({ id: 'u2', username: 'bob', display_name: 'Bob' })]);
+      await Promise.resolve();
+    });
+    expect(screen.getByText('Bob')).toBeTruthy();
+
+    await act(async () => {
+      d1.resolve([user({ id: 'u1', username: 'alice', display_name: 'Alice' })]);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('Alice')).toBeNull();
+    expect(screen.getByText('Bob')).toBeTruthy();
+  });
+});
+
+describe('NewConversationDialog 创建', () => {
+  it('点击搜索结果创建会话并回调摘要', async () => {
+    vi.useFakeTimers();
+    const searchUsers = vi.fn().mockResolvedValue([user({ id: 'u1', display_name: 'Alice' })]);
+    const createConversation = vi.fn().mockResolvedValue(conversation());
+    const { onCreated } = setup({ searchUsers, createConversation });
+
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    fireEvent.click(screen.getByText('Alice'));
+    await flush();
+
+    expect(createConversation).toHaveBeenCalledWith({ type: 'direct', member_ids: ['u1'] });
+    expect(onCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'conv-new', title: 'Alice' }) as ConversationSummary,
+    );
+  });
+
+  it('创建失败展示错误', async () => {
+    vi.useFakeTimers();
+    const searchUsers = vi.fn().mockResolvedValue([user({ display_name: 'Alice' })]);
+    const createConversation = vi.fn().mockRejectedValue(new Error('创建失败'));
+    setup({ searchUsers, createConversation });
+
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    fireEvent.click(screen.getByText('Alice'));
+    await flush();
+
+    expect(screen.getByText('创建失败')).toBeTruthy();
+  });
+
+  it('防止重复创建', async () => {
+    vi.useFakeTimers();
+    const d = deferred<ConversationOut>();
+    const createConversation = vi.fn().mockReturnValue(d.promise);
+    const searchUsers = vi.fn().mockResolvedValue([user({ display_name: 'Alice' })]);
+    setup({ searchUsers, createConversation });
+
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    const resultButton = screen.getByText('Alice');
+    fireEvent.click(resultButton);
+    fireEvent.click(resultButton);
+    await act(async () => {
+      d.resolve(conversation());
+      await Promise.resolve();
+    });
+
+    expect(createConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('输入用户 ID 创建会话', async () => {
+    const createConversation = vi.fn().mockResolvedValue(conversation());
+    const { onCreated } = setup({ createConversation });
+
+    fireEvent.change(screen.getByPlaceholderText('输入用户 ID'), { target: { value: 'u1' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
+    await flush();
+
+    expect(createConversation).toHaveBeenCalledWith({ type: 'direct', member_ids: ['u1'] });
+    expect(onCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'conv-new', title: 'u1' }) as ConversationSummary,
+    );
+  });
+
+  it('搜索结果创建失败时错误显示在搜索区域', async () => {
+    vi.useFakeTimers();
+    const searchUsers = vi.fn().mockResolvedValue([user({ display_name: 'Alice' })]);
+    const createConversation = vi.fn().mockRejectedValue(new Error('搜索创建失败'));
+    setup({ searchUsers, createConversation });
+
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    fireEvent.click(screen.getByText('Alice'));
+    await flush();
+
+    expect(screen.getByTestId('search-create-error')).toHaveTextContent('搜索创建失败');
+    expect(screen.queryByTestId('id-create-error')).toBeNull();
+  });
+
+  it('按用户 ID 创建失败时错误显示在 ID 区域', async () => {
+    const createConversation = vi.fn().mockRejectedValue(new Error('ID 创建失败'));
+    setup({ createConversation });
+
+    fireEvent.change(screen.getByPlaceholderText('输入用户 ID'), { target: { value: 'u1' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
+    await flush();
+
+    expect(screen.getByTestId('id-create-error')).toHaveTextContent('ID 创建失败');
+    expect(screen.queryByTestId('search-create-error')).toBeNull();
+  });
+
+  it('创建成功后清除旧错误', async () => {
+    vi.useFakeTimers();
+    const searchUsers = vi.fn().mockResolvedValue([user({ display_name: 'Alice' })]);
+    const createConversation = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('第一次失败'))
+      .mockResolvedValueOnce(conversation());
+    setup({ searchUsers, createConversation });
+
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    fireEvent.click(screen.getByText('Alice'));
+    await flush();
+    expect(screen.getByTestId('search-create-error')).toHaveTextContent('第一次失败');
+
+    // 再次创建成功
+    fireEvent.click(screen.getByText('Alice'));
+    await flush();
+    expect(screen.queryByTestId('search-create-error')).toBeNull();
+    expect(createConversation).toHaveBeenCalledTimes(2);
+  });
+
+  it('切换入口创建时清除对方错误', async () => {
+    vi.useFakeTimers();
+    const searchUsers = vi.fn().mockResolvedValue([user({ display_name: 'Alice' })]);
+    const createConversation = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('搜索失败'))
+      .mockResolvedValueOnce(conversation());
+    const { onCreated } = setup({ searchUsers, createConversation });
+
+    // 搜索创建失败
+    fireEvent.change(screen.getByPlaceholderText(SEARCH_INPUT), { target: { value: 'alice' } });
+    await advanceDebounce();
+    fireEvent.click(screen.getByText('Alice'));
+    await flush();
+    expect(screen.getByTestId('search-create-error')).toBeTruthy();
+
+    // 切到 ID 创建成功，搜索错误被清除
+    fireEvent.change(screen.getByPlaceholderText('输入用户 ID'), { target: { value: 'u1' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
+    await flush();
+    expect(screen.queryByTestId('search-create-error')).toBeNull();
+    expect(onCreated).toHaveBeenCalled();
+  });
+});
