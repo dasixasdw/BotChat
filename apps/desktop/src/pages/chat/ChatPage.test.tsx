@@ -1,0 +1,296 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ChatPage } from './ChatPage';
+
+const CACHE_KEY = 'botchat.client-core.v1.u1';
+
+const hoisted = vi.hoisted(() => ({
+  storageMap: new Map<string, string>(),
+  throwOnGet: false,
+  currentUserId: 'u1',
+  syncState: vi.fn(),
+  syncAfter: vi.fn(),
+  fetchMe: vi.fn(),
+  logout: vi.fn(),
+  sendEncryptedMessage: vi.fn(),
+  decryptMessageContent: vi.fn(),
+  getE2eeClient: vi.fn(),
+}));
+
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => vi.fn(),
+}));
+
+vi.mock('../../features/auth/store', () => {
+  const baseUser = {
+    id: 'u1',
+    username: 'alice',
+    display_name: 'Alice',
+    avatar_url: null,
+    bio: null,
+    created_at: '2026-12-02T10:00:00.000Z',
+    updated_at: '2026-12-02T10:00:00.000Z',
+  };
+  const state = {
+    get user() {
+      return { ...baseUser, id: hoisted.currentUserId };
+    },
+    tokens: null,
+    setUser: vi.fn(),
+    setTokens: vi.fn(),
+    clear: vi.fn(),
+  };
+  const useAuthStore = (selector: (s: typeof state) => unknown) => selector(state);
+  return {
+    useAuthStore: Object.assign(useAuthStore, {
+      getState: () => ({ ...state, user: { ...baseUser, id: hoisted.currentUserId } }),
+    }),
+  };
+});
+
+vi.mock('../../shared/platform', () => ({
+  getPlatform: () => ({
+    kind: 'web',
+    storage: {
+      get: (key: string) => {
+        if (hoisted.throwOnGet) throw new Error('storage corrupted');
+        return hoisted.storageMap.get(key) ?? null;
+      },
+      set: (key: string, value: string) => {
+        hoisted.storageMap.set(key, value);
+      },
+      remove: (key: string) => {
+        hoisted.storageMap.delete(key);
+      },
+    },
+    notifications: { notify: () => new Promise(() => {}) },
+    getVersion: () => new Promise(() => {}),
+    openExternal: () => new Promise(() => {}),
+  }),
+}));
+
+vi.mock('../../features/auth/api', () => ({
+  apiClient: {
+    syncState: (...args: unknown[]) => hoisted.syncState(...args),
+    syncAfter: (...args: unknown[]) => hoisted.syncAfter(...args),
+  },
+  fetchMe: (...args: unknown[]) => hoisted.fetchMe(...args),
+  logout: (...args: unknown[]) => hoisted.logout(...args),
+}));
+
+vi.mock('../../features/e2ee/messageEncryption', () => ({
+  sendEncryptedMessage: (...args: unknown[]) => hoisted.sendEncryptedMessage(...args),
+  decryptMessageContent: (...args: unknown[]) => hoisted.decryptMessageContent(...args),
+}));
+
+vi.mock('../../features/e2ee/e2eeManager', () => ({
+  getE2eeClient: (...args: unknown[]) => hoisted.getE2eeClient(...args),
+  useE2eeStore: (selector: (s: unknown) => unknown) => selector({ status: 'initialized' }),
+}));
+
+beforeEach(() => {
+  hoisted.storageMap.clear();
+  hoisted.throwOnGet = false;
+  hoisted.currentUserId = 'u1';
+  hoisted.syncState.mockReset().mockImplementation(() => new Promise(() => {}));
+  hoisted.syncAfter.mockReset().mockImplementation(() => new Promise(() => {}));
+  hoisted.fetchMe.mockReset().mockImplementation(() => new Promise(() => {}));
+  hoisted.logout.mockReset().mockImplementation(() => new Promise(() => {}));
+  hoisted.sendEncryptedMessage.mockReset().mockImplementation(() => new Promise(() => {}));
+  hoisted.decryptMessageContent.mockReset().mockImplementation(() => new Promise(() => {}));
+  hoisted.getE2eeClient.mockReset().mockReturnValue({ decrypt: vi.fn() });
+});
+
+afterEach(() => cleanup());
+
+function cachedClientState(): string {
+  return JSON.stringify({
+    version: 1,
+    sync: {
+      version: 1,
+      cursor: 'cached-cursor',
+      conversations: [
+        {
+          conversation: { id: 'c1', last_seq: 1, title: null, type: 'direct' },
+          synced_seq: 1,
+          messages: [
+            {
+              id: 'm1',
+              conversation_id: 'c1',
+              seq: 1,
+              sender_id: 'u1',
+              created_at: '2026-12-02T10:00:00.000Z',
+              content: { v: 2, alg: 'ML-KEM-768+HKDF-SHA256+AES-256-GCM', body: { iv: 'a', ct: 'b' }, keys: {} },
+            },
+          ],
+          pending: [],
+        },
+      ],
+    },
+  });
+}
+
+function conversationOut(partial: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'c2',
+    type: 'group',
+    title: null,
+    last_seq: 1,
+    last_read_seq: 0,
+    unread: 0,
+    pinned: false,
+    muted: false,
+    last_message: null,
+    last_message_at: null,
+    my_role: 'member',
+    owner_id: null,
+    avatar_url: null,
+    created_at: '2026-12-02T10:00:00.000Z',
+    updated_at: '2026-12-02T10:00:00.000Z',
+    ...partial,
+  };
+}
+
+function syncStateOut(conversations: unknown[] = []): Record<string, unknown> {
+  return {
+    server_time: '2026-12-02T10:00:00.000Z',
+    cursor: 'remote-cursor',
+    total: conversations.length,
+    conversations,
+  };
+}
+
+function syncAfterOut(conversations: unknown[] = []): Record<string, unknown> {
+  return {
+    server_time: '2026-12-02T10:00:00.000Z',
+    cursor: 'remote-cursor',
+    full_resync_required: false,
+    has_more: false,
+    conversations,
+    messages: [],
+  };
+}
+
+describe('ChatPage 连接状态徽标', () => {
+  it('未传入 connectionStatus 时显示运行时离线状态', () => {
+    render(<ChatPage />);
+    expect(screen.getByText('离线')).toBeTruthy();
+  });
+
+  it('传入 offline 显示「离线」', () => {
+    render(<ChatPage connectionStatus="offline" />);
+    expect(screen.getByText('离线')).toBeTruthy();
+  });
+
+  it('传入 reconnecting 显示「重连中」', () => {
+    render(<ChatPage connectionStatus="reconnecting" />);
+    expect(screen.getByText('重连中')).toBeTruthy();
+  });
+
+  it('传入 online 显示「在线」', () => {
+    render(<ChatPage connectionStatus="online" />);
+    expect(screen.getByText('在线')).toBeTruthy();
+  });
+});
+
+describe('ChatPage 缓存冷启动', () => {
+  it('启动时先展示缓存会话与消息（远程同步 pending 时已显示）', async () => {
+    hoisted.storageMap.set(CACHE_KEY, cachedClientState());
+    render(<ChatPage />);
+
+    // 缓存中的 direct 会话标题（type=direct → 单聊）
+    expect(await screen.findByText('单聊')).toBeTruthy();
+    // 缓存中的消息（未解密 → 加密占位）
+    expect(screen.getByText('[加密消息]')).toBeTruthy();
+    // 远程同步已发起，但尚未完成（cursor 非空 → 走增量 after）
+    await vi.waitFor(() => {
+      expect(hoisted.syncAfter).toHaveBeenCalled();
+    });
+  });
+
+  it('远程同步完成后展示远程数据并与缓存合并', async () => {
+    hoisted.storageMap.set(CACHE_KEY, cachedClientState());
+    // 缓存 cursor 非空 → 走增量 after，返回新会话 c2
+    hoisted.syncAfter.mockResolvedValue(syncAfterOut([conversationOut({ id: 'c2', type: 'group' })]));
+    render(<ChatPage />);
+
+    // 缓存先展示（direct → 单聊）
+    expect(await screen.findByText('单聊')).toBeTruthy();
+    // 远程增量返回新会话，与缓存 upsert 合并
+    expect(await screen.findByText('群聊')).toBeTruthy();
+    expect(screen.getByText('单聊')).toBeTruthy();
+  });
+
+  it('缓存读取失败时降级执行远程同步，页面不崩溃', async () => {
+    hoisted.throwOnGet = true; // cache.load() 抛错
+    hoisted.syncState.mockResolvedValue(syncStateOut([conversationOut({ id: 'c2', type: 'group' })]));
+    hoisted.syncAfter.mockResolvedValue(syncAfterOut());
+    render(<ChatPage />);
+
+    // 页面不崩溃，远程同步仍执行并展示数据（cursor 为空 → 走 state 基线）
+    expect(await screen.findByText('群聊')).toBeTruthy();
+    expect(hoisted.syncState).toHaveBeenCalled();
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+describe('ChatPage 并发安全', () => {
+  it('账号切换后旧账号同步结果被丢弃', async () => {
+    hoisted.currentUserId = 'u1';
+    const d = deferred<Record<string, unknown>>();
+    hoisted.syncState.mockImplementation(() => d.promise);
+    hoisted.syncAfter.mockResolvedValue(syncAfterOut());
+    render(<ChatPage />);
+
+    // 组件仍挂载，但账号已切换
+    hoisted.currentUserId = 'u2';
+
+    await act(async () => {
+      d.resolve(syncStateOut([conversationOut({ id: 'c2', type: 'group' })]));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // 旧账号的会话与 success 状态都被丢弃（onChange ownerId + then userId 双守卫）
+    expect(screen.queryByText('群聊')).toBeNull();
+    expect(screen.getByText('加载中…')).toBeTruthy();
+  });
+
+  it('A→B→A 后第一次 A 的旧解密结果被丢弃', async () => {
+    hoisted.currentUserId = 'u1';
+    hoisted.storageMap.set(CACHE_KEY, cachedClientState());
+    const d = deferred<string>();
+    hoisted.decryptMessageContent.mockImplementation(() => d.promise);
+    const { rerender } = render(<ChatPage />);
+
+    // 缓存消息以「待解密」占位展示，且已发起解密
+    expect(await screen.findByText('[加密消息]')).toBeTruthy();
+    expect(hoisted.decryptMessageContent).toHaveBeenCalled();
+
+    // A→B→A（组件仍挂载，会话代次递增）
+    hoisted.currentUserId = 'u2';
+    rerender(<ChatPage />);
+    hoisted.currentUserId = 'u1';
+    rerender(<ChatPage />);
+
+    // 第一次 A 的旧解密返回
+    await act(async () => {
+      d.resolve('should-be-discarded');
+      await Promise.resolve();
+    });
+
+    // 旧结果被丢弃：仍显示占位，不显示明文
+    expect(screen.queryByText('should-be-discarded')).toBeNull();
+    expect(screen.getByText('[加密消息]')).toBeTruthy();
+  });
+});

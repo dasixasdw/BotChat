@@ -1,16 +1,83 @@
 import type { UserOut } from '@botchat/api-client';
+import type { CipherEnvelopeV2 } from '@botchat/crypto';
+import type { MessageAck, OutboxMessageInput, SyncEngine, SyncMessage } from '@botchat/client-core';
+import { createClientId } from '@botchat/shared';
 import { Button } from '@botchat/ui';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { fetchMe, logout } from '../../features/auth/api';
+import { apiClient, fetchMe, logout } from '../../features/auth/api';
 import { useAuthStore } from '../../features/auth/store';
+import { Composer } from '../../features/chat/composer/Composer';
+import { ConversationList } from '../../features/chat/conversations/ConversationList';
+import {
+  updateConversationTitle,
+  upsertConversation,
+} from '../../features/chat/conversations/conversationMappers';
+import { resolveDirectPeerTitle } from '../../features/chat/conversations/peerTitle';
+import { NewConversationDialog } from '../../features/chat/conversations/NewConversationDialog';
+import { sortConversations } from '../../features/chat/conversations/conversationSort';
+import type { ConversationLoadStatus } from '../../features/chat/conversations/mockConversations';
+import type { ConversationSummary } from '../../features/chat/conversations/types';
+import { MessageList } from '../../features/chat/messages/MessageList';
+import {
+  ackMessage,
+  appendMessageToConversation,
+  getMessagesForConversation,
+  prependHistoryMessages,
+  updateMessageDecrypt,
+  updateMessageSendState,
+  type MessagesByConversation,
+} from '../../features/chat/messages/conversationMessages';
+import type { ChatMessage } from '../../features/chat/messages/types';
+import {
+  createSyncTransport,
+  createUserScopedCache,
+  toKeyValueStorage,
+} from '../../features/chat/sync/adapters';
+import { createOwnedSyncEngine } from '../../features/chat/sync/engineFactory';
+import {
+  mergeMessagesByConversation,
+  restoreAndSync,
+  snapshotToUiState,
+} from '../../features/chat/sync/syncManager';
+import { mapSyncMessageToChatMessage } from '../../features/chat/sync/mappers';
+import { ConnectionBadge, type ConnectionStatus } from '../../features/chat/connection/ConnectionBadge';
+import {
+  enqueueMessage,
+  flushOutbox,
+  retryOutboxMessage,
+  startRuntime,
+  stopRuntime,
+  useRuntimeStore,
+} from '../../features/chat/connection/runtimeManager';
+import {
+  decryptMessageContent,
+  encryptMessageForSend,
+} from '../../features/e2ee/messageEncryption';
+import { getE2eeClient, useE2eeStore } from '../../features/e2ee/e2eeManager';
 import { getPlatform } from '../../shared/platform';
 
 // TODO(M1-UI): 会话列表 / 消息流 / 输入框 / 发送状态 / 本地缓存，
 // 任务清单见仓库根目录 TODO.md 的「M1-UI · 桌面聊天界面」。
 
-function Sidebar({ user }: { user: UserOut }) {
+function Sidebar({
+  user,
+  conversations,
+  conversationStatus,
+  selectedConversationId,
+  onSelectConversation,
+  onRetryConversations,
+  onNewConversation,
+}: {
+  user: UserOut;
+  conversations: readonly ConversationSummary[];
+  conversationStatus: ConversationLoadStatus;
+  selectedConversationId: string | null;
+  onSelectConversation: (id: string) => void;
+  onRetryConversations: () => void;
+  onNewConversation: () => void;
+}) {
   return (
     <aside className="flex w-72 flex-col border-r border-slate-800 bg-slate-950/60">
       <div className="border-b border-slate-800 p-4">
@@ -24,13 +91,20 @@ function Sidebar({ user }: { user: UserOut }) {
           </div>
         </div>
       </div>
-      <div className="flex-1 space-y-2 p-3">
-        <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-          会话
-        </p>
-        <div className="rounded-lg border border-dashed border-slate-800 px-3 py-6 text-center text-xs text-slate-500">
-          会话列表将在 M1 接入
+      <div className="flex min-h-0 flex-1 flex-col p-3">
+        <div className="flex shrink-0 items-center justify-between px-2 pb-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">会话</p>
+          <Button variant="ghost" onClick={onNewConversation} className="px-1.5 py-0.5 text-[11px]">
+            新建
+          </Button>
         </div>
+        <ConversationList
+          status={conversationStatus}
+          conversations={conversations}
+          selectedId={selectedConversationId}
+          onSelect={onSelectConversation}
+          onRetry={onRetryConversations}
+        />
       </div>
       <footer className="border-t border-slate-800 p-3">
         <Button
@@ -47,11 +121,103 @@ function Sidebar({ user }: { user: UserOut }) {
   );
 }
 
-export function ChatPage() {
+export interface ChatPageProps {
+  /** 连接状态（可选）；未提供时不显示连接状态徽标，也不臆造默认状态。 */
+  connectionStatus?: ConnectionStatus;
+}
+
+export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
   const [platformVersion, setPlatformVersion] = useState<string>('');
+  const [messagesByConversation, setMessagesByConversation] = useState<MessagesByConversation>({});
+  const [historyStatus, setHistoryStatus] = useState<'idle' | 'loading' | 'error' | 'end'>('idle');
+  const [draft, setDraft] = useState('');
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [conversationStatus, setConversationStatus] = useState<ConversationLoadStatus>('loading');
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [showNewConversation, setShowNewConversation] = useState(false);
+  const runtimeStatus = useRuntimeStore((state) => state.status);
+  const e2eeStatus = useE2eeStore((state) => state.status);
+  const retryingRef = useRef<Set<string>>(new Set());
+  const decryptingRef = useRef<Set<string>>(new Set());
+  const peerTitleCacheRef = useRef<Map<string, string>>(new Map());
+  const resolvingTitlesRef = useRef<Set<string>>(new Set());
+  const selectedConversationIdRef = useRef<string | null>(null);
+  const historyLoadingRef = useRef(false);
+  const historyEndRef = useRef(false);
+  const conversationsRef = useRef<ConversationSummary[]>([]);
+  const syncEngineRef = useRef<SyncEngine | null>(null);
+  const syncEngineOwnerRef = useRef<string>('');
+  const syncSeqRef = useRef(0);
+  const sessionGenerationRef = useRef(0);
+
+  function getSyncEngine(userId: string): SyncEngine {
+    if (syncEngineRef.current === null || syncEngineOwnerRef.current !== userId) {
+      syncEngineOwnerRef.current = userId;
+      syncEngineRef.current = createOwnedSyncEngine(
+        userId,
+        (snapshot) => {
+          const ui = snapshotToUiState(snapshot);
+          setConversations(ui.conversations);
+          setMessagesByConversation((prev) => mergeMessagesByConversation(ui.messagesByConversation, prev));
+        },
+        () => useAuthStore.getState().user?.id ?? '',
+      );
+    }
+    return syncEngineRef.current;
+  }
+
+  const startSync = useCallback(() => {
+    const userId = useAuthStore.getState().user?.id ?? '';
+    if (userId.trim().length === 0) {
+      setConversationStatus('error');
+      return; // 缺少用户身份，拒绝恢复缓存
+    }
+    const cache = createUserScopedCache(toKeyValueStorage(getPlatform().storage), userId);
+    if (cache === null) {
+      setConversationStatus('error');
+      return;
+    }
+    const engine = getSyncEngine(userId);
+    const transport = createSyncTransport();
+    const seq = (syncSeqRef.current += 1);
+    setConversationStatus('loading');
+    void restoreAndSync({
+      engine,
+      cache,
+      transport,
+      onCacheRestored: () => {
+        if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
+        if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+        setConversationStatus('success'); // 缓存已恢复，先展示缓存内容
+        // 立即选中第一个会话，让缓存消息也随缓存一起展示
+        const summaries = snapshotToUiState(engine.snapshot()).conversations;
+        setSelectedConversationId((prev) => {
+          const stillValid = prev !== null && summaries.some((c) => c.id === prev);
+          if (stillValid) return prev;
+          return sortConversations(summaries)[0]?.id ?? null;
+        });
+      },
+    })
+      .then(() => {
+        if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
+        if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+        setConversationStatus('success');
+        const summaries = snapshotToUiState(engine.snapshot()).conversations;
+        setSelectedConversationId((prev) => {
+          const stillValid = prev !== null && summaries.some((c) => c.id === prev);
+          if (stillValid) return prev;
+          return sortConversations(summaries)[0]?.id ?? null;
+        });
+      })
+      .catch(() => {
+        if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
+        if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+        setConversationStatus('error');
+      });
+  }, []);
 
   useEffect(() => {
     if (user === null) {
@@ -74,11 +240,326 @@ export function ChatPage() {
       .catch(() => setPlatformVersion('unknown'));
   }, []);
 
+  useEffect(() => {
+    startSync();
+  }, [startSync]);
+
+  // 账号会话代次：每次账号上下文变化使旧异步任务失效（A→B→A 防护）。
+  useEffect(() => {
+    sessionGenerationRef.current += 1;
+  }, [user?.id]);
+
+  // WebSocket runtime：登录时启动，退出/卸载时停止；outbox 由 runtime 统一冲刷。
+  useEffect(() => {
+    const userId = user?.id;
+    if (userId == null) {
+      stopRuntime();
+      return;
+    }
+    const gen = sessionGenerationRef.current;
+    const engine = getSyncEngine(userId);
+    const cache = createUserScopedCache(toKeyValueStorage(getPlatform().storage), userId);
+    if (cache === null) return;
+    const transport = createSyncTransport();
+    void startRuntime(userId, {
+      engine,
+      cache,
+      transport,
+      onOutboxFailed: (item) => {
+        if (gen !== sessionGenerationRef.current) return;
+        setMessagesByConversation((prev) =>
+          updateMessageSendState(prev, item.conversation_id, item.client_msg_id, 'failed'),
+        );
+      },
+      outboxSender: {
+        async send(item: OutboxMessageInput): Promise<MessageAck> {
+          const sent = await apiClient.sendMessage(item.conversation_id, {
+            client_msg_id: item.client_msg_id,
+            kind: (item.kind ?? 'text') as 'text',
+            content: item.content as CipherEnvelopeV2,
+          });
+          if (gen === sessionGenerationRef.current) {
+            setMessagesByConversation((prev) =>
+              ackMessage(prev, item.conversation_id, item.client_msg_id, sent),
+            );
+          }
+          return {
+            client_msg_id: sent.client_msg_id ?? item.client_msg_id,
+            message_id: sent.id,
+            seq: sent.seq,
+            created_at: sent.created_at,
+          };
+        },
+      },
+    });
+    return () => {
+      stopRuntime();
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    return () => {
+      syncSeqRef.current += 1; // 使卸载后未完成的同步结果失效
+      sessionGenerationRef.current += 1; // 使卸载后未完成的异步回调失效
+    };
+  }, []);
+
+  // 解密同步消息：异步、按 id 去重、账号切换丢弃旧结果、单条失败不影响其它消息。
+  // 等待 E2EE 就绪后才解密（否则 client 未初始化会导致「无法解密」被误判）。
+  useEffect(() => {
+    const userId = user?.id;
+    const gen = sessionGenerationRef.current;
+    if (userId == null) return;
+    if (getE2eeClient(userId) === null) return; // E2EE 未就绪，保持 pending，等就绪后由 e2eeStatus 触发重跑
+    for (const [conversationId, messages] of Object.entries(messagesByConversation)) {
+      for (const message of messages) {
+        if (message.decrypt_state !== 'pending' || message.ciphertext == null || message.id == null) {
+          continue;
+        }
+        const id = message.id;
+        if (decryptingRef.current.has(id)) continue;
+        decryptingRef.current.add(id);
+        void decryptMessageContent(message.ciphertext, userId)
+          .then((plaintext) => {
+            if (gen !== sessionGenerationRef.current) return; // 会话代次已变化
+            if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+            setMessagesByConversation((prev) =>
+              updateMessageDecrypt(prev, conversationId, id, plaintext, 'decrypted'),
+            );
+          })
+          .catch(() => {
+            if (gen !== sessionGenerationRef.current) return;
+            if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+            setMessagesByConversation((prev) =>
+              updateMessageDecrypt(prev, conversationId, id, '无法解密此消息', 'failed'),
+            );
+          })
+          .finally(() => {
+            decryptingRef.current.delete(id);
+          });
+      }
+    }
+  }, [messagesByConversation, user?.id, e2eeStatus]);
+
+  // 解析 direct 会话的对方名称（缓存，账号切换丢弃旧结果）。
+  useEffect(() => {
+    const userId = user?.id;
+    const gen = sessionGenerationRef.current;
+    if (userId == null) return;
+    for (const conv of conversations) {
+      if (conv.type !== 'direct') continue;
+      const key = `${conv.id}:${userId}`;
+      const cached = peerTitleCacheRef.current.get(key);
+      if (cached != null) {
+        setConversations((prev) => updateConversationTitle(prev, conv.id, cached));
+        continue;
+      }
+      if (resolvingTitlesRef.current.has(key)) continue;
+      resolvingTitlesRef.current.add(key);
+      void resolveDirectPeerTitle(conv.id, userId)
+        .then((title) => {
+          if (gen !== sessionGenerationRef.current) return; // 会话代次已变化
+          if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+          peerTitleCacheRef.current.set(key, title);
+          setConversations((prev) => updateConversationTitle(prev, conv.id, title));
+        })
+        .catch(() => {
+          if (gen !== sessionGenerationRef.current) return;
+          if (useAuthStore.getState().user?.id !== userId) return;
+          peerTitleCacheRef.current.set(key, '单聊'); // 失败缓存，避免无限重试
+        })
+        .finally(() => {
+          resolvingTitlesRef.current.delete(key);
+        });
+    }
+  }, [conversations, user?.id]);
+
+  // 会话切换时重置历史分页状态
+  useEffect(() => {
+    selectedConversationIdRef.current = selectedConversationId;
+    historyLoadingRef.current = false;
+    historyEndRef.current = false;
+    setHistoryStatus('idle');
+  }, [selectedConversationId]);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
+
+  // 选中会话时标记已读：把该会话未读数清零（点进对话后收到的消息才算未读）。
+  useEffect(() => {
+    const conversationId = selectedConversationId;
+    const userId = user?.id;
+    if (conversationId == null || userId == null) return;
+    const conv = conversationsRef.current.find((c) => c.id === conversationId);
+    if (conv == null || conv.unread <= 0) return;
+    const lastSeq = conv.last_seq;
+    // 本地乐观清零
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conversationId ? { ...c, unread: 0 } : c)),
+    );
+    // 后台标记已读（幂等，只前进）
+    void apiClient.markRead(conversationId, lastSeq).catch(() => {
+      // 标记失败忽略：下次选中会重试
+    });
+  }, [selectedConversationId, user?.id]);
+
+  const loadOlderMessages = useCallback(async () => {
+    const userId = user?.id;
+    const conversationId = selectedConversationId;
+    if (userId == null || conversationId == null) return;
+    if (historyLoadingRef.current || historyEndRef.current) return;
+    const gen = sessionGenerationRef.current;
+    const messages = messagesByConversation[conversationId] ?? [];
+    const seqs = messages.map((m) => m.seq).filter((s): s is number => s != null);
+    if (seqs.length === 0) {
+      historyEndRef.current = true;
+      setHistoryStatus('end');
+      return;
+    }
+    const oldestSeq = Math.min(...seqs);
+    historyLoadingRef.current = true;
+    setHistoryStatus('loading');
+    try {
+      const page = await apiClient.listMessages(conversationId, { before_seq: oldestSeq, limit: 50 });
+      if (gen !== sessionGenerationRef.current) return; // 会话代次已变化
+      if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+      if (selectedConversationIdRef.current !== conversationId) return; // 会话已切换
+      const older = page.items.map((m) => mapSyncMessageToChatMessage(m as SyncMessage));
+      setMessagesByConversation((prev) => prependHistoryMessages(prev, conversationId, older));
+      if (!page.has_more || older.length === 0) {
+        historyEndRef.current = true;
+        setHistoryStatus('end');
+      } else {
+        setHistoryStatus('idle');
+      }
+    } catch {
+      if (gen !== sessionGenerationRef.current) return;
+      if (useAuthStore.getState().user?.id !== userId) return;
+      setHistoryStatus('error');
+    } finally {
+      historyLoadingRef.current = false;
+    }
+  }, [user?.id, selectedConversationId, messagesByConversation]);
+
+  function handleSend(content: string) {
+    if (user === null || selectedConversationId === null) return;
+    const conversationId = selectedConversationId;
+    const userId = user.id;
+    const clientMsgId = createClientId();
+    const gen = sessionGenerationRef.current;
+    const nextMessage: ChatMessage = {
+      id: null,
+      client_msg_id: clientMsgId,
+      seq: null,
+      sender_id: userId,
+      send_state: 'sending',
+      content,
+      created_at: new Date().toISOString(),
+    };
+    setMessagesByConversation((prev) => appendMessageToConversation(prev, conversationId, nextMessage));
+    setDraft('');
+
+    void (async () => {
+      try {
+        // 1. 加密（密文入 outbox，明文不入队/不落盘）
+        const envelope = await encryptMessageForSend(content, conversationId, userId);
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        // 2. 入队 outbox
+        const enqueued = await enqueueMessage({
+          client_msg_id: clientMsgId,
+          conversation_id: conversationId,
+          kind: 'text',
+          content: envelope,
+        });
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        if (!enqueued) throw new Error('连接未就绪');
+        // 3. 冲刷（在线立即发送，离线待重连后由 runtime resume 冲刷）
+        await flushOutbox();
+      } catch {
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        setMessagesByConversation((prev) =>
+          updateMessageSendState(prev, conversationId, clientMsgId, 'failed'),
+        );
+      }
+    })();
+  }
+
+  function handleRetry(message: ChatMessage) {
+    const clientMsgId = message.client_msg_id;
+    if (clientMsgId == null || message.send_state !== 'failed') return;
+    const conversationId = selectedConversationId;
+    if (conversationId == null || user === null) return;
+    if (retryingRef.current.has(clientMsgId)) return;
+    retryingRef.current.add(clientMsgId);
+    const gen = sessionGenerationRef.current;
+    const userId = user.id;
+
+    setMessagesByConversation((prev) =>
+      updateMessageSendState(prev, conversationId, clientMsgId, 'sending'),
+    );
+
+    void (async () => {
+      try {
+        // 1. 重置 outbox 中可能存在的 failed 项（若无则 no-op）
+        await retryOutboxMessage(clientMsgId);
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        // 2. 重新加密（沿用原 client_msg_id，明文不入队）
+        const envelope = await encryptMessageForSend(message.content, conversationId, userId);
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        // 3. 入队（dedup：已存在则复用，不存在则新入队）
+        await enqueueMessage({
+          client_msg_id: clientMsgId,
+          conversation_id: conversationId,
+          kind: 'text',
+          content: envelope,
+        });
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        // 4. 冲刷（发送由 outboxSender 完成并回填 ACK 状态）
+        await flushOutbox();
+      } catch {
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        setMessagesByConversation((prev) =>
+          updateMessageSendState(prev, conversationId, clientMsgId, 'failed'),
+        );
+      } finally {
+        retryingRef.current.delete(clientMsgId);
+      }
+    })();
+  }
+
+  function handleRetryConversations() {
+    startSync();
+  }
+
+  function handleConversationCreated(summary: ConversationSummary) {
+    setConversations((prev) => upsertConversation(prev, summary));
+    setSelectedConversationId(summary.id);
+    setShowNewConversation(false);
+  }
+
+  const currentMessages = getMessagesForConversation(messagesByConversation, selectedConversationId);
+
   if (user === null) return null;
 
   return (
     <div className="flex h-full">
-      <Sidebar user={user} />
+      <Sidebar
+        user={user}
+        conversations={conversations}
+        conversationStatus={conversationStatus}
+        selectedConversationId={selectedConversationId}
+        onSelectConversation={setSelectedConversationId}
+        onRetryConversations={handleRetryConversations}
+        onNewConversation={() => setShowNewConversation(true)}
+      />
       <main className="flex flex-1 flex-col bg-[radial-gradient(circle_at_70%_20%,_#111c33_0%,_#070b14_60%)]">
         <header className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
           <div>
@@ -87,28 +568,39 @@ export function ChatPage() {
               {getPlatform().kind} · v{platformVersion || '…'}
             </p>
           </div>
-          <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs text-indigo-300">
-            M0 骨架 · 登录链路已打通
-          </span>
+          <div className="flex items-center gap-3">
+            <ConnectionBadge status={connectionStatus ?? runtimeStatus} />
+            <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => navigate('/settings')}>
+              设置
+            </Button>
+          </div>
         </header>
 
-        <section className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-          <div className="grid size-16 place-items-center rounded-2xl border border-slate-800 bg-slate-900/60 text-2xl">
-            💬
-          </div>
-          <h2 className="text-lg font-semibold text-slate-200">基础框架已就绪</h2>
-          <p className="max-w-md text-sm leading-relaxed text-slate-400">
-            下一步（M1）：单聊会话、消息发送与 WebSocket 实时投递、离线增量同步。
-            当前版本已完成账号注册/登录、令牌轮换、单端登录踢下线与 WS 鉴权契约。
-          </p>
-          <ul className="mt-2 grid gap-1.5 text-left text-xs text-slate-500">
-            <li>✅ FastAPI 模块化单体（core / identity / users / realtime 契约）</li>
-            <li>✅ 契约生成：OpenAPI → TS 类型，WS Schema → TS 类型</li>
-            <li>✅ Tauri 2 壳 + React 19 + Tailwind 4</li>
-            <li>⬜ M1：conversations / messages / realtime 业务实现</li>
-          </ul>
-        </section>
+        <MessageList
+          messages={currentMessages}
+          currentUserId={user.id}
+          onRetry={handleRetry}
+          onLoadOlder={loadOlderMessages}
+          loadingOlder={historyStatus === 'loading'}
+          historyError={historyStatus === 'error'}
+        />
+
+        <div className="border-t border-slate-800 p-4">
+          <Composer
+            value={draft}
+            onChange={setDraft}
+            onSend={handleSend}
+            maxLength={2000}
+            placeholder="输入消息…"
+          />
+        </div>
       </main>
+      {showNewConversation ? (
+        <NewConversationDialog
+          onCreated={handleConversationCreated}
+          onClose={() => setShowNewConversation(false)}
+        />
+      ) : null}
     </div>
   );
 }

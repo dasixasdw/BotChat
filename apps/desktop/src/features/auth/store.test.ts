@@ -48,4 +48,25 @@ describe('auth store', () => {
     expect(getAccessToken()).toBeNull();
     expect(localStorage.getItem('botchat.session.v1')).toBeNull();
   });
+
+  it('markSessionExpired 清理登录态并置 sessionExpired 标记', () => {
+    useAuthStore.getState().setSession(TOKENS, USER);
+    useAuthStore.getState().markSessionExpired();
+    expect(isAuthenticated()).toBe(false);
+    expect(getAccessToken()).toBeNull();
+    expect(useAuthStore.getState().sessionExpired).toBe(true);
+    expect(localStorage.getItem('botchat.session.v1')).toBeNull();
+  });
+
+  it('clear 不保留 sessionExpired 标记', () => {
+    useAuthStore.getState().markSessionExpired();
+    useAuthStore.getState().clear();
+    expect(useAuthStore.getState().sessionExpired).toBe(false);
+  });
+
+  it('setSession 重置 sessionExpired 标记', () => {
+    useAuthStore.getState().markSessionExpired();
+    useAuthStore.getState().setSession(TOKENS, USER);
+    expect(useAuthStore.getState().sessionExpired).toBe(false);
+  });
 });

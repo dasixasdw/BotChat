@@ -4,13 +4,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { login, register } from '../../features/auth/api';
-import { isAuthenticated } from '../../features/auth/store';
+import { isAuthenticated, useAuthStore } from '../../features/auth/store';
 import { API_BASE_URL } from '../../shared/config';
 
 type Mode = 'login' | 'register';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const sessionExpired = useAuthStore((state) => state.sessionExpired);
   const [mode, setMode] = useState<Mode>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -21,6 +22,13 @@ export function LoginPage() {
   useEffect(() => {
     if (isAuthenticated()) navigate('/chat', { replace: true });
   }, [navigate]);
+
+  useEffect(() => {
+    if (sessionExpired) {
+      setError('登录已失效，请重新登录');
+      useAuthStore.getState().clearSessionExpiredFlag();
+    }
+  }, [sessionExpired]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

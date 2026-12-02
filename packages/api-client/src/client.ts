@@ -22,6 +22,7 @@ export type SyncStateOut = Schemas['SyncStateOut'];
 export type SyncAfterOut = Schemas['SyncAfterOut'];
 export type PublicUser = Schemas['UserPublic'];
 export type UserBatchRequest = Schemas['UserBatchRequest'];
+export type ReadStateOut = Schemas['ReadStateOut'];
 
 export interface ApiClientOptions {
   /** 服务端地址，例如 http://127.0.0.1:8000 */
@@ -258,6 +259,14 @@ export class ApiClient {
       `/api/v1/conversations/${conversationId}/messages${query ? `?${query}` : ''}`,
       { method: 'GET' },
     );
+  }
+
+  /** 更新当前用户在某会话的已读游标（只前进），返回最新未读数。 */
+  markRead(conversationId: string, seq: number): Promise<ReadStateOut> {
+    return this.request<ReadStateOut>(`/api/v1/conversations/${conversationId}/read`, {
+      method: 'POST',
+      body: { seq },
+    });
   }
 
   // ------------------------------------------------------------ 增量同步

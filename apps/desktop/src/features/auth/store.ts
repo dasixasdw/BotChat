@@ -11,10 +11,16 @@ interface PersistedSession {
 }
 
 interface AuthState extends PersistedSession {
+  /** 是否因登录失效（refresh 失败）被登出，用于登录页一次性提示。 */
+  sessionExpired: boolean;
   setSession(tokens: TokenPair, user: UserOut): void;
   setTokens(tokens: TokenPair): void;
   setUser(user: UserOut): void;
   clear(): void;
+  /** 标记登录失效并清理本地登录态（与主动退出区分）。 */
+  markSessionExpired(): void;
+  /** 清除登录失效提示标记（登录页展示后调用）。 */
+  clearSessionExpiredFlag(): void;
 }
 
 function loadSession(): PersistedSession {
@@ -43,9 +49,10 @@ const initialSession = loadSession();
 export const useAuthStore = create<AuthState>((set, get) => ({
   tokens: initialSession.tokens,
   user: initialSession.user,
+  sessionExpired: false,
   setSession(tokens, user) {
     persist({ tokens, user });
-    set({ tokens, user });
+    set({ tokens, user, sessionExpired: false });
   },
   setTokens(tokens) {
     persist({ tokens, user: get().user });
@@ -57,7 +64,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
   clear() {
     getPlatform().storage.remove(SESSION_STORAGE_KEY);
-    set({ tokens: null, user: null });
+    set({ tokens: null, user: null, sessionExpired: false });
+  },
+  markSessionExpired() {
+    getPlatform().storage.remove(SESSION_STORAGE_KEY);
+    set({ tokens: null, user: null, sessionExpired: true });
+  },
+  clearSessionExpiredFlag() {
+    set({ sessionExpired: false });
   },
 }));
 
