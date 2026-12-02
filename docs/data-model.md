@@ -345,7 +345,8 @@ KEM.encapsulate(对方公钥) → HKDF-SHA256 → KEK → AES-256-GCM 包裹 DEK
    支持多算法时 `public_key` 存 JSON 公钥包（`{v:1, keys:{<kem-id>: <base64>}}`，上限 16KB，
    `algorithm` 填 `MULTI`）；客户端可在 ML-KEM 与 PolarLAC 间切换，信封 `alg` 标明实际算法，
    服务端对 KEM 与 LAC 信封都只做结构校验、不区分算法；
-   私钥只存在客户端本地（桌面端 IndexedDB / 系统钥匙串），**永不提交**；
+   私钥只存在客户端本地安全存储（Tauri：Windows DPAPI；Web：WebCrypto 加密仓库，见
+   `docs/architecture.md` §12.4），**永不提交**；
 5. **代价**：服务端无法做内容检索/敏感词过滤/服务端搜索，这些能力只能下沉到客户端。
 
 > 兼容性：老数据里若存在明文 content，客户端解密会失败；迁移期内前端应把

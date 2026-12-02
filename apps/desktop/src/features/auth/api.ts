@@ -1,7 +1,7 @@
 import { createApiClient, type AuthResponse, type UserOut } from '@botchat/api-client';
 
 import { API_BASE_URL } from '../../shared/config';
-import { getAccessToken, getRefreshToken, useAuthStore } from './store';
+import { getAccessToken, getRefreshToken, flushAuthPersistence, useAuthStore } from './store';
 
 /** 全局唯一 REST 客户端（token 从 store 实时读取；401 自动 refresh + 重放）。 */
 export const apiClient = createApiClient({
@@ -43,6 +43,8 @@ export async function logout(): Promise<void> {
     // 服务端不可达也要清理本地登录态
   } finally {
     useAuthStore.getState().clear();
+    // 隐私要求：登出后必须确认安全存储里的会话已删除，不能只改内存
+    await flushAuthPersistence();
   }
 }
 

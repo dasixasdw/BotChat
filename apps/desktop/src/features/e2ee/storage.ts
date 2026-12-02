@@ -41,14 +41,8 @@ export function isKemIdentity(value: unknown): value is KemIdentity {
   );
 }
 
-/**
- * 读取本地身份。
- * - 不存在：返回 null（允许首次生成）；
- * - 存在但 JSON 损坏或结构非法：抛错（进入错误态，不删除、不重建、不覆盖服务器公钥）。
- */
-export function loadIdentity(userId: string): KemIdentity | null {
-  const raw = getPlatform().storage.get(identityStorageKey(userId));
-  if (raw === null) return null;
+/** 解析并校验身份 JSON；损坏/非法时抛错（调用方进入错误态，不覆盖旧数据）。 */
+function parseIdentity(raw: string): KemIdentity {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -61,11 +55,45 @@ export function loadIdentity(userId: string): KemIdentity | null {
   return parsed;
 }
 
-/** 保存身份到本地存储（私钥明文，仅开发阶段，组长已批准）。 */
-export function saveIdentity(userId: string, identity: KemIdentity): void {
-  getPlatform().storage.set(identityStorageKey(userId), JSON.stringify(identity));
+/**
+ * 读取本地身份（私钥只存平台安全存储：Windows DPAPI / WebCrypto 加密仓库）。
+ *
+ * - 安全存储不存在、但旧版 localStorage 有明文身份时：迁移进安全存储并删除明文；
+ * - 存在但 JSON 损坏或结构非法：抛错（不删除、不重建、不覆盖服务器公钥）。
+ */
+export async function loadIdentity(userId: string): Promise<KemIdentity | null> {
+  const platform = getPlatform();
+  const key = identityStorageKey(userId);
+
+  let raw: string | null;
+  try {
+    raw = await platform.secure.get(key);
+  } catch {
+    raw = null;
+  }
+  if (raw !== null) return parseIdentity(raw);
+
+  // 旧版本把私钥明文放在 localStorage：迁移成功后删除明文
+  const legacy = platform.storage.get(key);
+  if (legacy === null) return null;
+  const migrated = parseIdentity(legacy);
+  try {
+    await platform.secure.set(key, JSON.stringify(migrated));
+    platform.storage.remove(key);
+  } catch {
+    // 安全存储不可用：保留旧数据，本次仍可用，下次启动重试迁移
+  }
+  return migrated;
 }
 
-export function clearIdentity(userId: string): void {
-  getPlatform().storage.remove(identityStorageKey(userId));
+/** 保存身份到平台安全存储。 */
+export async function saveIdentity(userId: string, identity: KemIdentity): Promise<void> {
+  await getPlatform().secure.set(identityStorageKey(userId), JSON.stringify(identity));
+}
+
+export async function clearIdentity(userId: string): Promise<void> {
+  const platform = getPlatform();
+  const key = identityStorageKey(userId);
+  await platform.secure.remove(key);
+  platform.storage.remove(key);
 }

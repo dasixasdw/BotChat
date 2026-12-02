@@ -1,14 +1,16 @@
+import { createTauriSecureStorage } from '../secure-store';
 import type { PlatformAdapter } from './types';
 import { webPlatform } from './web';
 
 /**
  * Tauri 实现：M0 只接只读能力（版本号/本地存储/外部链接）。
- * M1+ 接入官方插件：通知(notification)、安全存储(stronghold/keyring)、本地 SQL。
+ * M1 起敏感数据走系统安全存储（Windows DPAPI），不可用时自动退回前端加密仓库。
  */
 export function createTauriPlatform(): PlatformAdapter {
   return {
     ...webPlatform,
     kind: 'tauri',
+    secure: createTauriSecureStorage({ fallback: webPlatform.secure }),
     async getVersion() {
       try {
         const appApi = await import('@tauri-apps/api/app');

@@ -21,34 +21,58 @@ interface AuthState extends PersistedSession {
   markSessionExpired(): void;
   /** 清除登录失效提示标记（登录页展示后调用）。 */
   clearSessionExpiredFlag(): void;
+  /** 启动时由 `bootstrapAuth` 调用：用安全存储里的会话恢复登录态。 */
+  hydrate(session: PersistedSession): void;
 }
 
-function loadSession(): PersistedSession {
-  const empty: PersistedSession = { tokens: null, user: null };
-  const raw = getPlatform().storage.get(SESSION_STORAGE_KEY);
-  if (raw === null) return empty;
+function emptySession(): PersistedSession {
+  return { tokens: null, user: null };
+}
+
+function parseSession(raw: string | null): PersistedSession {
+  if (raw === null) return emptySession();
   try {
     const parsed = JSON.parse(raw) as Partial<PersistedSession>;
     return { tokens: parsed.tokens ?? null, user: parsed.user ?? null };
   } catch {
-    return empty;
+    return emptySession();
   }
 }
 
-function persist(session: PersistedSession): void {
-  getPlatform().storage.set(SESSION_STORAGE_KEY, JSON.stringify(session));
+/** 持久化串行队列：保证「先写的 token 不会被后写的旧快照覆盖」。 */
+let persistence: Promise<void> = Promise.resolve();
+
+function enqueue(task: () => Promise<void>): void {
+  persistence = persistence.then(task).catch(() => {
+    // 存储失败不阻断登录流程：本次会话仍可用，下次启动重新登录
+  });
 }
 
-const initialSession = loadSession();
+/** 等待所有挂起的持久化完成（测试 / 登出前调用）。 */
+export function flushAuthPersistence(): Promise<void> {
+  return persistence;
+}
+
+function persist(session: PersistedSession): void {
+  const snapshot = JSON.stringify(session);
+  enqueue(async () => {
+    await getPlatform().secure.set(SESSION_STORAGE_KEY, snapshot);
+  });
+}
+
+function clearPersisted(): void {
+  enqueue(async () => {
+    await getPlatform().secure.remove(SESSION_STORAGE_KEY);
+  });
+}
 
 /**
  * 登录态 Store。
- * M0：token 存平台本地存储（Web localStorage / Tauri 目录）；
- * M1：Tauri 侧切换为系统安全存储（stronghold/keyring），接口不变。
+ * token 只写安全存储（Tauri：Windows DPAPI；Web：WebCrypto 加密仓库），
+ * 不再落前端 localStorage 明文。
  */
 export const useAuthStore = create<AuthState>((set, get) => ({
-  tokens: initialSession.tokens,
-  user: initialSession.user,
+  ...emptySession(),
   sessionExpired: false,
   setSession(tokens, user) {
     persist({ tokens, user });
@@ -63,17 +87,49 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user });
   },
   clear() {
-    getPlatform().storage.remove(SESSION_STORAGE_KEY);
-    set({ tokens: null, user: null, sessionExpired: false });
+    clearPersisted();
+    set({ ...emptySession(), sessionExpired: false });
   },
   markSessionExpired() {
-    getPlatform().storage.remove(SESSION_STORAGE_KEY);
-    set({ tokens: null, user: null, sessionExpired: true });
+    clearPersisted();
+    set({ ...emptySession(), sessionExpired: true });
   },
   clearSessionExpiredFlag() {
     set({ sessionExpired: false });
   },
+  hydrate(session) {
+    set(session);
+  },
 }));
+
+/**
+ * 启动装载：优先读取安全存储；首次升级时把旧的 localStorage 明文会话
+ * 迁移进安全存储并删除明文（一次性，失败则保留旧数据下次再试）。
+ */
+export async function bootstrapAuth(): Promise<void> {
+  const platform = getPlatform();
+  let raw: string | null;
+  try {
+    raw = await platform.secure.get(SESSION_STORAGE_KEY);
+  } catch {
+    raw = null;
+  }
+
+  if (raw === null) {
+    const legacy = platform.storage.get(SESSION_STORAGE_KEY);
+    if (legacy !== null) {
+      raw = legacy;
+      try {
+        await platform.secure.set(SESSION_STORAGE_KEY, legacy);
+        platform.storage.remove(SESSION_STORAGE_KEY);
+      } catch {
+        // 安全存储不可用：保留旧数据，避免用户被静默登出
+      }
+    }
+  }
+
+  useAuthStore.getState().hydrate(parseSession(raw));
+}
 
 export function getAccessToken(): string | null {
   return useAuthStore.getState().tokens?.access_token ?? null;

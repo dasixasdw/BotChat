@@ -13,9 +13,10 @@ import {
 const USER_A = 'user-a';
 const USER_B = 'user-b';
 
-afterEach(() => {
-  clearIdentity(USER_A);
-  clearIdentity(USER_B);
+afterEach(async () => {
+  await clearIdentity(USER_A);
+  await clearIdentity(USER_B);
+  localStorage.clear();
 });
 
 function identity(partial: Partial<KemIdentity> = {}): KemIdentity {
@@ -26,58 +27,70 @@ function identity(partial: Partial<KemIdentity> = {}): KemIdentity {
   };
 }
 
-describe('identity storage', () => {
-  it('无身份时返回 null', () => {
-    expect(loadIdentity(USER_A)).toBeNull();
+describe('identity storage（安全存储）', () => {
+  it('无身份时返回 null', async () => {
+    expect(await loadIdentity(USER_A)).toBeNull();
   });
 
-  it('保存后可正确恢复', () => {
+  it('保存后可正确恢复，且不落 localStorage 明文', async () => {
     const id = identity();
-    saveIdentity(USER_A, id);
-    expect(loadIdentity(USER_A)).toEqual(id);
+    await saveIdentity(USER_A, id);
+
+    expect(await loadIdentity(USER_A)).toEqual(id);
+    expect(localStorage.getItem(identityStorageKey(USER_A))).toBeNull();
+    expect(await getPlatform().secure.get(identityStorageKey(USER_A))).toContain('c2VjcmV0');
   });
 
-  it('JSON 损坏时抛错', () => {
-    getPlatform().storage.set(identityStorageKey(USER_A), 'not-json');
-    expect(() => loadIdentity(USER_A)).toThrow(/损坏/);
+  it('安全存储内容 JSON 损坏时抛错', async () => {
+    await getPlatform().secure.set(identityStorageKey(USER_A), 'not-json');
+    await expect(loadIdentity(USER_A)).rejects.toThrow(/损坏/);
   });
 
-  it('结构非法时抛错', () => {
-    getPlatform().storage.set(identityStorageKey(USER_A), JSON.stringify({ foo: 1 }));
-    expect(() => loadIdentity(USER_A)).toThrow(/结构非法/);
+  it('结构非法时抛错', async () => {
+    await getPlatform().secure.set(identityStorageKey(USER_A), JSON.stringify({ foo: 1 }));
+    await expect(loadIdentity(USER_A)).rejects.toThrow(/结构非法/);
   });
 
-  it('公钥包 JSON 非法时抛错', () => {
-    saveIdentity(USER_A, identity({ publicKeyBundle: 'not-json' }));
-    expect(() => loadIdentity(USER_A)).toThrow(/结构非法/);
+  it('公钥包 JSON 非法时抛错', async () => {
+    await saveIdentity(USER_A, identity({ publicKeyBundle: 'not-json' }));
+    await expect(loadIdentity(USER_A)).rejects.toThrow(/结构非法/);
   });
 
   it('secretKeys 含非字符串值时结构非法', () => {
-    expect(isKemIdentity({ publicKeyBundle: identity().publicKeyBundle, secretKeys: { a: 1 } })).toBe(
-      false,
-    );
+    expect(
+      isKemIdentity({ publicKeyBundle: identity().publicKeyBundle, secretKeys: { a: 1 } }),
+    ).toBe(false);
   });
 
-  it('清除后可恢复为 null', () => {
-    saveIdentity(USER_A, identity());
-    clearIdentity(USER_A);
-    expect(loadIdentity(USER_A)).toBeNull();
+  it('清除后可恢复为 null', async () => {
+    await saveIdentity(USER_A, identity());
+    await clearIdentity(USER_A);
+    expect(await loadIdentity(USER_A)).toBeNull();
   });
 
-  it('A、B 的 identity 互不影响', () => {
+  it('迁移旧版 localStorage 明文身份，并删除明文', async () => {
+    const legacy = identity({ secretKeys: { 'ml-kem-768': 'legacy-secret' } });
+    getPlatform().storage.set(identityStorageKey(USER_A), JSON.stringify(legacy));
+
+    expect(await loadIdentity(USER_A)).toEqual(legacy);
+    expect(getPlatform().storage.get(identityStorageKey(USER_A))).toBeNull();
+    expect(await getPlatform().secure.get(identityStorageKey(USER_A))).toContain('legacy-secret');
+  });
+
+  it('A、B 的 identity 互不影响', async () => {
     const idA = identity({ secretKeys: { 'ml-kem-768': 'a-secret' } });
     const idB = identity({ secretKeys: { 'ml-kem-768': 'b-secret' } });
-    saveIdentity(USER_A, idA);
-    saveIdentity(USER_B, idB);
-    expect(loadIdentity(USER_A)).toEqual(idA);
-    expect(loadIdentity(USER_B)).toEqual(idB);
+    await saveIdentity(USER_A, idA);
+    await saveIdentity(USER_B, idB);
+    expect(await loadIdentity(USER_A)).toEqual(idA);
+    expect(await loadIdentity(USER_B)).toEqual(idB);
   });
 
-  it('清理 A 的 identity 不影响 B', () => {
-    saveIdentity(USER_A, identity());
-    saveIdentity(USER_B, identity());
-    clearIdentity(USER_A);
-    expect(loadIdentity(USER_A)).toBeNull();
-    expect(loadIdentity(USER_B)).not.toBeNull();
+  it('清理 A 的 identity 不影响 B', async () => {
+    await saveIdentity(USER_A, identity());
+    await saveIdentity(USER_B, identity());
+    await clearIdentity(USER_A);
+    expect(await loadIdentity(USER_A)).toBeNull();
+    expect(await loadIdentity(USER_B)).not.toBeNull();
   });
 });

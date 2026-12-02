@@ -18,6 +18,8 @@
 //!    启动会失败。启动时检测到管理员令牌会先把数据目录 ACL 重置为继承当前用户，
 //!    从根上避免"只有管理员能启动"的循环。
 
+mod secure_store;
+
 #[cfg(windows)]
 mod windows_support {
     use std::ffi::{c_void, OsStr};
@@ -356,7 +358,15 @@ pub fn run() {
 
     // 2) catch panic：Tauri/WebView2 初始化失败时弹窗提示并写日志
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        tauri::Builder::default().run(tauri::generate_context!())
+        tauri::Builder::default()
+            .invoke_handler(tauri::generate_handler![
+                secure_store::secure_storage_available,
+                secure_store::secure_storage_get,
+                secure_store::secure_storage_set,
+                secure_store::secure_storage_remove,
+                secure_store::secure_storage_clear,
+            ])
+            .run(tauri::generate_context!())
     }));
 
     match result {

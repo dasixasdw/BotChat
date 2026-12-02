@@ -11,6 +11,7 @@ const apiMock = vi.hoisted(() => ({
 
 const platformMock = vi.hoisted(() => ({
   store: new Map<string, string>(),
+  secureStore: new Map<string, string>(),
   setShouldThrow: false,
 }));
 
@@ -30,6 +31,21 @@ vi.mock('../../shared/platform', () => ({
       remove: (key: string) => {
         platformMock.store.delete(key);
       },
+    },
+    secure: {
+      kind: 'vault' as const,
+      get: async (key: string) => platformMock.secureStore.get(key) ?? null,
+      set: async (key: string, value: string) => {
+        if (platformMock.setShouldThrow) throw new Error('storage full');
+        platformMock.secureStore.set(key, value);
+      },
+      remove: async (key: string) => {
+        platformMock.secureStore.delete(key);
+      },
+      clear: async () => {
+        platformMock.secureStore.clear();
+      },
+      isAvailable: async () => true,
     },
     notifications: { notify: async () => {} },
     getVersion: async () => '0.1.0',
@@ -53,6 +69,7 @@ const KEY = (userId: string) => `botchat.e2ee.identity.v1.${userId}`;
 
 beforeEach(() => {
   platformMock.store.clear();
+  platformMock.secureStore.clear();
   platformMock.setShouldThrow = false;
   apiMock.updatePublicKey.mockReset().mockResolvedValue(publicKeyOut());
   resetE2ee();
@@ -62,33 +79,33 @@ describe('E2EE 身份初始化与恢复', () => {
   it('首次初始化创建并持久化身份，且上报公钥', async () => {
     await initializeE2ee('u1');
     expect(useE2eeStore.getState().status).toBe('initialized');
-    expect(platformMock.store.get(KEY('u1'))).toBeTruthy();
+    expect(platformMock.secureStore.get(KEY('u1'))).toBeTruthy();
     expect(apiMock.updatePublicKey).toHaveBeenCalledTimes(1);
     expect(useE2eeStore.getState().publicKeySynced).toBe(true);
   });
 
   it('已有 identity 时正确恢复，不重复生成', async () => {
     await initializeE2ee('u1');
-    const first = platformMock.store.get(KEY('u1'));
+    const first = platformMock.secureStore.get(KEY('u1'));
     resetE2ee();
     await initializeE2ee('u1');
-    expect(platformMock.store.get(KEY('u1'))).toBe(first);
+    expect(platformMock.secureStore.get(KEY('u1'))).toBe(first);
   });
 
   it('同一 userId 重复初始化不会重复创建或重复上报', async () => {
     await initializeE2ee('u1');
-    const first = platformMock.store.get(KEY('u1'));
+    const first = platformMock.secureStore.get(KEY('u1'));
     const calls = apiMock.updatePublicKey.mock.calls.length;
     await initializeE2ee('u1');
-    expect(platformMock.store.get(KEY('u1'))).toBe(first);
+    expect(platformMock.secureStore.get(KEY('u1'))).toBe(first);
     expect(apiMock.updatePublicKey.mock.calls.length).toBe(calls);
   });
 
   it('不同 userId 使用不同 identity', async () => {
     await initializeE2ee('u1');
     await initializeE2ee('u2');
-    const a = platformMock.store.get(KEY('u1'));
-    const b = platformMock.store.get(KEY('u2'));
+    const a = platformMock.secureStore.get(KEY('u1'));
+    const b = platformMock.secureStore.get(KEY('u2'));
     expect(a).toBeTruthy();
     expect(b).toBeTruthy();
     expect(a).not.toBe(b);
@@ -100,10 +117,10 @@ describe('E2EE 身份初始化与恢复', () => {
   });
 
   it('identity 损坏时返回错误，不覆盖原数据', async () => {
-    platformMock.store.set(KEY('u1'), 'not-json');
+    platformMock.secureStore.set(KEY('u1'), 'not-json');
     await initializeE2ee('u1');
     expect(useE2eeStore.getState().status).toBe('error');
-    expect(platformMock.store.get(KEY('u1'))).toBe('not-json');
+    expect(platformMock.secureStore.get(KEY('u1'))).toBe('not-json');
   });
 
   it('持久化失败时不能报告成功', async () => {
@@ -159,10 +176,10 @@ describe('并发与账号隔离', () => {
 
   it('同一账号重新登录能够恢复原 identity', async () => {
     await initializeE2ee('u1');
-    const first = platformMock.store.get(KEY('u1'));
+    const first = platformMock.secureStore.get(KEY('u1'));
     resetE2ee();
     await initializeE2ee('u1');
-    expect(platformMock.store.get(KEY('u1'))).toBe(first);
+    expect(platformMock.secureStore.get(KEY('u1'))).toBe(first);
     expect(useE2eeStore.getState().status).toBe('initialized');
   });
 });
@@ -189,12 +206,12 @@ describe('老账号补齐 PolarLAC', () => {
     const oldClient = await E2eeClient.create({ selfId: 'u1', algorithms: ['ml-kem-768'] });
     const oldIdentity = oldClient.exportIdentity();
     const oldMlKemSecret = oldIdentity.secretKeys['ml-kem-768'];
-    saveIdentity('u1', oldIdentity);
+    await saveIdentity('u1', oldIdentity);
 
     await initializeE2ee('u1');
     expect(useE2eeStore.getState().status).toBe('initialized');
 
-    const migrated = loadIdentity('u1');
+    const migrated = await loadIdentity('u1');
     expect(migrated).not.toBeNull();
     // PolarLAC 已补齐
     expect(migrated?.secretKeys['polar-lac-256']).toBeTruthy();
@@ -206,14 +223,14 @@ describe('老账号补齐 PolarLAC', () => {
 
   it('补齐是幂等的：重复初始化不重复生成 PolarLAC 密钥', async () => {
     const oldClient = await E2eeClient.create({ selfId: 'u1', algorithms: ['ml-kem-768'] });
-    saveIdentity('u1', oldClient.exportIdentity());
+    await saveIdentity('u1', oldClient.exportIdentity());
 
     await initializeE2ee('u1');
-    const first = loadIdentity('u1');
+    const first = await loadIdentity('u1');
     const firstLac = first?.secretKeys['polar-lac-256'];
     resetE2ee();
     await initializeE2ee('u1');
-    const second = loadIdentity('u1');
+    const second = await loadIdentity('u1');
     expect(second?.secretKeys['polar-lac-256']).toBe(firstLac);
   });
 });

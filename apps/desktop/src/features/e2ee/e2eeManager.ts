@@ -118,7 +118,7 @@ export async function initializeE2ee(userId: string): Promise<void> {
       // 2. 读取已有身份（损坏则明确报错，不删除/不覆盖/不自动重建）。
       let identity: KemIdentity | null;
       try {
-        identity = loadIdentity(id);
+        identity = await loadIdentity(id);
       } catch {
         if (gen !== generation) return;
         setState({ status: 'error', error: '本地加密身份数据损坏，请勿删除，需手动处理' });
@@ -153,7 +153,7 @@ export async function initializeE2ee(userId: string): Promise<void> {
       // 4. 持久化（新身份或补齐后），保留原有 ML-KEM 密钥。
       if (identity === null || bundleChanged) {
         try {
-          saveIdentity(id, next.exportIdentity());
+          await saveIdentity(id, next.exportIdentity());
         } catch {
           if (gen !== generation) return;
           setState({ status: 'error', error: '加密身份持久化失败，请重试' });

@@ -561,7 +561,9 @@ flowchart LR
 ### 12.2 安全基线
 
 - 密码 Argon2id；access token 15m、refresh 轮换并绑定设备；
-- 桌面端 refresh token 存系统凭据（Tauri 插件），不进前端 localStorage；
+- 桌面端 refresh token / 文件密钥 / E2EE 私钥只进**安全存储**：Tauri 走 Windows DPAPI
+  （用户作用域 + 应用熵，密文与 Windows 账户绑定），Web/非 Windows 走 WebCrypto AES-256-GCM
+  加密仓库（不可导出密钥 + IndexedDB）；旧版 localStorage 明文在启动时自动迁移并删除（M1-SEC）；
 - 所有会话/消息读写做**成员级越权校验**（不能只靠前端）；
 - WS 首帧鉴权 + 连接级限流；消息发送频率限流（令牌桶）；
 - 附件（M3）：类型白名单、大小上限、病毒扫描钩子、独立域名/签名 URL；
@@ -577,6 +579,23 @@ flowchart LR
 | 链路 | HTTP+WS 全链路（登录 → 建会话 → 发消息 → 收事件 → 补拉） | pytest e2e / 前端 MSW |
 | 契约 | 生成物漂移检查；WS schema 校验器 | CI job |
 | 桌面 | 启动/登录/收发消息主路径 | Playwright + Tauri driver（M3 起） |
+
+### 12.4 客户端安全存储（M1-SEC）
+
+敏感数据（refresh token、文件解密密钥、未来 E2EE 私钥）只经过 `SecureStorageAdapter` 落盘：
+
+| 平台 | 实现 | 保护方式 |
+| --- | --- | --- |
+| Windows 桌面（Tauri） | `apps/desktop/src-tauri/src/secure_store.rs` | DPAPI `CryptProtectData`（用户作用域 + 应用熵），密文与 Windows 账户绑定；JSON 仓库整体加密，临时文件 + 原子替换 |
+| Web / 非 Windows | `apps/desktop/src/shared/secure-store/vault.ts` | AES-256-GCM，密钥为不可导出 `CryptoKey`（IndexedDB 持久化），密文与密钥分开存放；IndexedDB 不可用时降级为内存仓库 |
+| 能力探测 | `platform.secure` | Tauri 启动探测 `secure_storage_available`，不支持时自动回退 WebCrypto 仓库 |
+
+- 旧版 localStorage 明文（`botchat.session.v1`、`botchat.files.address.*`）在启动时迁移进安全存储，
+  **写入成功后才删除明文**；迁移失败保留旧数据，下次启动重试。
+- 边界：DPAPI 防御"其他 Windows 账户 / 拷贝到其他机器"，不防御同一用户下已取得代码执行权的恶意程序；
+  Web 实现同理（同源脚本可调用解密 API），仅作演示与兜底。
+- 登出只清除登录会话；文件解密密钥按 Windows 账户（或浏览器 profile）隔离，保留在本机，
+  以免重新登录后无法再解密自己的历史文件。多用户共用同一 Windows 账户不在威胁模型内。
 
 ---
 

@@ -1,5 +1,6 @@
 import { APP_VERSION } from '@botchat/shared';
 
+import { createWebSecureStorage } from '../secure-store';
 import type { PlatformAdapter, StorageAdapter } from './types';
 
 const storage: StorageAdapter = {
@@ -30,6 +31,7 @@ const storage: StorageAdapter = {
 export const webPlatform: PlatformAdapter = {
   kind: 'web',
   storage,
+  secure: createWebSecureStorage(),
   notifications: {
     async notify({ title, body }) {
       if (typeof Notification === 'undefined') return;
