@@ -273,12 +273,25 @@
 
 ## M3 · 可用性加固与发布（⬜ 计划）
 
-### M3-GROUP · 群聊（⬜）
+### M3-GROUP · 群聊（✅ 服务端 / 🚧 客户端接入）
 
 - [x] M3-GROUP-1 群会话创建、成员邀请/移除、群主/管理员角色校验
 - [x] M3-GROUP-2 群消息广播、成员事件（`conversation.member.*`）契约与实现
 - [x] M3-GROUP-3 群公告/群名/头像（`metadata` 扩展）
 - [x] M3-GROUP-4 测试：权限矩阵、成员变更后的历史可见性
+
+**客户端接入（待开发）**：服务端接口与契约已就绪，桌面端目前只能显示群会话、不能建群/管理成员，
+且 `features/e2ee/messageEncryption.ts` 仍是单聊实现（群会话发消息会报「不是单聊」）。
+
+- [ ] M3-GROUP-C1 群发加密：发送时拉取会话全部成员 → 逐个取公钥 → 多接收者信封
+      （`E2eeClient.encrypt` 的 keys 含自己与每位成员）；移除 `getPeerUserId` 的单聊限制，
+      保留公钥缓存与断网降级；补多成员信封/成员变更后的加解密测试
+- [ ] M3-GROUP-C2 群管理 UI：`NewConversationDialog` 增加「群聊」模式（群名 + 多选成员）；
+      会话详情支持成员列表、邀请、移除、设/撤管理员、改群名/公告、退群（按角色禁用按钮）；
+      接入 `PATCH/DELETE /conversations/{id}` 与成员接口
+- [ ] M3-GROUP-C3 成员事件：订阅 `conversation.member.joined/left/removed/role_changed` 与
+      `conversation.updated`，刷新成员列表、群标题/公告、当前会话可用性（被移出后禁用输入）
+- **验收**：客户端可建群、拉人、发群消息且全员可解密；被移除者失去访问；群名/公告/成员变化实时生效。
 
 ### M3-FILES · 文件传输（✅ 2026-12-02）
 
