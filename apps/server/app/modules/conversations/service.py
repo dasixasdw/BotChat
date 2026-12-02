@@ -13,6 +13,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import authz
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from app.core.events import DomainEvent, get_event_bus
+from app.modules.conversations.events import (
+    EVENT_CONVERSATION_UPDATED,
+    EVENT_MEMBER_JOINED,
+    EVENT_MEMBER_LEFT,
+    EVENT_MEMBER_REMOVED,
+    EVENT_MEMBER_ROLE_CHANGED,
+    ConversationUpdatedPayload,
+    MemberJoinedPayload,
+    MemberLeftPayload,
+    MemberRemovedPayload,
+    MemberRoleChangedPayload,
+)
 from app.modules.conversations.models import Conversation, ConversationMember
 from app.modules.conversations.repository import ConversationRepository
 from app.modules.conversations.schemas import (
@@ -28,6 +41,8 @@ from app.modules.users import User, UserService
 
 #: `muted=true` 时的默认免打扰时长
 _DEFAULT_MUTE_HOURS = 8
+#: 群成员上限（M3-GROUP-1 的保护措施，防止误拉超大群）
+_MAX_GROUP_MEMBERS = 200
 
 
 class ConversationService:
@@ -135,9 +150,21 @@ class ConversationService:
             user=user, conversation_id=conversation_id, action="conversation.read"
         )
 
+        changed: dict[str, object] = {}
         if payload.title is not None:
             authz.require(member.role, "conversation.update")
             conversation.title = payload.title.strip()
+            changed["title"] = conversation.title
+        if payload.avatar_url is not None:
+            authz.require(member.role, "conversation.update")
+            conversation.avatar_url = payload.avatar_url
+            changed["avatar_url"] = payload.avatar_url
+        if payload.announcement is not None:
+            authz.require(member.role, "conversation.update")
+            meta = dict(conversation.meta or {})
+            meta["announcement"] = payload.announcement
+            conversation.meta = meta
+            changed["announcement"] = payload.announcement
 
         now = datetime.now(UTC)
         if payload.pinned is not None:
@@ -154,6 +181,22 @@ class ConversationService:
 
         await self._repo.flush()
         await self._session.commit()
+        if changed:
+            # updated_at 由数据库 onupdate 生成，UPDATE 后属性会过期；
+            # 异步会话里必须在 async 上下文刷新，否则序列化时触发懒加载报 MissingGreenlet。
+            await self._session.refresh(conversation)
+            await get_event_bus().publish(
+                DomainEvent(
+                    event_type=EVENT_CONVERSATION_UPDATED,
+                    payload=ConversationUpdatedPayload(
+                        conversation_id=conversation.id,
+                        actor_id=user.id,
+                        title=changed.get("title"),
+                        avatar_url=changed.get("avatar_url"),
+                        announcement=changed.get("announcement"),
+                    ),
+                )
+            )
         return self._to_out(conversation, member)
 
     # ----------------------------------------------------------------- 成员
@@ -164,8 +207,13 @@ class ConversationService:
             user=user, conversation_id=conversation_id, action="conversation.read"
         )
         authz.require(member.role, "conversation.member_add")
-        if conversation.type == "direct":
-            raise ConflictError("单聊不支持添加成员")
+        if conversation.type != "group":
+            raise ConflictError("只有群聊支持邀请成员（单聊请直接建会话）")
+        existing = await self._repo.list_members(conversation_id)
+        active_ids = {m.principal_id for m in existing if m.left_at is None}
+        newcomers = [mid for mid in member_ids if mid not in active_ids]
+        if len(active_ids) + len(newcomers) > _MAX_GROUP_MEMBERS:
+            raise ConflictError(f"群成员上限 {_MAX_GROUP_MEMBERS} 人")
 
         for target_id in member_ids:
             if await self._repo.get_member(conversation_id, "user", target_id) is not None:
@@ -180,6 +228,17 @@ class ConversationService:
             )
         await self._repo.flush()
         await self._session.commit()
+        if newcomers:
+            await get_event_bus().publish(
+                DomainEvent(
+                    event_type=EVENT_MEMBER_JOINED,
+                    payload=MemberJoinedPayload(
+                        conversation_id=conversation_id,
+                        actor_id=user.id,
+                        member_ids=newcomers,
+                    ),
+                )
+            )
         return self._to_out(conversation, member)
 
     async def remove_member(
@@ -193,9 +252,68 @@ class ConversationService:
         target = await self._repo.get_member(conversation_id, "user", member_id)
         if target is None or target.left_at is not None:
             raise NotFoundError("成员不存在")
+        if target.role == "owner":
+            raise ConflictError("不能移除群主；如需转让请先变更角色")
         target.left_at = datetime.now(UTC)
         await self._repo.flush()
         await self._session.commit()
+        is_self_leave = member_id == user.id
+        await get_event_bus().publish(
+            DomainEvent(
+                event_type=EVENT_MEMBER_LEFT if is_self_leave else EVENT_MEMBER_REMOVED,
+                payload=(
+                    MemberLeftPayload(
+                        conversation_id=conversation_id,
+                        member_id=member_id,
+                        actor_id=user.id,
+                    )
+                    if is_self_leave
+                    else MemberRemovedPayload(
+                        conversation_id=conversation_id,
+                        member_id=member_id,
+                        actor_id=user.id,
+                    )
+                ),
+            )
+        )
+
+    async def update_member_role(
+        self,
+        *,
+        user: User,
+        conversation_id: uuid.UUID,
+        member_id: uuid.UUID,
+        role: str,
+    ) -> MemberOut:
+        """调整成员角色（仅群主；不能改群主本人）。"""
+        conversation, actor = await self.require_member(
+            user=user, conversation_id=conversation_id, action="conversation.read"
+        )
+        authz.require(actor.role, "member.role_change")
+        if conversation.type != "group":
+            raise ConflictError("只有群聊支持角色调整")
+        if role not in authz.ASSIGNABLE_ROLES:
+            raise ValidationError(f"不支持的角色: {role}")
+        target = await self._repo.get_member(conversation_id, "user", member_id)
+        if target is None or target.left_at is not None:
+            raise NotFoundError("成员不存在")
+        if target.role == "owner":
+            raise ConflictError("不能修改群主角色")
+        target.role = role
+        await self._repo.flush()
+        await self._session.commit()
+        await get_event_bus().publish(
+            DomainEvent(
+                event_type=EVENT_MEMBER_ROLE_CHANGED,
+                payload=MemberRoleChangedPayload(
+                    conversation_id=conversation_id,
+                    member_id=member_id,
+                    actor_id=user.id,
+                    role=role,
+                ),
+            )
+        )
+        return MemberOut.model_validate(target)
 
     # ----------------------------------------------------------------- 已读
     async def mark_read(self, *, user: User, conversation_id: uuid.UUID, seq: int) -> ReadStateOut:
@@ -270,6 +388,7 @@ class ConversationService:
             my_role=member.role,
             pinned=member.pinned_at is not None,
             muted=member.muted_until is not None and member.muted_until > now,
+            announcement=(conversation.meta or {}).get("announcement"),
             last_message=(
                 LastMessageOut.model_validate(last_message) if last_message is not None else None
             ),

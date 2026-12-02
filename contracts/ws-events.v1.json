@@ -321,6 +321,389 @@
       "title": "CipherEnvelope",
       "type": "object"
     },
+    "ConversationMemberChangedData": {
+      "description": "成员变更（入群 / 退群 / 被移出）。",
+      "properties": {
+        "actor_id": {
+          "format": "uuid",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "conversation_id": {
+          "format": "uuid",
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "member_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Member Ids",
+          "type": "array"
+        },
+        "role": {
+          "default": "member",
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "actor_id"
+      ],
+      "title": "ConversationMemberChangedData",
+      "type": "object"
+    },
+    "ConversationMemberJoinedServerEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/ConversationMemberChangedData"
+        },
+        "id": {
+          "description": "事件 ID（ULID/UUID）",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "服务端下行时回指客户端事件 id",
+          "title": "Reply To"
+        },
+        "ts": {
+          "description": "发送方毫秒时间戳（仅观测，排序用 seq）",
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "conversation.member.joined",
+          "default": "conversation.member.joined",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "description": "协议版本（当前 1）",
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "data"
+      ],
+      "title": "ConversationMemberJoinedServerEvent",
+      "type": "object"
+    },
+    "ConversationMemberLeftServerEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/ConversationMemberChangedData"
+        },
+        "id": {
+          "description": "事件 ID（ULID/UUID）",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "服务端下行时回指客户端事件 id",
+          "title": "Reply To"
+        },
+        "ts": {
+          "description": "发送方毫秒时间戳（仅观测，排序用 seq）",
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "conversation.member.left",
+          "default": "conversation.member.left",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "description": "协议版本（当前 1）",
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "data"
+      ],
+      "title": "ConversationMemberLeftServerEvent",
+      "type": "object"
+    },
+    "ConversationMemberRemovedServerEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/ConversationMemberChangedData"
+        },
+        "id": {
+          "description": "事件 ID（ULID/UUID）",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "服务端下行时回指客户端事件 id",
+          "title": "Reply To"
+        },
+        "ts": {
+          "description": "发送方毫秒时间戳（仅观测，排序用 seq）",
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "conversation.member.removed",
+          "default": "conversation.member.removed",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "description": "协议版本（当前 1）",
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "data"
+      ],
+      "title": "ConversationMemberRemovedServerEvent",
+      "type": "object"
+    },
+    "ConversationMemberRoleChangedData": {
+      "description": "成员角色变更（admin ↔ member）。",
+      "properties": {
+        "actor_id": {
+          "format": "uuid",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "conversation_id": {
+          "format": "uuid",
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "member_id": {
+          "format": "uuid",
+          "title": "Member Id",
+          "type": "string"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "member_id",
+        "actor_id",
+        "role"
+      ],
+      "title": "ConversationMemberRoleChangedData",
+      "type": "object"
+    },
+    "ConversationMemberRoleChangedServerEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/ConversationMemberRoleChangedData"
+        },
+        "id": {
+          "description": "事件 ID（ULID/UUID）",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "服务端下行时回指客户端事件 id",
+          "title": "Reply To"
+        },
+        "ts": {
+          "description": "发送方毫秒时间戳（仅观测，排序用 seq）",
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "conversation.member.role_changed",
+          "default": "conversation.member.role_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "description": "协议版本（当前 1）",
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "data"
+      ],
+      "title": "ConversationMemberRoleChangedServerEvent",
+      "type": "object"
+    },
+    "ConversationUpdatedData": {
+      "description": "群资料变更（群名 / 头像 / 公告）。",
+      "properties": {
+        "actor_id": {
+          "format": "uuid",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "announcement": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Announcement"
+        },
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Avatar Url"
+        },
+        "conversation_id": {
+          "format": "uuid",
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "actor_id"
+      ],
+      "title": "ConversationUpdatedData",
+      "type": "object"
+    },
+    "ConversationUpdatedServerEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/ConversationUpdatedData"
+        },
+        "id": {
+          "description": "事件 ID（ULID/UUID）",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "服务端下行时回指客户端事件 id",
+          "title": "Reply To"
+        },
+        "ts": {
+          "description": "发送方毫秒时间戳（仅观测，排序用 seq）",
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "conversation.updated",
+          "default": "conversation.updated",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "description": "协议版本（当前 1）",
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "data"
+      ],
+      "title": "ConversationUpdatedServerEvent",
+      "type": "object"
+    },
     "ErrorServerEvent": {
       "additionalProperties": false,
       "properties": {
@@ -1911,6 +2294,11 @@
       "ai.cancel": "#/$defs/AICancelClientEvent",
       "auth": "#/$defs/AuthClientEvent",
       "auth.ok": "#/$defs/AuthOkServerEvent",
+      "conversation.member.joined": "#/$defs/ConversationMemberJoinedServerEvent",
+      "conversation.member.left": "#/$defs/ConversationMemberLeftServerEvent",
+      "conversation.member.removed": "#/$defs/ConversationMemberRemovedServerEvent",
+      "conversation.member.role_changed": "#/$defs/ConversationMemberRoleChangedServerEvent",
+      "conversation.updated": "#/$defs/ConversationUpdatedServerEvent",
       "error": "#/$defs/ErrorServerEvent",
       "message.ack": "#/$defs/MessageAckServerEvent",
       "message.completed": "#/$defs/MessageCompletedServerEvent",
@@ -1988,6 +2376,21 @@
     },
     {
       "$ref": "#/$defs/SyncRequiredServerEvent"
+    },
+    {
+      "$ref": "#/$defs/ConversationMemberJoinedServerEvent"
+    },
+    {
+      "$ref": "#/$defs/ConversationMemberLeftServerEvent"
+    },
+    {
+      "$ref": "#/$defs/ConversationMemberRemovedServerEvent"
+    },
+    {
+      "$ref": "#/$defs/ConversationMemberRoleChangedServerEvent"
+    },
+    {
+      "$ref": "#/$defs/ConversationUpdatedServerEvent"
     },
     {
       "$ref": "#/$defs/ErrorServerEvent"

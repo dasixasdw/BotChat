@@ -141,7 +141,8 @@ export interface paths {
         delete: operations["remove_member_api_v1_conversations__conversation_id__members__member_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** 调整成员角色（仅群主，admin ↔ member） */
+        patch: operations["update_member_role_api_v1_conversations__conversation_id__members__member_id__patch"];
         trace?: never;
     };
     "/api/v1/conversations/{conversation_id}/messages": {
@@ -455,10 +456,27 @@ export interface components {
             member_ids: string[];
         };
         /**
+         * ConversationMemberUpdateRequest
+         * @description 调整成员角色（仅群主可用）。
+         */
+        ConversationMemberUpdateRequest: {
+            /**
+             * Role
+             * @description 目标角色
+             * @enum {string}
+             */
+            role: "admin" | "member";
+        };
+        /**
          * ConversationOut
          * @description 会话详情；`unread` / `pinned` / `muted` / `my_role` 是"当前用户视角"。
          */
         ConversationOut: {
+            /**
+             * Announcement
+             * @description 群公告（群聊有效）
+             */
+            announcement?: string | null;
             /** Avatar Url */
             avatar_url?: string | null;
             /**
@@ -522,6 +540,16 @@ export interface components {
          * @description 会话偏好更新（当前登录用户的成员维度）。
          */
         ConversationUpdateRequest: {
+            /**
+             * Announcement
+             * @description 群公告（存入 conversations.metadata）
+             */
+            announcement?: string | null;
+            /**
+             * Avatar Url
+             * @description 群头像
+             */
+            avatar_url?: string | null;
             /**
              * Muted
              * @description 免打扰（true 时服务端不推送）
@@ -1272,6 +1300,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_member_role_api_v1_conversations__conversation_id__members__member_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 会话 ID */
+                conversation_id: string;
+                /** @description 目标成员的用户 ID */
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationMemberUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
             };
             /** @description Validation Error */
             422: {

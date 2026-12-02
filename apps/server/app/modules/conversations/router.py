@@ -7,6 +7,7 @@
 - `GET    /conversations/{id}/members`            成员列表
 - `POST   /conversations/{id}/members`            添加成员（owner/admin）
 - `DELETE /conversations/{id}/members/{user_id}`  移除成员（owner/admin 或本人退出）
+- `PATCH  /conversations/{id}/members/{user_id}`  调整角色（仅群主，admin ↔ member）
 - `POST   /conversations/{id}/read`               更新已读游标（M1-MSG-4）
 """
 
@@ -23,6 +24,7 @@ from app.modules.conversations.schemas import (
     ConversationCreateRequest,
     ConversationListOut,
     ConversationMemberAddRequest,
+    ConversationMemberUpdateRequest,
     ConversationOut,
     ConversationUpdateRequest,
     MemberOut,
@@ -112,3 +114,23 @@ async def remove_member(
 ) -> Response:
     await service.remove_member(user=user, conversation_id=conversation_id, member_id=member_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch(
+    "/{conversation_id}/members/{member_id}",
+    response_model=MemberOut,
+    summary="调整成员角色（仅群主，admin ↔ member）",
+)
+async def update_member_role(
+    conversation_id: ConversationId,
+    member_id: Annotated[uuid.UUID, Path(description="目标成员的用户 ID")],
+    payload: ConversationMemberUpdateRequest,
+    user: CurrentUserDep,
+    service: ConversationServiceDep,
+) -> MemberOut:
+    return await service.update_member_role(
+        user=user,
+        conversation_id=conversation_id,
+        member_id=member_id,
+        role=payload.role,
+    )
