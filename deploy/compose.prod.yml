@@ -63,15 +63,16 @@ services:
       LOG_LEVEL: INFO
       # 密文缓存落在具名卷 /data/storage（不要在容器可写层，重建即丢）
       FILES_STORAGE_ROOT: /data/storage
-      # 仅信任本机反代转发的 X-Forwarded-*；若反代在另一容器/主机，改成反代来源 IP，
-      # 或在确认 8000 未对公网开放后设为 "*"。直接暴露 8000 时保持 127.0.0.1。
-      FORWARDED_ALLOW_IPS: "127.0.0.1"
+      # 8000 只绑定回环（BIND_ADDR），由本机 Caddy/Nginx 反代；
+      # 容器看到的来源是 docker 网关而不是 127.0.0.1，因此信任反代写入的 X-Forwarded-*。
+      # 不要改成 0.0.0.0 直接暴露 8000。
+      FORWARDED_ALLOW_IPS: "*"
       # 首次部署可临时设为 "true" 让入口脚本自动迁移，稳定后建议改回 false
       AUTO_MIGRATE: "false"
     volumes:
       - botchat_files_prod:/data
     ports:
-      - "8000:8000"
+      - "${BIND_ADDR:-127.0.0.1}:8000:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
       interval: 30s

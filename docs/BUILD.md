@@ -291,6 +291,9 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1 -ApiBaseUrl h
 
 ## 3. 服务端构建与部署
 
+> 面向公网的**正式部署**（域名 + HTTPS + PostgreSQL + 备份/升级/安全基线）请直接看
+> [DEPLOY.md](DEPLOY.md)；本章节偏构建与快速运行。
+
 ### 3.1 从源码运行（无 Docker）
 
 Linux / macOS（bash）：

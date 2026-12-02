@@ -1,0 +1,22 @@
+# BotChat 生产环境 Caddy 配置示例
+#
+# 安装：sudo apt install caddy
+# 使用：复制到 /etc/caddy/Caddyfile，替换域名与邮箱，然后
+#       sudo systemctl reload caddy
+#
+# Caddy 会自动申请/续期 TLS 证书，并自动处理 WebSocket Upgrade，
+# 因此 /ws 不需要额外配置。
+
+{
+	# 证书到期提醒邮箱（可选）
+	email admin@example.com
+}
+
+chat.example.com {
+	encode zstd gzip
+
+	# 服务端默认只绑定 127.0.0.1:8000（deploy/compose.prod.yml 的 BIND_ADDR）
+	reverse_proxy 127.0.0.1:8000 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

@@ -156,7 +156,8 @@ BotChat/
 ### 环境要求
 
 > 桌面端仅 Windows（Tauri 2 + WebView2）；**服务端支持 Linux / Windows / Docker**，
-> Linux 部署见 [docs/BUILD.md](docs/BUILD.md) §3（Docker Compose、systemd 两种方式）。
+> Linux 部署见 [docs/BUILD.md](docs/BUILD.md) §3（Docker Compose、systemd 两种方式）；
+> **正式生产部署（HTTPS 反代、备份、升级、安全基线）见 [docs/DEPLOY.md](docs/DEPLOY.md)**。
 
 | 工具 | 要求 |
 | --- | --- |
