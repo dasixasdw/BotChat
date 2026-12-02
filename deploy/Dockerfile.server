@@ -1,23 +1,32 @@
-# BotChat 服务端生产镜像（多阶段/最小依赖）
+# BotChat 服务端生产镜像
 #
 # 构建（仓库根目录执行）：
-#   docker build -f deploy/Dockerfile.server -t botchat-server:0.1.0 .
-# 运行：
-#   docker run --rm -p 8000:8000 \
+#   docker build -f deploy/Dockerfile.server -t botchat-server:0.1.7 .
+# 运行（Linux）：
+#   docker run --rm -p 8000:8000 -v botchat_files:/data \
 #     -e DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/botchat \
 #     -e JWT_SECRET=<32+ 位随机串> \
-#     botchat-server:0.1.0
+#     botchat-server:0.1.7
 # 首次连新库执行迁移：
-#   docker run --rm -e DATABASE_URL=... botchat-server:0.1.0 alembic upgrade head
+#   docker run --rm -e DATABASE_URL=... botchat-server:0.1.7 alembic upgrade head
+# 也可设置 AUTO_MIGRATE=true，让入口脚本在启动前自动迁移。
+#
+# Linux 适配要点：
+# - 非 root（uid/gid 10001）运行；具名卷会继承镜像内 /data 的所有者，bind mount 需自行 chown 10001；
+# - 密文缓存固定在 /data/storage（FILES_STORAGE_ROOT），必须挂载持久卷，否则重建容器会丢文件；
+# - 入口脚本用 exec 启动 uvicorn，SIGTERM 直达主进程，配合 stop_grace_period 优雅退出；
+# - WebSocket 连接与事件总线都在进程内，**只支持单 worker**；横向扩展需要先把事件总线换成 Redis pub/sub。
 
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
-    UV_COMPILE_BYTECODE=1
+    UV_COMPILE_BYTECODE=1 \
+    FILES_STORAGE_ROOT=/data/storage \
+    PATH="/app/.venv/bin:$PATH"
 
-# uv 版本与本地/CI 保持一致（apps/server/pyproject.toml 的锁文件由 uv 管理）
+# uv 版本与本地/CI 保持一致（依赖由 apps/server/uv.lock 锁定）
 RUN pip install --no-cache-dir "uv==0.12.12"
 
 WORKDIR /app
@@ -26,16 +35,26 @@ WORKDIR /app
 COPY apps/server/pyproject.toml apps/server/uv.lock ./
 RUN uv sync --frozen --no-dev
 
-# 再拷贝源码与迁移
+# 再拷贝源码、迁移与入口脚本
 COPY apps/server/app ./app
 COPY apps/server/alembic ./alembic
 COPY apps/server/alembic.ini ./
+COPY deploy/docker-entrypoint.sh /usr/local/bin/botchat-entrypoint
 
-ENV PATH="/app/.venv/bin:$PATH"
+# 非 root：固定 uid/gid，便于 Linux 挂载卷授权
+RUN groupadd --gid 10001 botchat \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin botchat \
+    && chmod +x /usr/local/bin/botchat-entrypoint \
+    && mkdir -p /data/storage \
+    && chown -R botchat:botchat /app /data
+
+USER botchat
 
 EXPOSE 8000
+STOPSIGNAL SIGTERM
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+ENTRYPOINT ["/usr/local/bin/botchat-entrypoint"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""]

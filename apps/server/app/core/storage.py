@@ -1,15 +1,34 @@
 """对象存储抽象（附件能力 M3 使用，M0 先定义接口与本地实现）。
 
 生产切 S3/MinIO 时只替换实现，业务代码依赖 `StorageProvider` 接口。
+
+Linux 部署注意
+--------------
+容器/裸机最常见的故障是挂载卷权限或只读根文件系统；`prepare_storage_root`
+在启动阶段就验证目录可写，把"首个上传才 500"变成启动即失败并给出可操作的错误。
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
+
+
+def prepare_storage_root(root: Path) -> Path:
+    """确保根目录存在且可写，返回解析后的绝对路径；不可用时抛 `RuntimeError`。"""
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        probe = root / f".write-probe-{os.getpid()}"
+        probe.write_bytes(b"ok")
+        probe.unlink(missing_ok=True)
+    except OSError as exc:
+        msg = f"文件存储目录不可用（{root}）：{exc}；请检查挂载卷与写权限（FILES_STORAGE_ROOT）"
+        raise RuntimeError(msg) from exc
+    return root.resolve()
 
 
 @dataclass(frozen=True, slots=True)

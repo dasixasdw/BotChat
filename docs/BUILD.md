@@ -293,6 +293,20 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1 -ApiBaseUrl h
 
 ### 3.1 从源码运行（无 Docker）
 
+Linux / macOS（bash）：
+
+```bash
+uv sync --directory apps/server
+export DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/botchat"
+export JWT_SECRET="<至少 32 位随机字符串>"
+export REDIS_URL="redis://host:6379/0"        # 可留空 = 单实例降级
+export FILES_STORAGE_ROOT="/var/lib/botchat/storage"   # 必须是可写目录
+uv run --directory apps/server alembic upgrade head
+uv run --directory apps/server uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Windows（PowerShell）：
+
 ```powershell
 uv sync --directory apps/server
 $env:DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/botchat"
@@ -302,33 +316,46 @@ uv run --directory apps/server alembic upgrade head
 uv run --directory apps/server uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
+> 服务端在 Linux 上只用标准库与 `pathlib` 处理路径；启动时会自检 `FILES_STORAGE_ROOT`
+> 是否可写（挂载卷权限不足会直接启动失败并给出提示），不会等到首次上传才报错。
+
+开发体验可用零依赖脚本：Linux/macOS 执行 `bash scripts/dev-server-sqlite.sh`（等价于
+Windows 的 `pnpm dev:server:sqlite`），自动使用 SQLite + 自动建表，无需 Docker。
+
 ### 3.2 Docker 镜像
 
-```powershell
-docker build -f deploy/Dockerfile.server -t botchat-server:0.1.6 .
+```bash
+docker build -f deploy/Dockerfile.server -t botchat-server:0.1.7 .
 docker run --rm -p 8000:8000 \
+  -v botchat_files:/data \
   -e DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/botchat" \
   -e JWT_SECRET="<至少 32 位随机字符串>" \
   -e REDIS_URL="redis://host:6379/0" \
-  botchat-server:0.1.0
+  botchat-server:0.1.7
 ```
 
-首次连新库需要执行迁移（在容器内或本地用同一 `DATABASE_URL`）：
+- 镜像以非 root（uid/gid `10001`）运行；`/data` 是密文缓存目录（`FILES_STORAGE_ROOT=/data/storage`），
+  **必须挂载持久卷**，否则重建容器会丢文件密文；
+- 首次连新库需要执行迁移（在容器内或本地用同一 `DATABASE_URL`）：
 
-```powershell
-docker run --rm -e DATABASE_URL="..." botchat-server:0.1.0 alembic upgrade head
+```bash
+docker run --rm -e DATABASE_URL="..." botchat-server:0.1.7 alembic upgrade head
+# 或运行容器时加 -e AUTO_MIGRATE=true，让入口脚本启动前自动迁移
 ```
+
+- 应用为单进程（事件总线与 WebSocket 连接在进程内），**不要加 `--workers`**。
 
 ### 3.3 单机生产编排（Postgres + Redis + 服务端）
 
-```powershell
-Copy-Item deploy\.env.prod.example deploy\.env.prod
+```bash
+cp deploy/.env.prod.example deploy/.env.prod          # Windows: Copy-Item deploy\.env.prod.example deploy\.env.prod
 # 编辑 deploy/.env.prod：至少设置 POSTGRES_PASSWORD、JWT_SECRET
 docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --build
 docker compose -f deploy/compose.prod.yml exec server alembic upgrade head
 ```
 
-访问 `http://<服务器IP>:8000/healthz` 验证。
+访问 `http://<服务器IP>:8000/healthz` 验证。文件密文保存在具名卷 `botchat_files_prod`（容器内 `/data/storage`），
+`docker compose down` 不会删除；如用 bind mount，需要让 uid `10001` 有写权限（`sudo chown -R 10001:10001 <dir>`）。
 
 **公网部署**：不要把 8000 端口直接暴露到公网；建议在前面加 TLS 反代（Caddy / Nginx），只开放 443，
 并把桌面端 `VITE_API_BASE_URL` 指向 `https://<域名>`（WS 会自动使用 `wss://<域名>/ws`）。
@@ -343,6 +370,9 @@ chat.example.com {
 
 Nginx 需要为 `/ws` 单独配置 `proxy_http_version 1.1` 与 `Upgrade`/`Connection` 头；
 云服务器安全组/防火墙只放行 80/443，PostgreSQL/Redis 端口不要对公网开放。
+
+> 反代与容器不在同一个网络命名空间时，容器看到的来源 IP 是 Docker 网关而不是 `127.0.0.1`：
+> 需要把 compose 里的 `FORWARDED_ALLOW_IPS` 改成反代实际来源 IP；确认 8000 未对公网开放后也可设为 `"*"`。
 
 ### 3.4 便携式服务端 exe（Windows，SQLite 零依赖）
 
@@ -364,6 +394,24 @@ Nginx 需要为 `/ws` 单独配置 `proxy_http_version 1.1` 与 `Upgrade`/`Conne
 
 > ⚠️ 便携模式默认 SQLite + 开发 JWT 默认值，仅适合本机/内网测试；生产部署请使用
 > PostgreSQL + Alembic（§3.1/§3.3）或 Docker 镜像（§3.2）。
+
+### 3.5 Linux 裸机（systemd）
+
+仓库提供 `deploy/systemd/` 下的 systemd 单元与 env 模板，完整步骤见
+[`deploy/systemd/README.md`](../deploy/systemd/README.md)。要点：
+
+- 专用系统用户 `botchat`，代码放 `/opt/botchat`；数据目录由 systemd
+  `StateDirectory=botchat` 提供（`/var/lib/botchat`，自动授权）；
+- 只监听 `127.0.0.1:8000`，由前置 Caddy/Nginx 终止 TLS 并反代；
+- `FILES_STORAGE_ROOT=/var/lib/botchat/storage`，密文缓存随数据目录持久化；
+- **单进程运行**：事件总线与 WebSocket 连接都在进程内，不要配置 systemd 多实例或 `uvicorn --workers`。
+
+```bash
+sudo cp deploy/systemd/botchat-server.service /etc/systemd/system/
+sudo install -m 0600 deploy/systemd/server.env.example /etc/botchat/server.env
+sudo systemctl daemon-reload
+sudo systemctl enable --now botchat-server
+```
 
 ---
 

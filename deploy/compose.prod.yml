@@ -1,12 +1,13 @@
 # 生产单机编排：Postgres + Redis + BotChat 服务端
 #
-# 使用：
-#   Copy-Item deploy\.env.prod.example deploy\.env.prod   # 编辑密码/密钥
+# 使用（Linux）：
+#   cp deploy/.env.prod.example deploy/.env.prod    # 编辑密码/密钥
 #   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --build
 #   docker compose -f deploy/compose.prod.yml exec server alembic upgrade head
 #   curl http://127.0.0.1:8000/healthz
 #
 # 公网部署请在前面加 TLS 反代（Caddy/Nginx），并把桌面端构建期的 VITE_API_BASE_URL 指向 https 地址。
+# 文件密文缓存在具名卷 botchat_files_prod（容器内 /data/storage），重建容器不会丢。
 
 name: botchat-prod
 
@@ -43,6 +44,9 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.server
     restart: unless-stopped
+    init: true
+    # 给 uvicorn 留出优雅关闭时间（WebSocket 连接需要主动断开）
+    stop_grace_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,6 +61,15 @@ services:
       CORS_ORIGINS: http://tauri.localhost,https://tauri.localhost,tauri://localhost
       LOG_JSON: "true"
       LOG_LEVEL: INFO
+      # 密文缓存落在具名卷 /data/storage（不要在容器可写层，重建即丢）
+      FILES_STORAGE_ROOT: /data/storage
+      # 仅信任本机反代转发的 X-Forwarded-*；若反代在另一容器/主机，改成反代来源 IP，
+      # 或在确认 8000 未对公网开放后设为 "*"。直接暴露 8000 时保持 127.0.0.1。
+      FORWARDED_ALLOW_IPS: "127.0.0.1"
+      # 首次部署可临时设为 "true" 让入口脚本自动迁移，稳定后建议改回 false
+      AUTO_MIGRATE: "false"
+    volumes:
+      - botchat_files_prod:/data
     ports:
       - "8000:8000"
     healthcheck:
@@ -69,3 +82,4 @@ services:
 volumes:
   botchat_pg_prod:
   botchat_redis_prod:
+  botchat_files_prod:

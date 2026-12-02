@@ -1,0 +1,24 @@
+# Docker 构建上下文裁剪（镜像只 COPY apps/server 与 deploy 脚本）
+.git
+.github
+.gitignore
+.dockerignore
+artifacts
+.cache
+.pnpm-store
+node_modules
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.pyc
+apps/server/storage
+apps/desktop
+apps/gateway
+packages
+contracts
+docs
+deploy/compose*.yml
+deploy/.env*
+*.log
+*.db
+*.sqlite

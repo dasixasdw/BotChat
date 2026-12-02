@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI
@@ -24,6 +26,7 @@ from app.core.events import get_event_bus, reset_event_bus
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.principals import get_principal_registry, reset_principal_registry
 from app.core.redis import close_redis, init_redis
+from app.core.storage import prepare_storage_root
 from app.core.tasking import InlineTaskQueue
 from app.modules.realtime import register_event_handlers, unregister_event_handlers
 from app.modules.realtime.manager import get_connection_manager
@@ -50,6 +53,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 hint="仅限开发环境；生产请使用 Alembic 迁移",
             )
         await init_redis(app_settings)
+
+        # 文件密文存储自检：Linux 部署的挂载卷权限问题在启动阶段暴露，而不是首个上传 500
+        try:
+            storage_root = await asyncio.to_thread(
+                prepare_storage_root, Path(app_settings.files_storage_root)
+            )
+        except RuntimeError as exc:
+            logger.error("files_storage_unavailable", error=str(exc))
+            raise
+        logger.info("files_storage_ready", root=str(storage_root))
 
         reset_principal_registry()
         get_principal_registry().register(UserPrincipalProvider())

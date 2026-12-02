@@ -12,6 +12,7 @@
     "dev:infra:down": "docker compose -f deploy/compose.dev.yml down",
     "dev:server": "uv run --directory apps/server uvicorn app.main:app --reload --reload-dir app --host 127.0.0.1 --port 8000",
     "dev:server:sqlite": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-server-sqlite.ps1",
+    "dev:server:sqlite:unix": "bash scripts/dev-server-sqlite.sh",
     "dev:desktop": "pnpm --filter @botchat/desktop tauri dev",
     "build:desktop": "pnpm --filter @botchat/desktop tauri build",
     "build:desktop:debug": "pnpm --filter @botchat/desktop tauri build --debug",
