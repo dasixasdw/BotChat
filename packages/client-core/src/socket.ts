@@ -8,17 +8,17 @@
  *
  * 不依赖浏览器/React/Tauri：WebSocket 通过工厂注入，便于测试与 Web 端复用。
  */
-import { buildEnvelope, parseEnvelope, type AnyWSEvent, type OutgoingEventInit } from '@botchat/ws-protocol';
+import {
+  buildEnvelope,
+  parseEnvelope,
+  type AnyWSEvent,
+  type OutgoingEventInit,
+} from '@botchat/ws-protocol';
 
 import { computeBackoff, type BackoffOptions } from './backoff';
 
 export type SocketStatus =
-  | 'idle'
-  | 'connecting'
-  | 'authenticating'
-  | 'open'
-  | 'reconnecting'
-  | 'closed';
+  'idle' | 'connecting' | 'authenticating' | 'connected' | 'reconnecting' | 'offline';
 
 export interface WebSocketLike {
   send(data: string): void;
@@ -40,7 +40,11 @@ export interface ChatSocketOptions {
   onError?: (error: Error) => void;
   /** 测试注入；默认使用全局 WebSocket */
   webSocketFactory?: (url: string) => WebSocketLike;
-  reconnect?: BackoffOptions & { enabled?: boolean };
+  reconnect?: BackoffOptions & {
+    enabled?: boolean;
+    /** 连续重连尝试上限；达到后进入 offline。默认无限重试。 */
+    maxAttempts?: number;
+  };
   /** 心跳间隔，默认 25s */
   heartbeatIntervalMs?: number;
   /** 握手超时，默认 8s */
@@ -66,14 +70,19 @@ export class ChatSocket {
   }
 
   get isOpen(): boolean {
-    return this.status === 'open';
+    return this.status === 'connected';
   }
 
   async connect(): Promise<void> {
-    if (this.status === 'connecting' || this.status === 'authenticating' || this.status === 'open') {
+    if (
+      this.status === 'connecting' ||
+      this.status === 'authenticating' ||
+      this.status === 'connected'
+    ) {
       return;
     }
     this.manualClose = false;
+    this.attempt = 0;
     await this.open();
   }
 
@@ -82,12 +91,12 @@ export class ChatSocket {
     this.clearTimers();
     this.socket?.close(1000, 'client closed');
     this.socket = null;
-    this.setStatus('closed');
+    this.setStatus('offline');
   }
 
   /** 发送事件；未连接时返回 false（由上层决定排队策略，M1 客户端 outbox 负责重发）。 */
   send(event: OutgoingEventInit): boolean {
-    if (this.status !== 'open' || this.socket === null) return false;
+    if (this.status !== 'connected' || this.socket === null) return false;
     this.socket.send(JSON.stringify(buildEnvelope(event)));
     return true;
   }
@@ -105,14 +114,28 @@ export class ChatSocket {
 
   private async open(): Promise<void> {
     this.setStatus('connecting');
-    const token = await this.options.getToken();
+    let token: string | null;
+    try {
+      token = await this.options.getToken();
+    } catch (error) {
+      this.setStatus('offline');
+      this.options.onError?.(toError(error, '获取访问令牌失败'));
+      return;
+    }
     if (!token) {
-      this.setStatus('closed');
+      this.setStatus('offline');
       this.options.onError?.(new Error('缺少访问令牌，无法建立长连接'));
       return;
     }
 
-    const socket = this.createSocket();
+    let socket: WebSocketLike;
+    try {
+      socket = this.createSocket();
+    } catch (error) {
+      this.setStatus('offline');
+      this.options.onError?.(toError(error, '创建 WebSocket 连接失败'));
+      return;
+    }
     this.socket = socket;
 
     this.handshakeTimer = setTimeout(() => {
@@ -137,7 +160,7 @@ export class ChatSocket {
       this.socket = null;
       this.clearTimers();
       if (this.manualClose) {
-        this.setStatus('closed');
+        this.setStatus('offline');
         return;
       }
       this.scheduleReconnect();
@@ -156,7 +179,7 @@ export class ChatSocket {
     if (envelope.type === 'auth.ok') {
       this.attempt = 0;
       this.clearHandshakeTimer();
-      this.setStatus('open');
+      this.setStatus('connected');
       this.startHeartbeat();
       return;
     }
@@ -166,7 +189,10 @@ export class ChatSocket {
       const data = envelope.data as { code?: string } | undefined;
       this.manualClose = true;
       this.options.onError?.(new Error(data?.code ?? 'AUTH_FAILED'));
-      this.setStatus('closed');
+      this.clearTimers();
+      this.setStatus('offline');
+      this.socket?.close(4403, 'auth failed');
+      this.socket = null;
       return;
     }
 
@@ -184,7 +210,11 @@ export class ChatSocket {
   private scheduleReconnect(): void {
     const reconnect = this.options.reconnect ?? {};
     if (reconnect.enabled === false) {
-      this.setStatus('closed');
+      this.setStatus('offline');
+      return;
+    }
+    if (reconnect.maxAttempts !== undefined && this.attempt >= reconnect.maxAttempts) {
+      this.setStatus('offline');
       return;
     }
     this.setStatus('reconnecting');
@@ -217,4 +247,10 @@ export class ChatSocket {
       this.reconnectTimer = null;
     }
   }
+}
+
+function toError(error: unknown, fallback: string): Error {
+  if (error instanceof Error) return error;
+  const message = typeof error === 'string' && error.length > 0 ? error : fallback;
+  return new Error(message);
 }

@@ -149,7 +149,7 @@ BotChat/
 │       └── Dockerfile
 ├── packages/                          # ③ 前端共享 TS 包（pnpm workspace）
 │   ├── ui/                            #    无业务设计系统（Button 等）
-│   ├── client-core/                   #    平台无关业务内核（WS 状态机/退避重连，后续同步引擎）
+│   ├── client-core/                   #    平台无关连接 / 同步 / outbox / 缓存内核
 │   ├── api-client/                    #    REST 客户端封装 + ⚙️ OpenAPI 生成类型
 │   ├── ws-protocol/                   #    信封运行时校验 + ⚙️ WS 事件类型（生成）
 │   └── shared/                        #    纯函数、常量、错误码映射
@@ -442,7 +442,7 @@ export interface PlatformAdapter {
 | `shared` | 纯函数、常量、错误码、类型工具 | 无 | 可被任何包依赖 |
 | `ws-protocol` | ⚙️ WS 事件类型 + zod 校验器 | `shared` | 由 contracts 生成 |
 | `api-client` | ⚙️ API 类型 + fetch 封装 | `shared` | 由 OpenAPI 生成 |
-| `client-core` | 同步引擎、WS 状态机、消息模型、本地库接口 | `shared`、`ws-protocol` | 框架无关、可单测；未来 Web 端复用 |
+| `client-core` | 连接状态机、同步引擎、outbox、缓存抽象、恢复协调器 | `shared`、`ws-protocol` | 框架无关、可单测；未来 Web 端复用 |
 
 ---
 
@@ -639,6 +639,8 @@ flowchart LR
 - **实时通信**：WS v1 事件契约（20 个事件）、握手鉴权、心跳、连接管理、单实例保护、启动失败日志。
 - **契约流水线**：Pydantic → OpenAPI / WS JSON Schema → TypeScript 类型；CI 逐字节校验零漂移。
 - **桌面端**：Tauri 2 + React 19 + TypeScript + Tailwind；登录/注册、聊天占位页、平台适配层、平台无关 WS 客户端内核。
+- **客户端同步内核（M1-CC）**：连接状态机、`sync/state` 基线与游标收敛、乱序缓冲/去重、
+  保序 outbox、可注入缓存及断网恢复协调器；测试可脱离 React/Tauri 运行。
 - **安装与分发**：NSIS 安装包（当前用户安装、免管理员）、WebView2 自动安装、代码签名流水线与 CI 签名密钥接入。
 - **质量门禁**：服务端 ruff / mypy / pytest、前端 eslint / tsc / vitest / build、架构边界测试。
 
@@ -646,7 +648,7 @@ flowchart LR
 
 | 里程碑 | 内容 |
 | --- | --- |
-| M1（剩余） | 桌面聊天界面、客户端同步内核、e2e 链路 |
+| M1（剩余） | 桌面聊天界面、e2e 链路 |
 | M2 | Bot 管理与会话绑定、OpenAI 兼容 Provider、流式回复 |
 | M3 | 群聊、附件、通知、限流、审计、自动更新 |
 | M4 | RAG 知识库、工具调用/MCP、多 Bot 编排、多端复用 |

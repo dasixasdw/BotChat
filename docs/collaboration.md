@@ -256,16 +256,17 @@ pnpm contracts
 | CI 三业务 job + desktop-check | PR 全绿 | ✅ workflow 已提交 |
 | 文档（架构/协议/数据/协作 + ADR） | 与实现同步 | ✅ 见 architecture.md §16 |
 
-### M1 IM 主链路可跑通（🚧 进行中：服务端已完成，桌面/客户端同步待做）
+### M1 IM 主链路可跑通（🚧 进行中：服务端与客户端同步内核已完成，桌面 UI/E2E 待做）
 
 > 状态：conversations / messages / realtime / sync 服务端已完成并合入 main（服务端 82 tests + E2E smoke）；
-> M1-UI / M1-CC / M1-E2E 待完成，详见 [TODO.md](../TODO.md)。
+> M1-CC 客户端同步内核已完成（24 个 Vitest）；M1-UI / M1-E2E 待完成，详见 [TODO.md](../TODO.md)。
 
 | 交付物 | 验收标准 |
 | --- | --- |
 | conversations（单聊创建、列表、置顶/未读） | 两账号可建单聊并出现在对方列表 |
 | messages（发送、seq、幂等、历史分页） | 重复 `client_msg_id` 只入库一次；seq 连续 |
 | ✅ realtime 业务事件（message.send/read、typing）+ sync（state/after） | 在线实时收消息；断线重连补拉不丢不重 |
+| ✅ client-core（连接/同步/outbox/缓存/恢复协调） | 断网恢复最终一致；核心逻辑脱离 UI 单测 |
 | 桌面端：会话列表、消息流、输入框、发送状态、本地缓存、断线重连 | 冷启动先显示本地历史，再同步 |
 | e2e 链路测试 | 登录→建会话→发消息→收事件→补拉 全绿 |
 
