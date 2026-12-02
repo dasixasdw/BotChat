@@ -49,6 +49,27 @@ const text = await decryptMessageText({
 `envelope` 可直接作为 REST `POST /conversations/{id}/messages` 或 WS `message.send`
 的 `content`；服务端 `CipherEnvelope` 已支持该 v2 结构。
 
+## E2EE 端到端链路（`E2eeSession`）
+
+`E2eeSession` 把客户端加密与 REST 传输串起来：
+
+```ts
+const session = await E2eeSession.create({
+  selfId: myUserId,
+  transport, // 实现 E2eeTransport（可用 @botchat/api-client 适配）
+  algorithms: ["ml-kem-768"],
+});
+await session.publishIdentity();                       // 上报多算法公钥包
+const sent = await session.sendMessage(conversationId, "hello"); // 拉成员公钥→加密→发送
+const messages = await session.listDecryptedMessages(conversationId); // 拉历史→解密
+```
+
+- `recipientsForConversation()`：拉会话成员 → 逐个取对方公钥 → 校验当前算法可用；
+- `sendMessage()`：服务端只收到 v2 密文信封（不含明文）；
+- `decryptEnvelope()` / `listDecryptedMessages()`：按信封 `alg` 自动解密；
+- 真实服务端 E2E：`BOTCHAT_E2E_BASE_URL=http://127.0.0.1:8000 pnpm --filter @botchat/crypto test:e2e`
+  （CI `e2ee-e2e` job：注册两账号 → 密钥分发 → 加密发送 → 历史/WS/增量同步解密 → 切换 PolarLAC）。
+
 ## 客户端算法切换（ML-KEM ↔ PolarLAC）
 
 `E2eeClient` 持有一套**多算法身份**（公钥包可同时包含 ML-KEM 与 PolarLAC）：

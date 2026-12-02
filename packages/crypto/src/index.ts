@@ -7,3 +7,4 @@ export * from './client';
 export * from './envelope';
 export * from './hkdf';
 export * from './kem';
+export * from './session';

@@ -11,6 +11,15 @@ export type LoginRequest = Schemas['LoginRequest'];
 export type RefreshRequest = Schemas['RefreshRequest'];
 export type UpdatePublicKeyRequest = Schemas['UpdatePublicKeyRequest'];
 export type PublicKeyOut = Schemas['PublicKeyOut'];
+export type ConversationOut = Schemas['ConversationOut'];
+export type ConversationListOut = Schemas['ConversationListOut'];
+export type ConversationCreateRequest = Schemas['ConversationCreateRequest'];
+export type MemberOut = Schemas['MemberOut'];
+export type MessageOut = Schemas['MessageOut'];
+export type MessagePageOut = Schemas['MessagePageOut'];
+export type MessageSendRequest = Schemas['MessageSendRequest'];
+export type SyncStateOut = Schemas['SyncStateOut'];
+export type SyncAfterOut = Schemas['SyncAfterOut'];
 
 export interface ApiClientOptions {
   /** 服务端地址，例如 http://127.0.0.1:8000 */
@@ -135,6 +144,59 @@ export class ApiClient {
   /** 查询某用户公钥（发送加密消息前取对方公钥）。 */
   getPublicKey(userId: string): Promise<PublicKeyOut> {
     return this.request<PublicKeyOut>(`/api/v1/users/${userId}/public-key`, {
+      method: 'GET',
+    });
+  }
+
+  // ------------------------------------------------------------ 会话 / 消息
+  listConversations(): Promise<ConversationListOut> {
+    return this.request<ConversationListOut>('/api/v1/conversations', { method: 'GET' });
+  }
+
+  createConversation(payload: ConversationCreateRequest): Promise<ConversationOut> {
+    return this.request<ConversationOut>('/api/v1/conversations', {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  listMembers(conversationId: string): Promise<MemberOut[]> {
+    return this.request<MemberOut[]>(`/api/v1/conversations/${conversationId}/members`, {
+      method: 'GET',
+    });
+  }
+
+  sendMessage(conversationId: string, payload: MessageSendRequest): Promise<MessageOut> {
+    return this.request<MessageOut>(`/api/v1/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  listMessages(
+    conversationId: string,
+    params: { before_seq?: number; after_seq?: number; limit?: number } = {},
+  ): Promise<MessagePageOut> {
+    const search = new URLSearchParams();
+    if (params.before_seq !== undefined) search.set('before_seq', String(params.before_seq));
+    if (params.after_seq !== undefined) search.set('after_seq', String(params.after_seq));
+    if (params.limit !== undefined) search.set('limit', String(params.limit));
+    const query = search.toString();
+    return this.request<MessagePageOut>(
+      `/api/v1/conversations/${conversationId}/messages${query ? `?${query}` : ''}`,
+      { method: 'GET' },
+    );
+  }
+
+  // ------------------------------------------------------------ 增量同步
+  syncState(): Promise<SyncStateOut> {
+    return this.request<SyncStateOut>('/api/v1/sync/state', { method: 'GET' });
+  }
+
+  syncAfter(cursor: string, limit?: number): Promise<SyncAfterOut> {
+    const search = new URLSearchParams({ cursor });
+    if (limit !== undefined) search.set('limit', String(limit));
+    return this.request<SyncAfterOut>(`/api/v1/sync/after?${search.toString()}`, {
       method: 'GET',
     });
   }

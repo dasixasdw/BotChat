@@ -125,6 +125,7 @@ chore(ci): 增加 contracts 漂移检查
 | `web` | PR / push | `eslint` + `tsc --noEmit` + `vitest` + `vite build` | ✅ |
 | `contracts` | PR / push | 重新导出契约 + 重新生成客户端 → 逐字节比对 | ✅ |
 | `gateway-check` | PR / push | `cargo fmt --check` + `cargo check --locked`（`apps/gateway`，Windows；实验性原型，不参与发布） | ✅ |
+| `e2ee-e2e` | PR / push | 真实 SQLite 服务端 + 两客户端：ML-KEM/PolarLAC 加密发送、历史/WS/sync 解密、服务端零明文 | ✅ |
 | `smoke` | PR / push | 启动 SQLite 服务端 → `scripts/smoke.mjs` 端到端冒烟 | ✅ |
 | `desktop-check` | push main / 手动 | Tauri 壳 `cargo check`（Windows，PR 跳过以节省时间） | 告警 |
 
@@ -258,7 +259,7 @@ pnpm contracts
 
 ### M1 IM 主链路可跑通（🚧 进行中：服务端与客户端同步内核已完成，桌面 UI/E2E 待做）
 
-> 状态：conversations / messages / realtime / sync 服务端已完成并合入 main（服务端 82 tests + E2E smoke）；
+> 状态：conversations / messages / realtime / sync / 客户端加密（M1-E2EE）已完成并合入 main（服务端 91 tests + E2E smoke + E2EE E2E）；
 > M1-CC 客户端同步内核已完成（24 个 Vitest）；M1-UI / M1-E2E 待完成，详见 [TODO.md](../TODO.md)。
 
 | 交付物 | 验收标准 |

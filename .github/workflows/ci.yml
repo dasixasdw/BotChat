@@ -197,3 +197,54 @@ jobs:
           node scripts/smoke.mjs
           echo "--- server log tail ---"
           tail -n 20 /tmp/botchat-server.log
+
+  e2ee-e2e:
+    name: E2EE end-to-end（ML-KEM/LAC + AES-GCM）
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite+aiosqlite:///./botchat-e2ee.db
+      AUTO_CREATE_TABLES: "true"
+      REDIS_URL: ""
+      JWT_SECRET: ci-e2ee-secret-0123456789-0123456789
+      BOTCHAT_E2E_BASE_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          enable-cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install Python/Node deps
+        run: |
+          uv python install 3.13
+          uv sync --directory apps/server --frozen
+          pnpm install --frozen-lockfile
+      - name: E2EE E2E（启动 SQLite 服务端 → crypto 端到端测试）
+        run: |
+          uv run --directory apps/server uvicorn app.main:app --host 127.0.0.1 --port 8000 \
+            > /tmp/botchat-e2ee-server.log 2>&1 &
+          SERVER_PID=$!
+          cleanup() { kill "$SERVER_PID" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8000/healthz > /dev/null 2>&1; then
+              echo "server ready"
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "server exited unexpectedly"
+              cat /tmp/botchat-e2ee-server.log
+              exit 1
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/healthz
+          pnpm --filter @botchat/crypto test:e2e
+          echo "--- server log tail ---"
+          tail -n 20 /tmp/botchat-e2ee-server.log
