@@ -6,6 +6,7 @@ Alembic autogenerate / 测试建表 / 迁移校验统一从这里 import，
 
 from app.core.db import Base
 from app.modules.conversations.models import Conversation, ConversationMember
+from app.modules.files.models import FileObject
 from app.modules.identity.models import AuthSession, Credential
 from app.modules.messages.models import Message
 from app.modules.users.models import User
@@ -16,6 +17,7 @@ __all__ = [
     "Conversation",
     "ConversationMember",
     "Credential",
+    "FileObject",
     "Message",
     "User",
 ]

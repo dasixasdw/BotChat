@@ -390,6 +390,142 @@
         "title": "ConversationUpdateRequest",
         "type": "object"
       },
+      "FileListOut": {
+        "description": "当前用户的文件列表与配额用量。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FileOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quota_bytes": {
+            "description": "配额上限（字节）",
+            "title": "Quota Bytes",
+            "type": "integer"
+          },
+          "total_bytes": {
+            "description": "已占用密文字节数",
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total_bytes",
+          "quota_bytes"
+        ],
+        "title": "FileListOut",
+        "type": "object"
+      },
+      "FileOut": {
+        "description": "文件元数据（不含密文本体）。",
+        "properties": {
+          "ciphertext_sha256": {
+            "description": "密文 sha256（hex），可用于客户端完整性校验",
+            "title": "Ciphertext Sha256",
+            "type": "string"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "服务端缓存到期时间（空=不过期）",
+            "title": "Expires At"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "owner_id": {
+            "format": "uuid",
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "size": {
+            "description": "密文字节数",
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "owner_id",
+          "filename",
+          "content_type",
+          "size",
+          "ciphertext_sha256",
+          "created_at"
+        ],
+        "title": "FileOut",
+        "type": "object"
+      },
+      "FileShareOut": {
+        "description": "轮换分享令牌的结果（旧地址立即失效）。",
+        "properties": {
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "share_token": {
+            "title": "Share Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "share_token"
+        ],
+        "title": "FileShareOut",
+        "type": "object"
+      },
+      "FileUploadOut": {
+        "description": "上传结果：元数据 + 分享令牌 + 是否命中服务端密文缓存。",
+        "properties": {
+          "cached": {
+            "description": "命中密文缓存（同一 sha256 已存在，本次未重复落盘）",
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "file": {
+            "$ref": "#/components/schemas/FileOut"
+          },
+          "share_token": {
+            "description": "分享能力令牌；服务端只存哈希，丢失后需轮换",
+            "title": "Share Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "share_token",
+          "cached"
+        ],
+        "title": "FileUploadOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1972,6 +2108,350 @@
         "summary": "更新已读游标（只前进）并广播 message.read",
         "tags": [
           "messages"
+        ]
+      }
+    },
+    "/api/v1/files": {
+      "get": {
+        "operationId": "list_files_api_v1_files_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "我的文件列表（含配额用量）",
+        "tags": [
+          "files"
+        ]
+      },
+      "post": {
+        "operationId": "upload_file_api_v1_files_post",
+        "parameters": [
+          {
+            "description": "原始文件名（元数据）",
+            "in": "query",
+            "name": "filename",
+            "required": true,
+            "schema": {
+              "description": "原始文件名（元数据）",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Filename",
+              "type": "string"
+            }
+          },
+          {
+            "description": "密文 sha256（hex）",
+            "in": "query",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "description": "密文 sha256（hex）",
+              "pattern": "^[0-9a-fA-F]{64}$",
+              "title": "Sha256",
+              "type": "string"
+            }
+          },
+          {
+            "description": "原始 MIME（元数据，可空）",
+            "in": "query",
+            "name": "content_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "原始 MIME（元数据，可空）",
+              "title": "Content Type"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "description": "密文字节",
+                "title": "Data",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUploadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "上传文件密文（服务端按 sha256 内容寻址缓存）",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/{file_id}": {
+      "delete": {
+        "operationId": "delete_file_api_v1_files__file_id__delete",
+        "parameters": [
+          {
+            "description": "文件 ID",
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "description": "文件 ID",
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "删除文件（引用计数归零时回收物理密文）",
+        "tags": [
+          "files"
+        ]
+      },
+      "get": {
+        "operationId": "download_file_api_v1_files__file_id__get",
+        "parameters": [
+          {
+            "description": "文件 ID",
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "description": "文件 ID",
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "分享令牌",
+            "in": "query",
+            "name": "share",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "分享令牌",
+              "title": "Share"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "文件密文（客户端自行解密）"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "下载文件密文（所有者或分享令牌）",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/{file_id}/meta": {
+      "get": {
+        "operationId": "get_file_meta_api_v1_files__file_id__meta_get",
+        "parameters": [
+          {
+            "description": "文件 ID",
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "description": "文件 ID",
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "分享令牌",
+            "in": "query",
+            "name": "share",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "分享令牌",
+              "title": "Share"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "文件元数据（同下载鉴权）",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/{file_id}/share": {
+      "post": {
+        "operationId": "rotate_share_api_v1_files__file_id__share_post",
+        "parameters": [
+          {
+            "description": "文件 ID",
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "description": "文件 ID",
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileShareOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "轮换分享令牌（旧分享地址立即失效）",
+        "tags": [
+          "files"
         ]
       }
     },

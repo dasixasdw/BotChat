@@ -180,6 +180,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的文件列表（含配额用量） */
+        get: operations["list_files_api_v1_files_get"];
+        put?: never;
+        /** 上传文件密文（服务端按 sha256 内容寻址缓存） */
+        post: operations["upload_file_api_v1_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载文件密文（所有者或分享令牌） */
+        get: operations["download_file_api_v1_files__file_id__get"];
+        put?: never;
+        post?: never;
+        /** 删除文件（引用计数归零时回收物理密文） */
+        delete: operations["delete_file_api_v1_files__file_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 文件元数据（同下载鉴权） */
+        get: operations["get_file_meta_api_v1_files__file_id__meta_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 轮换分享令牌（旧分享地址立即失效） */
+        post: operations["rotate_share_api_v1_files__file_id__share_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -562,6 +632,94 @@ export interface components {
             pinned?: boolean | null;
             /** Title */
             title?: string | null;
+        };
+        /**
+         * FileListOut
+         * @description 当前用户的文件列表与配额用量。
+         */
+        FileListOut: {
+            /** Items */
+            items: components["schemas"]["FileOut"][];
+            /**
+             * Quota Bytes
+             * @description 配额上限（字节）
+             */
+            quota_bytes: number;
+            /**
+             * Total Bytes
+             * @description 已占用密文字节数
+             */
+            total_bytes: number;
+        };
+        /**
+         * FileOut
+         * @description 文件元数据（不含密文本体）。
+         */
+        FileOut: {
+            /**
+             * Ciphertext Sha256
+             * @description 密文 sha256（hex），可用于客户端完整性校验
+             */
+            ciphertext_sha256: string;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * @description 服务端缓存到期时间（空=不过期）
+             */
+            expires_at?: string | null;
+            /** Filename */
+            filename: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /**
+             * Size
+             * @description 密文字节数
+             */
+            size: number;
+        };
+        /**
+         * FileShareOut
+         * @description 轮换分享令牌的结果（旧地址立即失效）。
+         */
+        FileShareOut: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Share Token */
+            share_token: string;
+        };
+        /**
+         * FileUploadOut
+         * @description 上传结果：元数据 + 分享令牌 + 是否命中服务端密文缓存。
+         */
+        FileUploadOut: {
+            /**
+             * Cached
+             * @description 命中密文缓存（同一 sha256 已存在，本次未重复落盘）
+             */
+            cached: boolean;
+            file: components["schemas"]["FileOut"];
+            /**
+             * Share Token
+             * @description 分享能力令牌；服务端只存哈希，丢失后需轮换
+             */
+            share_token: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1447,6 +1605,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadStateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_files_api_v1_files_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileListOut"];
+                };
+            };
+        };
+    };
+    upload_file_api_v1_files_post: {
+        parameters: {
+            query: {
+                /** @description 原始文件名（元数据） */
+                filename: string;
+                /** @description 密文 sha256（hex） */
+                sha256: string;
+                /** @description 原始 MIME（元数据，可空） */
+                content_type?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileUploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_file_api_v1_files__file_id__get: {
+        parameters: {
+            query?: {
+                /** @description 分享令牌 */
+                share?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description 文件 ID */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文件密文（客户端自行解密） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_file_api_v1_files__file_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 文件 ID */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_file_meta_api_v1_files__file_id__meta_get: {
+        parameters: {
+            query?: {
+                /** @description 分享令牌 */
+                share?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description 文件 ID */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_share_api_v1_files__file_id__share_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 文件 ID */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileShareOut"];
                 };
             };
             /** @description Validation Error */

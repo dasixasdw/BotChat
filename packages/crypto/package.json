@@ -5,7 +5,9 @@
   "type": "module",
   "description": "客户端端到端加密：ML-KEM / PolarLAC（可插拔）+ HKDF + AES-256-GCM 信封",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./bytes": "./src/bytes.ts",
+    "./file": "./src/file.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

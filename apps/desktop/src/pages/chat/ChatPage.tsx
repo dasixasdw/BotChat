@@ -1,7 +1,7 @@
 import type { UserOut } from '@botchat/api-client';
 import { Button } from '@botchat/ui';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { fetchMe, logout } from '../../features/auth/api';
 import { useAuthStore } from '../../features/auth/store';
@@ -87,9 +87,17 @@ export function ChatPage() {
               {getPlatform().kind} · v{platformVersion || '…'}
             </p>
           </div>
-          <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs text-indigo-300">
-            M0 骨架 · 登录链路已打通
-          </span>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/files"
+              className="rounded-full border border-slate-700 bg-slate-900/60 px-3 py-1 text-xs text-slate-300 transition hover:border-slate-600 hover:text-slate-100"
+            >
+              📁 文件传输
+            </Link>
+            <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs text-indigo-300">
+              M0 骨架 · 登录链路已打通
+            </span>
+          </div>
         </header>
 
         <section className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">

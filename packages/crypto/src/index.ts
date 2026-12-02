@@ -5,6 +5,7 @@ export * from './bundle';
 export * from './bytes';
 export * from './client';
 export * from './envelope';
+export * from './file';
 export * from './hkdf';
 export * from './kem';
 export * from './kem/polar-lac-wasm';

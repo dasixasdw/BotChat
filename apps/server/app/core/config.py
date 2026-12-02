@@ -69,6 +69,16 @@ class Settings(BaseSettings):
     #: 消息可撤回时限（秒）；超时后只能由 owner/admin 处理
     message_recall_window_seconds: int = 120
 
+    # --- 文件传输（M3-FILES） ---
+    #: 密文存储根目录（本地磁盘实现；生产可挂载独立卷，后续切 S3/MinIO）
+    files_storage_root: str = "storage"
+    #: 单次上传的密文上限（字节）
+    files_max_bytes: int = Field(default=32 * 1024 * 1024, gt=0)
+    #: 单用户密文配额（字节）
+    files_user_quota_bytes: int = Field(default=512 * 1024 * 1024, gt=0)
+    #: 服务端密文缓存保留天数（0=不过期，靠用户主动删除）
+    files_retention_days: int = Field(default=0, ge=0)
+
     # --- 实时通信 ---
     ws_handshake_timeout_seconds: float = 5.0
     ws_max_message_bytes: int = 16 * 1024

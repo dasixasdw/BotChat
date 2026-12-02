@@ -50,6 +50,9 @@ importers:
       '@botchat/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core
+      '@botchat/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@botchat/shared':
         specifier: workspace:*
         version: link:../../packages/shared

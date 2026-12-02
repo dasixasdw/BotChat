@@ -22,7 +22,7 @@ NSIS *-setup.exe（当前用户安装、免管理员）或 MSI（机器级安装
 ## 当前状态
 
 **M0 工程底座已完成，M1 服务端已完整合入**：Monorepo、认证链路、数据模型与迁移、实时通信契约、契约生成流水线、桌面端骨架、安装器与签名流水线、CI 均已落地并有自动化验证；
-M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥接口 + 密文信封）、实时业务事件（M1-RT）、增量同步（M1-SYNC）、客户端加密（ML-KEM / PolarLAC WASM）均已合并进 `main`（服务端 93 tests + E2E smoke + E2EE E2E 覆盖）。
+M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥接口 + 密文信封）、实时业务事件（M1-RT）、增量同步（M1-SYNC）、客户端加密（ML-KEM / PolarLAC WASM）均已合并进 `main`（服务端 113 tests + E2E smoke + E2EE E2E 覆盖）。
 客户端同步内核（M1-CC）已完成连接状态机、串行同步、outbox 与可注入缓存，并通过 24 个 Vitest 用例。
 下一步为 **M1 剩余部分：桌面聊天界面（M1-UI）**；端到端链路（M1-E2E，含 WS 事件/断线重连/E2EE E2E）已完成并在 CI 覆盖。任务清单见 **[TODO.md](TODO.md)**。
 
@@ -30,7 +30,7 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | --- | --- |
 | Monorepo 工程底座（pnpm workspace + uv + CI） | 🚧 M1 剩余：桌面聊天界面（M1-UI） |
 | 服务端 core（配置、日志、DB、Redis 降级、事件总线、任务队列、存储抽象） | ⬜ M2：Bot 管理、OpenAI 兼容 Provider、流式回复、运行记录 |
-| 认证：注册、登录、JWT、refresh 轮换、单端登录、登出 | ⬜ M3：群聊、附件、通知、限流、审计、自动更新 |
+| 认证：注册、登录、JWT、refresh 轮换、单端登录、登出 | ⬜ M3：通知、限流、审计、自动更新 |
 | 用户资料与 Principal 主体抽象 | ⬜ M4：RAG 知识库、工具调用/MCP、多端复用 |
 | 数据模型与 Alembic 迁移（含 `users.public_key` E2EE 扩展） | |
 | M1 服务端：conversations / messages / sync 模块、会话内权限矩阵、E2EE 密文信封与公钥分发 | |
@@ -38,7 +38,8 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | WebSocket v1 事件契约（20 个事件）、鉴权与心跳网关、单实例保护、启动失败日志 | |
 | 契约流水线：OpenAPI + WS Schema → TypeScript 类型，CI 防漂移 | |
 | M1 客户端同步内核：连接状态机、同步引擎、outbox、缓存抽象与恢复协调器 | |
-| 桌面端：Tauri 2 + React 19 + TypeScript + Tailwind；登录/注册、聊天占位页、平台适配层、WS 客户端内核 | |
+| M3 文件传输：客户端 AES-256-GCM 加密、服务端密文内容寻址缓存、分享地址与 `/files` 页面 | |
+| 桌面端：Tauri 2 + React 19 + TypeScript + Tailwind；登录/注册、聊天占位页、文件传输页、平台适配层、WS 客户端内核 | |
 | 安装与分发：NSIS 安装包（当前用户安装、免管理员）、WebView2 自动安装、代码签名流水线 | |
 
 ---
@@ -59,7 +60,8 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | presence | 在线状态、输入中 | ⬜ 待开发（M2） | M2-PRES |
 | bots | Bot CRUD、会话绑定、触发策略 | ⬜ 待开发（M2） | M2-BOT |
 | ai | Provider、上下文、流式运行 | ⬜ 待开发（M2） | M2-AI / M2-RUN |
-| usage / files / notifications | 计量配额、附件、通知 | ⬜ 待开发（M3） | M3-USAGE / M3-FILES / M3-NOTIFY |
+| usage / notifications | 计量配额、通知 | ⬜ 待开发（M3） | M3-USAGE / M3-NOTIFY |
+| files | 文件密文缓存（内容寻址、配额、分享令牌） | ✅ 已完成（M3 文件传输） | M3-FILES |
 | moderation | 内容安全钩子 | ⬜ 待开发（M4） | M4-MOD |
 
 > **WS 入口收敛（M1-RT-6）**：正式唯一的 WebSocket 入口是 `apps/server` 的 `/ws`；
@@ -73,6 +75,7 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | --- | --- | --- | --- |
 | auth / 登录注册 | 登录、注册、单端登录踢下线 | ✅ 已完成 | — |
 | 聊天界面 | 会话列表、消息流、输入框、发送状态、本地缓存 | 🚧 待开发（M1 剩余） | M1-UI |
+| 文件传输 | 拖入/选文件加密上传、地址取回并解密、用量与分享地址管理 | ✅ 已完成（M3-FILES） | M3-FILES |
 | client-core | 连接状态机、串行同步、outbox、缓存抽象、断网恢复协调器 | ✅ 已完成（M1-CC） | — |
 | crypto | 客户端 E2EE：ML-KEM / **PolarLAC（真实 WASM）** 可切换 + HKDF + AES-256-GCM 信封 v2；端到端链路 CI 覆盖 | ✅ 已完成核心（UI 接入待做） | M1-E2EE |
 | Bot 管理 / 流式 UI | Bot 配置页、流式草稿气泡、运行错误展示 | ⬜ 待开发（M2） | M2-UI |

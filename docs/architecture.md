@@ -264,7 +264,7 @@ apps/server/app/
 | `bots` | Bot CRUD、会话绑定、触发策略、指令 | service + REST | conversations | ⬜ M2 |
 | `ai` | Provider 适配、上下文、流式运行、工具 | service + events | bots, messages, usage | ⬜ M2 |
 | `usage` | token/配额计量 | service | core | ⬜ M3 |
-| `files` | 附件上传下载、存储抽象 | REST | users | ⬜ M3 |
+| `files` | 文件密文缓存、分享令牌、配额 | REST | users | ✅ M3 |
 | `notifications` | 系统通知、未读聚合 | events + REST | conversations | ⬜ M3 |
 | `moderation` | 内容安全钩子 | event hook | messages | ⬜ M4 |
 

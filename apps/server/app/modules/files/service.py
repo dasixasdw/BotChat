@@ -1,0 +1,248 @@
+"""文件域业务逻辑：密文上传（内容寻址缓存）、下载鉴权、配额与分享令牌。
+
+设计要点
+--------
+1. **只存密文**：`data` 是客户端 AES-256-GCM 加密后的字节；服务端校验摘要、
+   计算 sha256 做内容寻址，不具备解密能力，也不保存文件密钥。
+2. **缓存复用**：物理对象 key 由密文 sha256 决定，同一份密文只落盘一次
+   （`cached=True` 表示命中缓存），删除时按引用计数回收。
+3. **能力令牌**：分享地址里的 `s` 参数是「持有即可下载」的令牌，服务端只存哈希；
+   持有者无需登录即可取回密文，但没有令牌的已登录用户也拿不到（fail-closed）。
+4. **配额**：按上传者累计密文字节数计算，超出直接 413（`QUOTA_EXCEEDED`）。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import secrets
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+import structlog
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.errors import (
+    AppError,
+    ErrorCode,
+    ForbiddenError,
+    NotFoundError,
+    PayloadTooLargeError,
+    ValidationError,
+)
+from app.core.storage import StorageProvider
+from app.modules.files.models import FileObject
+from app.modules.files.repository import FileRepository
+from app.modules.files.schemas import FileListOut, FileOut, FileShareOut
+from app.modules.users import User
+
+logger = structlog.get_logger(__name__)
+
+#: 物理对象 key 前缀（与业务 ID 解耦，便于整体迁移到 S3/MinIO）
+_OBJECT_PREFIX = "objects"
+#: 服务端回填下载头时使用的兜底 MIME
+_FALLBACK_CONTENT_TYPE = "application/octet-stream"
+#: 分享令牌长度（secrets.token_urlsafe 的字节数 → 43 字符）
+_SHARE_TOKEN_BYTES = 32
+#: 合法的 Content-Type 字符集（防止下载头注入）
+_CONTENT_TYPE_PATTERN = re.compile(r"^[A-Za-z0-9!#$&^_.+/-]{1,128}$")
+
+
+@dataclass(frozen=True, slots=True)
+class UploadOutcome:
+    """上传结果：`cached=True` 表示密文已在服务端缓存中，本次没有重复落盘。"""
+
+    file: FileOut
+    share_token: str
+    cached: bool
+
+
+def storage_key_for(sha256_hex: str) -> str:
+    """内容寻址 key：`objects/ab/cd/<sha256>`（两层分片，避免单目录文件过多）。"""
+    return f"{_OBJECT_PREFIX}/{sha256_hex[:2]}/{sha256_hex[2:4]}/{sha256_hex}"
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _new_share_token() -> tuple[str, str]:
+    token = secrets.token_urlsafe(_SHARE_TOKEN_BYTES)
+    return token, _hash_token(token)
+
+
+def _normalize_filename(raw: str) -> str:
+    """只保留文件名本身：去掉路径、控制字符并限制长度。"""
+    name = raw.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    name = "".join(ch for ch in name if ch.isprintable())
+    if not name:
+        raise ValidationError("文件名不能为空")
+    return name[:255]
+
+
+def _normalize_content_type(raw: str | None) -> str:
+    if raw is None:
+        return _FALLBACK_CONTENT_TYPE
+    value = raw.strip()
+    if not value or _CONTENT_TYPE_PATTERN.match(value) is None:
+        return _FALLBACK_CONTENT_TYPE
+    return value
+
+
+class FileService:
+    def __init__(self, session: AsyncSession, settings: Settings, storage: StorageProvider) -> None:
+        self._session = session
+        self._settings = settings
+        self._storage = storage
+        self._repo = FileRepository(session)
+
+    # ----------------------------------------------------------------- 上传
+    async def upload(
+        self,
+        *,
+        user: User,
+        data: bytes,
+        filename: str,
+        content_type: str | None,
+        declared_sha256: str,
+    ) -> UploadOutcome:
+        """校验大小/摘要/配额 → 命中缓存或落盘 → 记账 → 返回分享令牌。"""
+        size = len(data)
+        max_bytes = self._settings.files_max_bytes
+        if size == 0:
+            raise ValidationError("不能上传空文件")
+        if size > max_bytes:
+            raise PayloadTooLargeError(
+                f"文件超过单次上限（{max_bytes} 字节）",
+                detail={"max_bytes": max_bytes, "size": size},
+            )
+
+        actual_sha256 = hashlib.sha256(data).hexdigest()
+        if not hmac.compare_digest(actual_sha256, declared_sha256.lower()):
+            raise ValidationError("密文 sha256 与声明的值不一致")
+
+        used = await self._repo.sum_active_bytes(user.id)
+        quota = self._settings.files_user_quota_bytes
+        if used + size > quota:
+            raise AppError(
+                ErrorCode.QUOTA_EXCEEDED,
+                "文件存储配额不足",
+                status_code=413,
+                detail={"used_bytes": used, "quota_bytes": quota, "size": size},
+            )
+
+        name = _normalize_filename(filename)
+        resolved_content_type = _normalize_content_type(content_type)
+
+        storage_key = storage_key_for(actual_sha256)
+        cached = await self._storage.exists(storage_key)
+        if not cached:
+            # 物理对象始终以 octet-stream 保存：服务端不解释密文内容
+            await self._storage.save(storage_key, data, content_type=_FALLBACK_CONTENT_TYPE)
+
+        share_token, share_token_hash = _new_share_token()
+        expires_at: datetime | None = None
+        if self._settings.files_retention_days > 0:
+            expires_at = datetime.now(UTC) + timedelta(days=self._settings.files_retention_days)
+
+        record = await self._repo.create(
+            owner_id=user.id,
+            filename=name,
+            content_type=resolved_content_type,
+            size=size,
+            ciphertext_sha256=actual_sha256,
+            storage_key=storage_key,
+            share_token_hash=share_token_hash,
+            expires_at=expires_at,
+        )
+        await self._repo.commit()
+        logger.info(
+            "file_uploaded",
+            file_id=str(record.id),
+            owner_id=str(user.id),
+            size=size,
+            cached=cached,
+        )
+        return UploadOutcome(
+            file=FileOut.model_validate(record),
+            share_token=share_token,
+            cached=cached,
+        )
+
+    # ----------------------------------------------------------------- 读取
+    async def download(
+        self, *, file_id: uuid.UUID, user: User | None, share: str | None
+    ) -> tuple[bytes, FileObject]:
+        record = await self._require_access(file_id=file_id, user=user, share=share)
+        if not await self._storage.exists(record.storage_key):
+            # 物理对象可能被运维清理（缓存语义），与"文件不存在"同样处理
+            raise NotFoundError("文件密文已不在缓存中")
+        data = await self._storage.read(record.storage_key)
+        return data, record
+
+    async def get_meta(
+        self, *, file_id: uuid.UUID, user: User | None, share: str | None
+    ) -> FileOut:
+        record = await self._require_access(file_id=file_id, user=user, share=share)
+        return FileOut.model_validate(record)
+
+    async def list_files(self, *, user: User) -> FileListOut:
+        records = await self._repo.list_by_owner(user.id)
+        return FileListOut(
+            items=[FileOut.model_validate(record) for record in records],
+            total_bytes=sum(record.size for record in records),
+            quota_bytes=self._settings.files_user_quota_bytes,
+        )
+
+    # ----------------------------------------------------------------- 维护
+    async def delete(self, *, user: User, file_id: uuid.UUID) -> None:
+        """软删除文件行；物理对象在引用数为 0 时回收（缓存语义）。"""
+        record = await self._repo.get_active(file_id)
+        if record is None:
+            raise NotFoundError("文件不存在")
+        if record.owner_id != user.id:
+            raise ForbiddenError("只能删除自己上传的文件")
+
+        record.deleted_at = datetime.now(UTC)
+        await self._repo.flush()
+        remaining = await self._repo.count_active_by_storage_key(record.storage_key)
+        if remaining == 0:
+            await self._storage.delete(record.storage_key)
+        await self._repo.commit()
+        logger.info("file_deleted", file_id=str(file_id), owner_id=str(user.id))
+
+    async def rotate_share(self, *, user: User, file_id: uuid.UUID) -> FileShareOut:
+        """轮换分享令牌：旧地址立即失效（用于地址泄漏后止损）。"""
+        record = await self._repo.get_active(file_id)
+        if record is None:
+            raise NotFoundError("文件不存在")
+        if record.owner_id != user.id:
+            raise ForbiddenError("只能分享自己上传的文件")
+
+        token, token_hash = _new_share_token()
+        record.share_token_hash = token_hash
+        await self._repo.commit()
+        return FileShareOut(file_id=record.id, share_token=token)
+
+    # ----------------------------------------------------------------- 内部
+    async def _require_access(
+        self, *, file_id: uuid.UUID, user: User | None, share: str | None
+    ) -> FileObject:
+        record = await self._repo.get_active(file_id)
+        if record is None:
+            raise NotFoundError("文件不存在")
+        if record.expires_at is not None and record.expires_at <= datetime.now(UTC):
+            raise NotFoundError("文件已过期")
+
+        if user is not None and record.owner_id == user.id:
+            return record
+        if share and hmac.compare_digest(_hash_token(share), record.share_token_hash):
+            return record
+        # 不区分「不存在」与「无权限」，避免被用来枚举文件 ID
+        raise NotFoundError("文件不存在或分享地址无效")
+
+
+__all__ = ["FileService", "UploadOutcome", "storage_key_for"]

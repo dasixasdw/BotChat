@@ -1,0 +1,81 @@
+"""文件域数据访问（只做查询/写入，不做权限与业务判断）。"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.files.models import FileObject
+
+
+class FileRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def create(
+        self,
+        *,
+        owner_id: uuid.UUID,
+        filename: str,
+        content_type: str,
+        size: int,
+        ciphertext_sha256: str,
+        storage_key: str,
+        share_token_hash: str,
+        expires_at: datetime | None,
+    ) -> FileObject:
+        record = FileObject(
+            owner_id=owner_id,
+            filename=filename,
+            content_type=content_type,
+            size=size,
+            ciphertext_sha256=ciphertext_sha256,
+            storage_key=storage_key,
+            share_token_hash=share_token_hash,
+            expires_at=expires_at,
+        )
+        self._session.add(record)
+        await self._session.flush()
+        return record
+
+    async def get_active(self, file_id: uuid.UUID) -> FileObject | None:
+        """按 ID 取未删除的文件行。"""
+        statement = select(FileObject).where(
+            FileObject.id == file_id,
+            FileObject.deleted_at.is_(None),
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def list_by_owner(self, owner_id: uuid.UUID, *, limit: int = 200) -> list[FileObject]:
+        statement = (
+            select(FileObject)
+            .where(FileObject.owner_id == owner_id, FileObject.deleted_at.is_(None))
+            .order_by(FileObject.created_at.desc())
+            .limit(limit)
+        )
+        return list((await self._session.execute(statement)).scalars().all())
+
+    async def sum_active_bytes(self, owner_id: uuid.UUID) -> int:
+        """当前用户占用的密文总字节数（配额计算）。"""
+        statement = select(func.coalesce(func.sum(FileObject.size), 0)).where(
+            FileObject.owner_id == owner_id,
+            FileObject.deleted_at.is_(None),
+        )
+        return int((await self._session.execute(statement)).scalar_one())
+
+    async def count_active_by_storage_key(self, storage_key: str) -> int:
+        """同一密文对象的有效引用数（用于回收物理对象）。"""
+        statement = select(func.count()).where(
+            FileObject.storage_key == storage_key,
+            FileObject.deleted_at.is_(None),
+        )
+        return int((await self._session.execute(statement)).scalar_one())
+
+    async def flush(self) -> None:
+        await self._session.flush()
+
+    async def commit(self) -> None:
+        await self._session.commit()

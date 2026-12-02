@@ -187,20 +187,31 @@ erDiagram
 
 索引：`(conversation_id, created_at DESC)`、`(status)`（清理/重试任务）。
 
-### 3.9 `attachments` — 附件（模块 `files`，M3）
+### 3.9 `files` — 文件密文缓存（模块 `files`，M3 已实现）
+
+服务端只保存**客户端加密后的密文**：正文不透明，密钥只在客户端与分享地址片段里。
+物理对象按密文 `sha256` 内容寻址（`storage_key = objects/ab/cd/<sha256>`），
+同一份密文只落盘一次（缓存命中），删除时按引用计数回收。
 
 | 列 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
-| `id` | uuid | PK | |
-| `message_id` | uuid | NULL, FK messages(id) | 上传时先无消息，发消息后回填 |
-| `uploader_id` | uuid | FK users(id) | |
-| `storage_key` | text | NOT NULL UNIQUE | 存储后端键 |
-| `filename` | text | NOT NULL | 原始文件名 |
-| `mime` | varchar(128) | NOT NULL | 服务端校验后的类型 |
-| `size` | bigint | NOT NULL | |
-| `sha256` | varchar(64) | NULL | 校验/去重 |
-| `status` | varchar(16) | NOT NULL default 'pending' | `pending` / `ready` / `blocked` |
+| `id` | uuid | PK | 文件 ID |
+| `owner_id` | uuid | FK users(id) ON DELETE CASCADE | 上传者（配额按人记账） |
+| `filename` | varchar(255) | NOT NULL | 原始文件名（明文元数据，仅展示用） |
+| `content_type` | varchar(128) | NOT NULL | 客户端声明的原始 MIME（明文元数据） |
+| `size` | bigint | NOT NULL | **密文**字节数（不是明文大小） |
+| `ciphertext_sha256` | varchar(64) | NOT NULL, 索引 | 密文摘要：内容寻址 + 下载完整性校验 |
+| `storage_key` | varchar(255) | NOT NULL, 索引 | 物理对象键 |
+| `share_token_hash` | varchar(64) | NOT NULL, UNIQUE | 分享能力令牌的 sha256（明文只在创建/轮换时返回） |
 | `created_at` | timestamptz | NOT NULL | |
+| `expires_at` | timestamptz | NULL | 缓存到期（`FILES_RETENTION_DAYS=0` 时不过期） |
+| `deleted_at` | timestamptz | NULL | 软删；引用数为 0 时删除物理对象 |
+
+索引：`(owner_id, created_at)`、`(storage_key)`、`(ciphertext_sha256)`、`UNIQUE(share_token_hash)`。
+
+> 与早期设计的差异：最初计划 `attachments`（绑定 `message_id`，上传后回填）。
+> M3 先落地**独立文件传输**（`/files` + 分享地址），消息附件在 M1-UI/群聊接入时
+> 再补 `message_id` 列与关联表，密文缓存与配额模型可直接复用。
 
 ### 3.10 M3/M4 预留表（首版不建，列表备查）
 

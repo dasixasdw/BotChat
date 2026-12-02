@@ -26,6 +26,17 @@ export function base64ToBytes(value: string): Uint8Array {
   return out;
 }
 
+/** URL 安全的 Base64（无 `+/` 与 `=` 填充），用于把密钥放进分享地址片段。 */
+export function bytesToBase64Url(bytes: Uint8Array): string {
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function base64UrlToBytes(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padding = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
+  return base64ToBytes(normalized + padding);
+}
+
 /** 常量时间比较（仅用于比较公钥/摘要，不用于密钥等价断言时的敏感路径）。 */
 export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;

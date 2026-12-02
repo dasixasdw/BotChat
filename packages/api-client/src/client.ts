@@ -22,6 +22,26 @@ export type SyncStateOut = Schemas['SyncStateOut'];
 export type SyncAfterOut = Schemas['SyncAfterOut'];
 export type PublicUser = Schemas['UserPublic'];
 export type UserBatchRequest = Schemas['UserBatchRequest'];
+export type FileOut = Schemas['FileOut'];
+export type FileUploadOut = Schemas['FileUploadOut'];
+export type FileListOut = Schemas['FileListOut'];
+export type FileShareOut = Schemas['FileShareOut'];
+
+/** 上传入参：`data` 必须是客户端加密后的密文。 */
+export interface UploadFileInput {
+  filename: string;
+  /** 密文 sha256（hex），服务端用它做内容寻址与完整性校验。 */
+  sha256: string;
+  contentType?: string | null;
+  data: Uint8Array | ArrayBuffer;
+}
+
+/** 下载结果：密文 + 服务端摘要/文件名响应头。 */
+export interface DownloadedFile {
+  data: Uint8Array;
+  sha256: string | null;
+  filename: string | null;
+}
 
 export interface ApiClientOptions {
   /** 服务端地址，例如 http://127.0.0.1:8000 */
@@ -95,18 +115,44 @@ export class ApiClient {
   }
 
   private async send(path: string, options: RequestOptions): Promise<Response> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = {};
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (options.auth !== false) {
-      const token = this.options.getAccessToken?.() ?? null;
-      if (token) headers.Authorization = `Bearer ${token}`;
-    }
-
-    try {
-      return await this.fetchImpl(`${this.baseUrl}${path}`, {
+    return this.execute(
+      path,
+      {
         method: options.method,
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      },
+      { auth: options.auth, allowRefresh: options.allowRefresh },
+    );
+  }
+
+  /**
+   * 底层请求：注入鉴权头、网络错误归一化、401 单飞刷新后重放。
+   * JSON 与二进制（文件密文）接口共用，避免两套重试逻辑。
+   */
+  private async execute(
+    path: string,
+    init: { method: string; body?: BodyInit; headers?: Record<string, string> },
+    options: { auth?: boolean; allowRefresh?: boolean } = {},
+  ): Promise<Response> {
+    const buildHeaders = (): Record<string, string> => {
+      const headers: Record<string, string> = { Accept: 'application/json', ...init.headers };
+      if (options.auth !== false) {
+        const token = this.options.getAccessToken?.() ?? null;
+        if (token) headers.Authorization = `Bearer ${token}`;
+      }
+      return headers;
+    };
+    const url = `${this.baseUrl}${path}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(url, {
+        method: init.method,
+        headers: buildHeaders(),
+        body: init.body,
       });
     } catch (cause) {
       throw new ApiError('无法连接服务器，请检查网络或服务端是否启动', {
@@ -115,6 +161,40 @@ export class ApiClient {
         detail: { cause: String(cause) },
       });
     }
+
+    if (
+      response.status === 401 &&
+      options.auth !== false &&
+      options.allowRefresh !== false &&
+      (await this.refreshAccessToken())
+    ) {
+      response = await this.fetchImpl(url, {
+        method: init.method,
+        headers: buildHeaders(),
+        body: init.body,
+      });
+    }
+    return response;
+  }
+
+  /** 二进制接口的错误归一化（响应体是错误 JSON 或空）。 */
+  private async ensureOk(response: Response): Promise<void> {
+    if (response.ok) return;
+    if (response.status === 401) this.expireSession();
+    const text = await response.text();
+    let payload: unknown;
+    if (text.length > 0) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = undefined;
+      }
+    }
+    if (isApiErrorPayload(payload)) throw ApiError.fromPayload(payload, response.status);
+    throw new ApiError(`请求失败（HTTP ${response.status}）`, {
+      status: response.status,
+      code: 'UNKNOWN_ERROR',
+    });
   }
 
   private async request<T>(path: string, options: RequestOptions): Promise<T> {
@@ -272,6 +352,68 @@ export class ApiClient {
       method: 'GET',
     });
   }
+
+  // ------------------------------------------------------------ 文件传输
+  /**
+   * 上传客户端加密后的文件密文。
+   * `data` 是密文字节；调用方负责用 `@botchat/crypto` 的 `encryptFile` 先加密。
+   */
+  async uploadFile(input: UploadFileInput): Promise<FileUploadOut> {
+    const search = new URLSearchParams({ filename: input.filename, sha256: input.sha256 });
+    if (input.contentType !== undefined && input.contentType !== null) {
+      search.set('content_type', input.contentType);
+    }
+    const response = await this.execute(`/api/v1/files?${search.toString()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: toBodyInit(input.data),
+    });
+    await this.ensureOk(response);
+    return (await response.json()) as FileUploadOut;
+  }
+
+  /** 我的文件列表（含配额用量）。 */
+  listFiles(): Promise<FileListOut> {
+    return this.request<FileListOut>('/api/v1/files', { method: 'GET' });
+  }
+
+  /** 下载文件密文；`share` 为分享令牌（本人下载可省略）。 */
+  async downloadFile(
+    fileId: string,
+    options: { share?: string | null } = {},
+  ): Promise<DownloadedFile> {
+    const search = new URLSearchParams();
+    if (options.share) search.set('share', options.share);
+    const query = search.toString();
+    const response = await this.execute(`/api/v1/files/${fileId}${query ? `?${query}` : ''}`, {
+      method: 'GET',
+      headers: { Accept: 'application/octet-stream' },
+    });
+    await this.ensureOk(response);
+    const buffer = await response.arrayBuffer();
+    const encodedName = response.headers.get('X-Botchat-File-Name');
+    return {
+      data: new Uint8Array(buffer),
+      sha256: response.headers.get('X-Botchat-File-Sha256'),
+      filename: encodedName === null ? null : decodeURIComponent(encodedName),
+    };
+  }
+
+  /** 删除文件（引用计数归零时服务端回收密文）。 */
+  deleteFile(fileId: string): Promise<void> {
+    return this.request<void>(`/api/v1/files/${fileId}`, { method: 'DELETE' });
+  }
+
+  /** 轮换分享令牌：旧分享地址立即失效，返回新的令牌。 */
+  rotateFileShare(fileId: string): Promise<FileShareOut> {
+    return this.request<FileShareOut>(`/api/v1/files/${fileId}/share`, { method: 'POST' });
+  }
+}
+
+/** 把字节转成 fetch 可用的 body（复制成独立 ArrayBuffer，避免视图偏移问题）。 */
+function toBodyInit(data: Uint8Array | ArrayBuffer): BodyInit {
+  if (data instanceof ArrayBuffer) return data;
+  return data.slice().buffer;
 }
 
 export function createApiClient(options: ApiClientOptions): ApiClient {
