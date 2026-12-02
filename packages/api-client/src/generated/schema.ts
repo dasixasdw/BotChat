@@ -335,6 +335,9 @@ export interface components {
         /**
          * CipherEnvelope
          * @description 客户端加密信封：服务端只校验结构，不具备解密能力。
+         *
+         *     - `v=1`：经典 P-256 ECDH 信封（每个接收者带 `epk`）；
+         *     - `v=2`：KEM 信封（ML-KEM / PolarLAC 等，每个接收者带 `kem_ct`）。
          */
         CipherEnvelope: {
             /**
@@ -351,7 +354,7 @@ export interface components {
             };
             /**
              * Keys
-             * @description 按接收者分发的被包装会话密钥 {<用户ID>: {epk, iv, ct}}
+             * @description 按接收者分发的被包装密钥；v1 使用 epk，v2 使用 kem_ct
              */
             keys: {
                 [key: string]: {
@@ -360,11 +363,11 @@ export interface components {
             };
             /**
              * V
-             * @description 信封版本
+             * @description 信封版本（1=ECDH，2=KEM）
              * @default 1
-             * @constant
+             * @enum {integer}
              */
-            v: 1;
+            v: 1 | 2;
         };
         /**
          * ConversationCreateRequest

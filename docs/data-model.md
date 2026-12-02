@@ -293,7 +293,9 @@ VALUES (:id, :conversation_id, :seq, :sender_type, :sender_id, :kind, :content::
 ## 8. 端到端加密扩展（E2EE）
 
 原设计里 messages.content 是**明文 JSONB**；为满足"中心服务器不得保留通信明文"，
-content 的语义改为**客户端加密信封**，列类型（JSON/JSONB）保持不变：
+content 的语义改为**客户端加密信封**，列类型（JSON/JSONB）保持不变。
+
+v1（经典 ECDH，兼容保留）：
 
 ```json
 {
@@ -304,15 +306,32 @@ content 的语义改为**客户端加密信封**，列类型（JSON/JSONB）保�
 }
 ```
 
+v2（KEM 信封：ML-KEM / PolarLAC 等）：
+
+```json
+{
+  "v": 2,
+  "alg": "ML-KEM-768+HKDF-SHA256+AES-256-GCM",
+  "body": {"iv": "<base64>", "ct": "<base64>"},
+  "keys": {"<接收者用户ID>": {"kem_ct": "<base64>", "iv": "<base64>", "ct": "<base64>"}}
+}
+```
+
+加密流程（客户端）：随机 32B DEK → AES-256-GCM 加密正文；对每个接收者
+KEM.encapsulate(对方公钥) → HKDF-SHA256 → KEK → AES-256-GCM 包裹 DEK。
+当前客户端实现见 `packages/crypto`（ML-KEM-512/768/1024；PolarLAC 走可插拔 WASM 接口）。
+
 规则：
 
 1. **服务端不解密**：只校验结构（schemas.CipherEnvelope），明文永远不落库；
+   v1 的接收者密钥用 `epk`，v2 用 `kem_ct`，两者都只作为不透明字符串透传；
 2. **每个接收者一份被包装密钥**（keys），因此消息体积随人数线性增长；
    群聊大规模时需要 Sender Keys / MLS（列入 M3 演进）；
 3. **撤回清空正文**：status=recalled 且 content={}，历史密文不再保留；
 4. **公钥分发**：users.public_key + users.key_algorithm（迁移
    20261201_1200_add_user_public_key），接口
    PUT /api/v1/me/public-key（上报）与 GET /api/v1/users/{id}/public-key（取对方公钥）；
+   支持多算法时 `public_key` 存 JSON 公钥包（`{v:1, keys:{<kem-id>: <base64>}}`）；
    私钥只存在客户端本地（桌面端 IndexedDB / 系统钥匙串），**永不提交**；
 5. **代价**：服务端无法做内容检索/敏感词过滤/服务端搜索，这些能力只能下沉到客户端。
 

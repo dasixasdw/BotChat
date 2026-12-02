@@ -150,6 +150,7 @@ BotChat/
 ├── packages/                          # ③ 前端共享 TS 包（pnpm workspace）
 │   ├── ui/                            #    无业务设计系统（Button 等）
 │   ├── client-core/                   #    平台无关连接 / 同步 / outbox / 缓存内核
+│   ├── crypto/                        #    客户端 E2EE（ML-KEM / PolarLAC 可插拔 + AES-GCM 信封）
 │   ├── api-client/                    #    REST 客户端封装 + ⚙️ OpenAPI 生成类型
 │   ├── ws-protocol/                   #    信封运行时校验 + ⚙️ WS 事件类型（生成）
 │   └── shared/                        #    纯函数、常量、错误码映射
@@ -184,6 +185,7 @@ BotChat/
 | `apps/server` | HTTP/WS 服务与业务实现 | 自身模块 + Python 生态 | 模块间直连 ORM；循环依赖 |
 | `apps/gateway` | 实验性原型（Rust，显式 opt-in，不发布） | `apps/server` 的 REST API | 直接访问数据库；复制业务逻辑 |
 | `packages/client-core` | 平台无关聊天核心逻辑 | `shared`、`ws-protocol` | 依赖 React/DOM/Tauri |
+| `packages/crypto` | 客户端 E2EE 信封/密钥/算法适配 | `@noble/post-quantum`、WebCrypto | 在 UI 层直接拼装密文 |
 | `packages/ui` | 通用设计系统 | React、样式工具 | 依赖业务模型与网络层 |
 | `contracts` | 跨端契约 | — | 手改生成文件 |
 | `deploy` | 部署与本地基础设施 | — | 混入业务源码 |

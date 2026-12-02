@@ -140,6 +140,21 @@
   `outbox.ts` 以 `client_msg_id` 去重、保序发送并区分可重试/永久失败；`cache.ts` 注入 JSON
   存储或异步 IndexedDB 实现；`runtime.ts` 在进入 connected 后先同步再冲刷 outbox。
 
+### M1-E2EE · 客户端加密内核（✅ 核心完成）
+
+- **路径**：`packages/crypto/`（服务端兼容 v2 信封）
+- **职责**：客户端端到端加密：KEM + HKDF + AES-256-GCM 信封
+- **任务**：
+  - [x] M1-E2EE-1 信封 v2：随机 DEK + AES-256-GCM 正文 + 按接收者 KEM 包裹
+  - [x] M1-E2EE-2 ML-KEM-512/768/1024（`@noble/post-quantum`，FIPS 203）
+  - [x] M1-E2EE-3 PolarLAC 可插拔接口（`registerPolarLacProvider`，WASM/原生模块待接入）
+  - [x] M1-E2EE-4 服务端 `CipherEnvelope` 支持 v2（`kem_ct`）并保持 v1 兼容
+  - [x] M1-E2EE-5 CI：crypto 单测 + 服务端 v2 信封集成测试
+  - [ ] M1-E2EE-6 桌面 UI 接入（与 M1-UI 一起：密钥初始化、公钥上报、收发加解密）
+- **验收**：客户端可生成/解密 ML-KEM 与 PolarLAC 信封；服务端只存密文；CI 覆盖往返与篡改检测。
+- **说明**：PolarLAC 的 PQCP/openHiTLS 实现目前只能在 Linux/WSL 构建，桌面端需先产出 WASM
+  或 Tauri 原生插件；未注册时算法列表显示为不可用并给出明确错误。
+
 ### M1-E2E · 端到端链路（🚧）
 
 - **路径**：`apps/server/tests/e2e/`、`scripts/smoke.mjs`

@@ -73,9 +73,9 @@ export type ClientMsgId = string;
  */
 export type Alg = string;
 /**
- * 信封版本
+ * 信封版本（1=ECDH，2=KEM）
  */
-export type V2 = 1;
+export type V2 = 1 | 2;
 export type ConversationId = string;
 export type Kind = 'text';
 export type PrincipalId = string;
@@ -496,6 +496,9 @@ export interface MessageSendData {
 }
 /**
  * 客户端加密信封：服务端只校验结构，不具备解密能力。
+ *
+ * - `v=1`：经典 P-256 ECDH 信封（每个接收者带 `epk`）；
+ * - `v=2`：KEM 信封（ML-KEM / PolarLAC 等，每个接收者带 `kem_ct`）。
  */
 export interface CipherEnvelope {
   alg: Alg;
@@ -510,7 +513,7 @@ export interface Body {
   [k: string]: string;
 }
 /**
- * 按接收者分发的被包装会话密钥 {<用户ID>: {epk, iv, ct}}
+ * 按接收者分发的被包装密钥；v1 使用 epk，v2 使用 kem_ct
  */
 export interface Keys {
   [k: string]: {
@@ -661,6 +664,9 @@ export interface AIMeta {
 }
 /**
  * 客户端加密信封：服务端只校验结构，不具备解密能力。
+ *
+ * - `v=1`：经典 P-256 ECDH 信封（每个接收者带 `epk`）；
+ * - `v=2`：KEM 信封（ML-KEM / PolarLAC 等，每个接收者带 `kem_ct`）。
  */
 export interface CipherEnvelope1 {
   alg: Alg;

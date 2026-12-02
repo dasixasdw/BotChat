@@ -90,6 +90,9 @@ Authorization: Bearer <access_token>
 > （`CipherEnvelope`，见 [data-model.md](data-model.md) §8），服务端只做结构校验、**任何路径都不解密**。
 > 下文示例里的 `{"text": "..."}` 仅表示"客户端解密后的明文"，线上传输的始终是密文信封。
 >
+> **信封版本**：`v=1` 为 P-256 ECDH（`epk`）；`v=2` 为 KEM 信封（`kem_ct`，支持
+> ML-KEM-512/768/1024；PolarLAC 通过 WASM/原生模块扩展）。客户端实现见 `packages/crypto`。
+>
 > ⚠️ 兼容性：本次 `content` 从明文改为密文属于 **M1-RT 内的 pre-release 破坏性调整**（尚无生产客户端）；
 > 新客户端必须发送/接收 `CipherEnvelope`，旧明文客户端会被校验拒绝。
 

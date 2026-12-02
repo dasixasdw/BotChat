@@ -1,0 +1,72 @@
+# @botchat/crypto — 客户端端到端加密
+
+平台无关的客户端 E2EE 核心：**KEM + HKDF-SHA256 + AES-256-GCM 信封 v2**。
+服务端只做结构校验与密文存储，不持有私钥/明文。
+
+## 已实现
+
+| 能力 | 说明 |
+| --- | --- |
+| 信封 v2 | 随机 DEK（AES-256-GCM）加密正文；每个接收者用 KEM 封装后包裹 DEK |
+| ML-KEM | ML-KEM-512 / 768 / 1024（`@noble/post-quantum`，FIPS 203） |
+| PolarLAC | 可插拔接口 `registerPolarLacProvider()`（WASM/原生模块接入；PQCP 为实验性实现） |
+| 密钥管理 | KEM 身份密钥对、公钥包序列化（`{v:1, keys:{...}}`）、私钥本地存储 |
+| 安全性 | GCM 认证、AAD 绑定算法/接收者、重复接收者拒绝、篡改/错误密钥/错误算法均报错 |
+
+## 用法
+
+```ts
+import {
+  algorithmForKem,
+  createKemIdentity,
+  decryptMessageText,
+  encryptMessage,
+  getKemProvider,
+} from '@botchat/crypto';
+
+const alice = await createKemIdentity(['ml-kem-768']);
+const bob = await createKemIdentity(['ml-kem-768']);
+const algorithm = algorithmForKem(getKemProvider('ml-kem-768'));
+
+// publicKeyBundle 通过 PUT /api/v1/me/public-key 上报（algorithm = "ML-KEM-768"）
+const envelope = await encryptMessage({
+  plaintext: 'hello',
+  recipients: [
+    { userId: aliceUserId, publicKeyBundle: alice.publicKeyBundle },
+    { userId: bobUserId, publicKeyBundle: bob.publicKeyBundle },
+  ],
+  algorithm,
+});
+
+const text = await decryptMessageText({
+  envelope,
+  selfId: bobUserId,
+  secretKeys: bob.secretKeys,
+});
+```
+
+`envelope` 可直接作为 REST `POST /conversations/{id}/messages` 或 WS `message.send`
+的 `content`；服务端 `CipherEnvelope` 已支持该 v2 结构。
+
+## PolarLAC 说明（重要）
+
+PolarLAC 参考实现（PQCP/provider）目前只能在 **Linux/WSL** 构建，无法直接运行在
+Windows WebView2 / 纯 JS 环境。`@botchat/crypto` 提供了稳定的可插拔接口：
+
+```ts
+import { registerPolarLacProvider } from '@botchat/crypto';
+
+// module 由 WASM / Tauri 原生插件提供（需要自行构建）
+registerPolarLacProvider({
+  label: 'POLARLAC-256',
+  generate: () => ({ publicKey, secretKey }),
+  encapsulate: (publicKey) => ({ cipherText, sharedSecret }),
+  decapsulate: (cipherText, secretKey) => sharedSecret,
+});
+```
+
+未注册时 `listKemAlgorithms()` 会把 PolarLAC 标为不可用，`getKemProvider('polar-lac-256')`
+会抛出带构建指引的错误，不会静默降级。
+
+> ⚠️ 加密协议实现需要专业审计；PolarLAC/PQCP 明确标注实验性。生产环境建议
+> ML-KEM + 经典算法混合，并单独评估身份认证（证书/签名）的抗量子能力。

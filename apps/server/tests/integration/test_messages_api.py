@@ -299,3 +299,68 @@ async def test_read_publishes_message_read_event(client: AsyncClient) -> None:
     payload = captured[-1].payload
     assert getattr(payload, "conversation_id", None) is not None
     assert getattr(payload, "last_read_seq", None) == 1
+
+
+def _kem_envelope(
+    recipient_ids: list[str],
+    *,
+    algorithm: str = "ML-KEM-768+HKDF-SHA256+AES-256-GCM",
+) -> dict[str, Any]:
+    """v2 KEM 信封：服务端只校验结构（kem_ct/iv/ct），不感知 KEM 实现。"""
+    return {
+        "v": 2,
+        "alg": algorithm,
+        "body": {"iv": "aXYtMDAwMDAwMDA=", "ct": "Y3Qta2VtLWVudmVsb3Bl"},
+        "keys": {
+            recipient: {
+                "kem_ct": "a2VtLWN0",
+                "iv": "aXYtMDAwMDAwMDA=",
+                "ct": "d3JhcHBlZC1kZWs=",
+            }
+            for recipient in recipient_ids
+        },
+    }
+
+
+@pytest.mark.integration
+async def test_kem_envelope_v2_is_accepted_and_persisted(client: AsyncClient) -> None:
+    """客户端 ML-KEM/PolarLAC 加密的 v2 信封应被接受并原样保存。"""
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct_conversation(client, alice, bob)
+    envelope = _kem_envelope([alice["user"]["id"], bob["user"]["id"]])
+
+    response = await client.post(
+        f"{API}/conversations/{conversation_id}/messages",
+        json={"content": envelope},
+        headers=alice["headers"],
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["content"]["v"] == 2
+
+    page = await client.get(
+        f"{API}/conversations/{conversation_id}/messages", headers=bob["headers"]
+    )
+    stored = page.json()["items"][0]["content"]
+    assert stored == envelope, "服务端应原样保存 v2 KEM 信封"
+    assert "kem_ct" in next(iter(stored["keys"].values()))
+    assert SECRET_TEXT not in json.dumps(stored, ensure_ascii=False)
+
+
+@pytest.mark.integration
+async def test_kem_envelope_v2_requires_kem_ct(client: AsyncClient) -> None:
+    """v2 信封缺少 kem_ct（误用 v1 的 epk）应被拒绝。"""
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct_conversation(client, alice, bob)
+    broken = _kem_envelope([alice["user"]["id"], bob["user"]["id"]])
+    for wrapped in broken["keys"].values():
+        wrapped.pop("kem_ct")
+        wrapped["epk"] = "ZXBr"
+
+    response = await client.post(
+        f"{API}/conversations/{conversation_id}/messages",
+        json={"content": broken},
+        headers=alice["headers"],
+    )
+    assert response.status_code == 422, response.text

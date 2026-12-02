@@ -1,0 +1,21 @@
+{
+  "name": "@botchat/crypto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "客户端端到端加密：ML-KEM / PolarLAC（可插拔）+ HKDF + AES-256-GCM 信封",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.7.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

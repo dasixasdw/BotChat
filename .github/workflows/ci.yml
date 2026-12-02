@@ -78,6 +78,8 @@ jobs:
         run: pnpm lint:web
       - name: TypeScript
         run: pnpm typecheck:web
+      - name: Client crypto tests（ML-KEM / PolarLAC / AES-GCM）
+        run: pnpm --filter @botchat/crypto test
       - name: Unit tests
         run: pnpm test:web
       - name: Build frontend

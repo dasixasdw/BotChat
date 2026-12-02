@@ -8,6 +8,11 @@
      "body":{"iv":"...","ct":"..."},
      "keys":{"<接收者用户ID>":{"epk":"...","iv":"...","ct":"..."}}}
 
+v2（KEM 信封，ML-KEM / PolarLAC 等）：
+    {"v":2,"alg":"ML-KEM-768+HKDF-SHA256+AES-256-GCM",
+     "body":{"iv":"...","ct":"..."},
+     "keys":{"<接收者用户ID>":{"kem_ct":"...","iv":"...","ct":"..."}}}
+
 由此带来的取舍（写进报告要说明）：
 - 服务端**无法**做内容检索/敏感词过滤，这些能力只能在客户端实现；
 - 撤回只清空 `content` 并置 `status=recalled`，历史密文不再保留；
@@ -32,15 +37,19 @@ MessageKind = Literal["text", "system"]
 
 
 class CipherEnvelope(BaseModel):
-    """客户端加密信封：服务端只校验结构，不具备解密能力。"""
+    """客户端加密信封：服务端只校验结构，不具备解密能力。
+
+    - `v=1`：经典 P-256 ECDH 信封（每个接收者带 `epk`）；
+    - `v=2`：KEM 信封（ML-KEM / PolarLAC 等，每个接收者带 `kem_ct`）。
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    v: Literal[1] = Field(default=1, description="信封版本")
+    v: Literal[1, 2] = Field(default=1, description="信封版本（1=ECDH，2=KEM）")
     alg: str = Field(min_length=3, max_length=64, description="加密算法标识")
     body: dict[str, str] = Field(description="密文正文 {iv, ct}（base64）")
     keys: dict[str, dict[str, str]] = Field(
-        description="按接收者分发的被包装会话密钥 {<用户ID>: {epk, iv, ct}}"
+        description="按接收者分发的被包装密钥；v1 使用 epk，v2 使用 kem_ct"
     )
 
     @model_validator(mode="after")
@@ -54,12 +63,14 @@ class CipherEnvelope(BaseModel):
         if len(self.keys) > MAX_RECIPIENTS:
             msg = f"接收者数量超过上限 {MAX_RECIPIENTS}"
             raise ValueError(msg)
+        required = {"epk", "iv", "ct"} if self.v == 1 else {"kem_ct", "iv", "ct"}
+        missing = "/".join(sorted(required))
         for recipient, wrapped in self.keys.items():
             if not recipient or not isinstance(wrapped, dict):
                 msg = "keys 的键必须是接收者标识，值必须是对象"
                 raise ValueError(msg)
-            if not {"epk", "iv", "ct"} <= set(wrapped):
-                msg = f"接收者 {recipient} 的密钥缺少 epk/iv/ct"
+            if not required <= set(wrapped):
+                msg = f"接收者 {recipient} 的密钥缺少 {missing}"
                 raise ValueError(msg)
         return self
 

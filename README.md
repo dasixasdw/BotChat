@@ -73,6 +73,7 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | auth / 登录注册 | 登录、注册、单端登录踢下线 | ✅ 已完成 | — |
 | 聊天界面 | 会话列表、消息流、输入框、发送状态、本地缓存 | 🚧 待开发（M1 剩余） | M1-UI |
 | client-core | 连接状态机、串行同步、outbox、缓存抽象、断网恢复协调器 | ✅ 已完成（M1-CC） | — |
+| crypto | 客户端 E2EE：ML-KEM / PolarLAC（WASM 可插拔）+ HKDF + AES-256-GCM 信封 v2 | ✅ 已完成核心（UI 接入待做） | M1-E2EE |
 | Bot 管理 / 流式 UI | Bot 配置页、流式草稿气泡、运行错误展示 | ⬜ 待开发（M2） | M2-UI |
 | 设置 / 通知 / 托盘 / 自动更新 | 桌面体验与发布能力 | ⬜ 待开发（M3） | M3-RELEASE / M3-NOTIFY |
 | shared / api-client / ws-protocol / ui | 共享常量、REST 客户端、WS 协议、设计系统骨架 | ✅ 骨架完成 | — |
