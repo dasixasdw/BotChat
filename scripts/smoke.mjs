@@ -109,6 +109,77 @@ function wsProbe(token) {
   });
 }
 
+function openWs(token) {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(WS_URL);
+    const timer = setTimeout(() => {
+      socket.close();
+      reject(new Error('WS 鉴权超时'));
+    }, 10_000);
+    const finish = (error) => {
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(socket);
+    };
+    socket.addEventListener('error', () => finish(new Error('WS 连接错误')));
+    socket.addEventListener('open', () => {
+      socket.send(
+        JSON.stringify({
+          v: 1,
+          id: `smoke-auth-${Date.now()}`,
+          type: 'auth',
+          ts: Date.now(),
+          data: { token },
+        }),
+      );
+    });
+    socket.addEventListener('message', (event) => {
+      let frame;
+      try {
+        frame = JSON.parse(String(event.data));
+      } catch {
+        finish(new Error('WS 返回非 JSON 帧'));
+        return;
+      }
+      if (frame.type === 'auth.ok') {
+        finish(null);
+      } else if (frame.type === 'error') {
+        finish(new Error(`WS 鉴权失败: ${JSON.stringify(frame.data)}`));
+      }
+    });
+  });
+}
+
+function nextFrame(socket, eventType, timeoutMs = 8_000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.removeEventListener('message', handler);
+      reject(new Error(`等待 WS ${eventType} 超时`));
+    }, timeoutMs);
+    const handler = (event) => {
+      let frame;
+      try {
+        frame = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (frame.type !== eventType) return;
+      clearTimeout(timer);
+      socket.removeEventListener('message', handler);
+      resolve(frame);
+    };
+    socket.addEventListener('message', handler);
+  });
+}
+
+function closeSocket(socket) {
+  try {
+    socket.close(1000, 'smoke done');
+  } catch {
+    // ignore
+  }
+}
+
 async function main() {
   const health = await call('/healthz');
   assert(health.status === 200, `healthz 应返回 200，实际 ${health.status}`, health.body);
@@ -271,6 +342,40 @@ async function main() {
     bobAfterRead,
   );
   pass('sync/state 与已读游标对齐（M1-SYNC-4）');
+
+  // WS 业务事件：Alice 通过 WS 加密发送 → ack，Bob 实时收到 message.created 密文
+  const aliceWs = await openWs(aliceAccess);
+  const bobWs = await openWs(bob.body.tokens.access_token);
+  try {
+    const ackPromise = nextFrame(aliceWs, 'message.ack');
+    const createdPromise = nextFrame(bobWs, 'message.created');
+    aliceWs.send(
+      JSON.stringify({
+        v: 1,
+        id: `smoke-ws-msg-${Date.now()}`,
+        type: 'message.send',
+        ts: Date.now(),
+        data: {
+          conversation_id: conversationId,
+          client_msg_id: `smoke-ws-${Date.now()}`,
+          kind: 'text',
+          content: envelope('ws-event'),
+        },
+      }),
+    );
+    const [ack, created] = await Promise.all([ackPromise, createdPromise]);
+    assert(ack?.data?.duplicate === false && typeof ack?.data?.seq === 'number', 'WS ack 异常', ack);
+    assert(
+      created?.data?.message?.content?.v === 1 &&
+        created?.data?.message?.conversation_id === conversationId,
+      'message.created 内容异常',
+      created,
+    );
+    pass('WS message.send → ack + 对方 message.created（密文推送）通过');
+  } finally {
+    closeSocket(aliceWs);
+    closeSocket(bobWs);
+  }
 
   // 过期游标 → full_resync_required；非法游标 → 422
   const expiredCursor = Buffer.from(

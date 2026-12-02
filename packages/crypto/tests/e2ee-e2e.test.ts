@@ -35,7 +35,11 @@ async function api<T>(
   });
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`${options.method ?? 'GET'} ${path} -> ${response.status}: ${text}`);
+    const requestId = response.headers.get('x-request-id');
+    throw new Error(
+      `${options.method ?? 'GET'} ${path} -> ${response.status}` +
+        `${requestId ? ` (request_id=${requestId})` : ''}: ${text}`,
+    );
   }
   return (text.length > 0 ? JSON.parse(text) : undefined) as T;
 }
@@ -212,6 +216,45 @@ describeE2E('E2EE 端到端链路（真实服务端）', () => {
     }
     expect(syncPlaintexts).toContain(secret);
 
+    // 显式断线重连：在线 → 断开 → 离线期间发消息 → 重连 + /sync/after 补拉解密
+    const reconnectBaseline = await api<{ cursor: string }>('/api/v1/sync/state', {
+      token: bob.tokens.access_token,
+    });
+    const onlineSocket = await connectWebSocket(bob.tokens.access_token);
+    onlineSocket.close();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const offlineSecret = `断线补拉-${Date.now()}`;
+    await aliceSession.sendMessage(conversationId, offlineSecret);
+    const reconnected = await connectWebSocket(bob.tokens.access_token);
+    try {
+      const catchUp = await api<{
+        messages: { items: { content: Parameters<typeof bobSession.decryptEnvelope>[0] }[] }[];
+      }>(`/api/v1/sync/after?cursor=${encodeURIComponent(reconnectBaseline.cursor)}`, {
+        token: bob.tokens.access_token,
+      });
+      const catchUpPlaintexts: string[] = [];
+      for (const batch of catchUp.messages) {
+        for (const item of batch.items) {
+          catchUpPlaintexts.push(await bobSession.decryptEnvelope(item.content));
+        }
+      }
+      expect(catchUpPlaintexts).toContain(offlineSecret);
+
+      // 重连后实时事件仍正常
+      const afterReconnectSecret = `重连后实时-${Date.now()}`;
+      const createdAfterReconnect = nextWsFrame(reconnected, 'message.created');
+      await aliceSession.sendMessage(conversationId, afterReconnectSecret);
+      const frame = (await createdAfterReconnect) as {
+        data: { message: { content: Parameters<typeof bobSession.decryptEnvelope>[0] } };
+      };
+      expect(await bobSession.decryptEnvelope(frame.data.message.content)).toBe(
+        afterReconnectSecret,
+      );
+    } finally {
+      reconnected.close();
+    }
+
     // 算法切换：补 PolarLAC 密钥 → 双方上报 → alice 切换 → bob 解密 LAC 信封
     await loadPolarLacProviders();
     await bobSession.addAlgorithmKey('polar-lac-256');
@@ -224,8 +267,11 @@ describeE2E('E2EE 端到端链路（真实服务端）', () => {
       `/api/v1/conversations/${conversationId}/messages?after_seq=2`,
       { token: bob.tokens.access_token },
     );
-    expect(String(rawLac.items[0]?.content.alg)).toMatch(/^POLARLAC-256\+/);
-    expect(JSON.stringify(rawLac.items[0]?.content)).not.toContain(lacSecret);
-    expect(await bobSession.decryptEnvelope(rawLac.items[0]!.content as never)).toBe(lacSecret);
+    const lacItem = rawLac.items.find((item) =>
+      String(item.content.alg ?? '').startsWith('POLARLAC-256'),
+    );
+    expect(lacItem).toBeDefined();
+    expect(JSON.stringify(lacItem?.content)).not.toContain(lacSecret);
+    expect(await bobSession.decryptEnvelope(lacItem!.content as never)).toBe(lacSecret);
   }, 30_000);
 });

@@ -257,10 +257,11 @@ pnpm contracts
 | CI 三业务 job + desktop-check | PR 全绿 | ✅ workflow 已提交 |
 | 文档（架构/协议/数据/协作 + ADR） | 与实现同步 | ✅ 见 architecture.md §16 |
 
-### M1 IM 主链路可跑通（🚧 进行中：服务端与客户端同步内核已完成，桌面 UI/E2E 待做）
+### M1 IM 主链路可跑通（🚧 进行中：服务端 / 客户端内核 / E2E 已完成，桌面 UI 待做）
 
 > 状态：conversations / messages / realtime / sync / 客户端加密（M1-E2EE）已完成并合入 main（服务端 93 tests + E2E smoke + E2EE E2E）；
-> M1-CC 客户端同步内核已完成（24 个 Vitest）；M1-UI / M1-E2E 待完成，详见 [TODO.md](../TODO.md)。
+> M1-CC 客户端同步内核已完成（24 个 Vitest）；M1-E2E 端到端链路已完成（真实服务端 + WS + 断线重连 + E2EE，CI `e2ee-e2e`）；
+> 仅剩 M1-UI 桌面聊天界面，详见 [TODO.md](../TODO.md)。
 
 | 交付物 | 验收标准 |
 | --- | --- |

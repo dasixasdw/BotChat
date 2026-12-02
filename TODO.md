@@ -182,14 +182,19 @@
 - **说明**：PolarLAC 已编译为单文件 WASM（约 57KB，产物入库）并接入客户端；PQCP 仍标注实验性，
   生产环境建议 ML-KEM / 标准算法并完成安全审计。
 
-### M1-E2E · 端到端链路（🚧）
+### M1-E2E · 端到端链路（✅ 已完成）
 
-- **路径**：`apps/server/tests/e2e/`、`scripts/smoke.mjs`
+- **路径**：`packages/crypto/tests/e2ee-e2e.test.ts`、`scripts/smoke.mjs`；CI job `e2ee-e2e` / `smoke`
 - **任务**：
-  - [ ] M1-E2E-1 脚本化链路：注册两账号 → 建单聊 → 发消息 → 收 WS 事件 → 断线重连补拉
-  - [ ] M1-E2E-2 纳入 CI，失败输出可定位日志（`request_id` / `conversation_id` / `seq`）
-  - [ ] M1-E2E-3 更新 `scripts/smoke.mjs` 与文档
-- **验收**：`登录→建会话→发消息→收事件→补拉` 全链路测试在 CI 通过。
+  - [x] M1-E2E-1 脚本化链路：注册两账号 → 建单聊 → E2EE 加密发送 → WS `message.created` 解密 →
+    **显式断开 WS → 离线期间发消息 → 重连 + `/sync/after` 补拉解密 → 重连后实时事件**（真实服务端）
+  - [x] M1-E2E-2 纳入 CI：`e2ee-e2e` job（真实 SQLite 服务端 + 两客户端）；
+    失败信息包含 HTTP 方法/路径/状态与 `X-Request-ID`，CI 保留服务端日志尾部便于定位
+  - [x] M1-E2E-3 `scripts/smoke.mjs` 增加 WS `message.send` → `message.ack` + 对方 `message.created` 密文推送；
+    文档与本任务同步更新
+- **验收**：`登录→建会话→发消息→收事件→断线重连补拉` 全链路在 CI 通过。
+- **实现说明**：E2E 同时覆盖 ML-KEM v2 信封（服务端零明文）、增量同步、WebSocket 实时事件、
+  断线重连补拉与 PolarLAC WASM 算法切换；`smoke.mjs` 覆盖 WS 业务事件与已有同步/鉴权链路。
 
 ---
 
