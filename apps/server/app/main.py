@@ -102,7 +102,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=[
+            "X-Request-ID",
+            "X-Botchat-File-Sha256",
+            "X-Botchat-File-Name",
+            "Content-Disposition",
+            "Content-Length",
+        ],
     )
     install_exception_handlers(app)
 

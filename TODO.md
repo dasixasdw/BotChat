@@ -266,12 +266,12 @@
 - [x] M3-GROUP-3 群公告/群名/头像（`metadata` 扩展）
 - [x] M3-GROUP-4 测试：权限矩阵、成员变更后的历史可见性
 
-### M3-FILES · 附件（⬜）
+### M3-FILES · 文件传输（✅ 2026-12-02）
 
-- [ ] M3-FILES-1 存储抽象实现（本地磁盘，预留 S3/OSS）与上传会话
-- [ ] M3-FILES-2 上传/下载 REST + 配额与大小限制 + 图片缩略图（可选）
-- [ ] M3-FILES-3 消息附件类型契约与前端上传 UI（拖拽/粘贴/进度）
-- [ ] M3-FILES-4 测试：越权下载、大小限制、断点续传（可选）
+- [x] M3-FILES-1 存储抽象落地（`StorageProvider` / 本地磁盘，预留 S3/OSS）与内容寻址缓存
+- [x] M3-FILES-2 上传/下载 REST + 配额与大小限制 + 分享令牌（轮换即失效）
+- [x] M3-FILES-3 客户端加密（AES-256-GCM）与桌面端上传 UI（拖入 / 选文件 / 地址输入）
+- [x] M3-FILES-4 测试：越权下载、大小/配额限制、令牌轮换、缓存引用计数回收
 
 ### M3-NOTIFY · 通知（⬜）
 
@@ -399,3 +399,40 @@
   以及"被移出者失去历史访问、新成员可见历史"。
 
 验证：`pytest` 100 passed；`ruff` / `mypy(65 files)` / `contracts:check` 全通过。
+
+---
+
+## 实现记录 · 2026-12-02（M3-FILES 文件传输）
+
+- **服务端 `files` 模块**（[`app/modules/files/`](apps/server/app/modules/files/)）：
+  `POST /files`、`GET /files`、`GET /files/{id}`、`GET /files/{id}/meta`、
+  `DELETE /files/{id}`、`POST /files/{id}/share`。
+  上传 = 原始 `application/octet-stream` 请求体 + `filename` / `sha256` / `content_type` query，
+  服务端校验密文摘要后按内容寻址落盘并记账。
+- **密文缓存**：物理对象 `objects/ab/cd/<sha256>`，同一份密文只落盘一次
+  （响应 `cached=true`），多用户共享同一物理对象；删除按引用计数回收；
+  配额按上传者累计密文字节数计算，超限返回 `413 QUOTA_EXCEEDED`，单次超限返回 `413 PAYLOAD_TOO_LARGE`。
+- **分享模型**：上传返回 `share_token`（库内只存 sha256）。下载时「所有者」或「持有效令牌」均可取回；
+  无令牌的其他登录用户一律 404（不暴露文件是否存在）；`POST /files/{id}/share` 轮换令牌，旧地址立即失效。
+- **客户端加密**（[`packages/crypto/src/file.ts`](packages/crypto/src/file.ts)）：
+  每个文件随机 32B 密钥 + 12B IV，AES-256-GCM，AAD 绑定文件名（改名/换密文都会解密失败）。
+  新增子路径导出 `@botchat/crypto/file`、`@botchat/crypto/bytes`，桌面端不再打包 PolarLAC WASM
+  （产物 387KB → 369KB，构建告警消失）。
+- **分享地址**：`botchat://file/<id>?s=<shareToken>#k=<key>&i=<iv>&n=<name>&t=<mime>`。
+  密钥只放 URL 片段（浏览器不会随请求发送），服务端不可见；也接受
+  `https://host/api/v1/files/<id>?s=...#k=...` 形式。本机按 fileId 把地址存进密钥环，便于再次复制。
+- **桌面端**（[`apps/desktop/src/pages/files/FilesPage.tsx`](apps/desktop/src/pages/files/FilesPage.tsx)）：
+  新增 `/files` 页面（聊天页右上角入口）：拖入 / 多选上传、地址输入取回并解密下载、
+  我的文件列表（用量、复制地址、下载、重置链接、删除）。Tauri 窗口配置
+  `dragDropEnabled: false`，让 WebView 把系统拖入转成 HTML5 `File` 事件。
+- **配置**：`FILES_STORAGE_ROOT`（默认 `storage`）、`FILES_MAX_BYTES`（32 MiB）、
+  `FILES_USER_QUOTA_BYTES`（512 MiB）、`FILES_RETENTION_DAYS`（0=不过期）；
+  迁移 [`alembic/versions/20261202_1900_add_files.py`](apps/server/alembic/versions/20261202_1900_add_files.py)。
+- **测试**：`tests/integration/test_files_api.py` 13 个用例（往返、缓存命中、匿名令牌下载、轮换失效、
+  引用计数回收、越权删除 403、sha 不匹配/空文件 422、大小与配额 413、文件名清洗、未认证 401）；
+  `packages/crypto/src/file.test.ts` 6 个；`apps/desktop/src/features/files/address.test.ts` 4 个
+  （编解码/截断/HTTP 地址）+ `apps/desktop/src/pages/files/FilesPage.test.tsx` 2 个渲染用例。
+
+验证：`pytest` 113 passed；`ruff` / `mypy(72 files)` / `eslint` / 各包 `tsc` / Vitest 全通过；
+`contracts:check` 无漂移；另用真实 uvicorn（SQLite）跑了 25 项 HTTP 冒烟（上传/下载/匿名分享/
+轮换/删除回收/超限）全部通过。

@@ -30,10 +30,15 @@ class AuthContext:
     claims: AccessTokenClaims
 
 
-async def get_auth_context(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
-    session: Annotated[AsyncSession, Depends(get_session)],
-    settings: Annotated[Settings, Depends(get_settings)],
+CredentialsDep = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)]
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+async def _authenticate(
+    credentials: HTTPAuthorizationCredentials | None,
+    session: AsyncSession,
+    settings: Settings,
 ) -> AuthContext:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise UnauthorizedError("缺少访问令牌")
@@ -53,6 +58,14 @@ async def get_auth_context(
     return AuthContext(user=user, claims=claims)
 
 
+async def get_auth_context(
+    credentials: CredentialsDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> AuthContext:
+    return await _authenticate(credentials, session, settings)
+
+
 AuthContextDep = Annotated[AuthContext, Depends(get_auth_context)]
 
 
@@ -61,3 +74,20 @@ async def get_current_user(auth: AuthContextDep) -> User:
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+async def get_optional_user(
+    credentials: CredentialsDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> User | None:
+    """可选登录：匿名请求返回 None；带了无效令牌仍然 401（fail-closed）。
+
+    用于「分享链接可直接下载」的文件接口：有令牌时按令牌鉴权，无令牌时走分享令牌。
+    """
+    if credentials is None:
+        return None
+    return (await _authenticate(credentials, session, settings)).user
+
+
+OptionalUserDep = Annotated[User | None, Depends(get_optional_user)]

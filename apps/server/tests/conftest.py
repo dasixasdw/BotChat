@@ -6,7 +6,11 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import shutil
+import tempfile
+import uuid
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -19,6 +23,21 @@ from app.main import create_app
 from app.models import Base
 
 API_PREFIX = "/api/v1"
+
+
+@pytest.fixture
+def storage_root() -> Iterator[Path]:
+    """每个测试独立的密文存储目录。
+
+    不使用 pytest 的 `tmp_path`：它按 0o700 创建目录，在 Windows 受限令牌下
+    会变成"自己也无权列出"的目录（WinError 5），故这里用默认权限自建临时目录。
+    """
+    root = Path(tempfile.gettempdir()) / f"botchat-files-{uuid.uuid4().hex}"
+    root.mkdir()
+    try:
+        yield root
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)
@@ -34,7 +53,7 @@ def _isolate_settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def test_settings() -> Settings:
+def test_settings(storage_root: Path) -> Settings:
     return Settings(
         _env_file=None,
         environment="test",
@@ -44,6 +63,8 @@ def test_settings() -> Settings:
         jwt_secret="test-secret-0123456789-0123456789-abcdef",
         single_device_login=True,
         access_token_ttl_minutes=15,
+        # 每个测试用独立存储目录，避免密文缓存串场
+        files_storage_root=str(storage_root),
     )
 
 

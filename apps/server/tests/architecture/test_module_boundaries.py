@@ -83,6 +83,7 @@ def test_models_aggregator_registers_all_core_tables() -> None:
         "Conversation",
         "ConversationMember",
         "Message",
+        "FileObject",
     } <= set(exported)
     assert {
         "users",
@@ -91,4 +92,5 @@ def test_models_aggregator_registers_all_core_tables() -> None:
         "conversations",
         "conversation_members",
         "messages",
+        "files",
     } <= set(Base.metadata.tables)

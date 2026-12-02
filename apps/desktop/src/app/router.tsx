@@ -3,6 +3,7 @@ import { Navigate, createHashRouter } from 'react-router-dom';
 
 import { useAuthStore } from '../features/auth/store';
 import { ChatPage } from '../pages/chat/ChatPage';
+import { FilesPage } from '../pages/files/FilesPage';
 import { LoginPage } from '../pages/login/LoginPage';
 
 function RootRedirect() {
@@ -28,6 +29,14 @@ export const router = createHashRouter([
     element: (
       <RequireAuth>
         <ChatPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/files',
+    element: (
+      <RequireAuth>
+        <FilesPage />
       </RequireAuth>
     ),
   },

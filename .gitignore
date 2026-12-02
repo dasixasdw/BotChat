@@ -58,6 +58,10 @@ apps/desktop/dist/
 artifacts/
 deploy/data/
 
+# ---------- 文件密文缓存（M3-FILES 本地磁盘实现，不入库） ----------
+/storage/
+apps/server/storage/
+
 # ---------- 构建/运行产物补充（不入库） ----------
 apps/server/.venv312/
 apps/server/.venv*/
