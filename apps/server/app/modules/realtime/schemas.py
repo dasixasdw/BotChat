@@ -245,6 +245,34 @@ class SyncRequiredData(BaseModel):
     reason: Literal["reconnect", "gap", "server_restart"]
 
 
+class ConversationMemberChangedData(BaseModel):
+    """成员变更（入群 / 退群 / 被移出）。"""
+
+    conversation_id: uuid.UUID
+    member_ids: list[uuid.UUID] = Field(default_factory=list)
+    actor_id: uuid.UUID
+    role: str = "member"
+
+
+class ConversationMemberRoleChangedData(BaseModel):
+    """成员角色变更（admin ↔ member）。"""
+
+    conversation_id: uuid.UUID
+    member_id: uuid.UUID
+    actor_id: uuid.UUID
+    role: str
+
+
+class ConversationUpdatedData(BaseModel):
+    """群资料变更（群名 / 头像 / 公告）。"""
+
+    conversation_id: uuid.UUID
+    actor_id: uuid.UUID
+    title: str | None = None
+    avatar_url: str | None = None
+    announcement: str | None = None
+
+
 class AuthOkServerEvent(WSEnvelope):
     type: Literal["auth.ok"] = "auth.ok"
     data: AuthOkData
@@ -305,6 +333,31 @@ class SyncRequiredServerEvent(WSEnvelope):
     data: SyncRequiredData
 
 
+class ConversationMemberJoinedServerEvent(WSEnvelope):
+    type: Literal["conversation.member.joined"] = "conversation.member.joined"
+    data: ConversationMemberChangedData
+
+
+class ConversationMemberLeftServerEvent(WSEnvelope):
+    type: Literal["conversation.member.left"] = "conversation.member.left"
+    data: ConversationMemberChangedData
+
+
+class ConversationMemberRemovedServerEvent(WSEnvelope):
+    type: Literal["conversation.member.removed"] = "conversation.member.removed"
+    data: ConversationMemberChangedData
+
+
+class ConversationMemberRoleChangedServerEvent(WSEnvelope):
+    type: Literal["conversation.member.role_changed"] = "conversation.member.role_changed"
+    data: ConversationMemberRoleChangedData
+
+
+class ConversationUpdatedServerEvent(WSEnvelope):
+    type: Literal["conversation.updated"] = "conversation.updated"
+    data: ConversationUpdatedData
+
+
 class ErrorServerEvent(WSEnvelope):
     type: Literal["error"] = "error"
     data: WSErrorData
@@ -339,6 +392,11 @@ ServerEventV1 = Annotated[
     | TypingServerEvent
     | PresenceUpdateServerEvent
     | SyncRequiredServerEvent
+    | ConversationMemberJoinedServerEvent
+    | ConversationMemberLeftServerEvent
+    | ConversationMemberRemovedServerEvent
+    | ConversationMemberRoleChangedServerEvent
+    | ConversationUpdatedServerEvent
     | ErrorServerEvent,
     Field(discriminator="type"),
 ]
@@ -363,6 +421,11 @@ AnyEventV1 = Annotated[
     | TypingServerEvent
     | PresenceUpdateServerEvent
     | SyncRequiredServerEvent
+    | ConversationMemberJoinedServerEvent
+    | ConversationMemberLeftServerEvent
+    | ConversationMemberRemovedServerEvent
+    | ConversationMemberRoleChangedServerEvent
+    | ConversationUpdatedServerEvent
     | ErrorServerEvent,
     Field(discriminator="type"),
 ]
@@ -384,6 +447,11 @@ CLIENT_EVENT_MODELS: tuple[type[BaseModel], ...] = (
 )
 
 SERVER_EVENT_MODELS: tuple[type[BaseModel], ...] = (
+    ConversationMemberJoinedServerEvent,
+    ConversationMemberLeftServerEvent,
+    ConversationMemberRemovedServerEvent,
+    ConversationMemberRoleChangedServerEvent,
+    ConversationUpdatedServerEvent,
     AuthOkServerEvent,
     PongServerEvent,
     MessageAckServerEvent,
@@ -420,6 +488,14 @@ __all__ = [
     "AuthOkData",
     "AuthOkServerEvent",
     "ClientEventV1",
+    "ConversationMemberChangedData",
+    "ConversationMemberJoinedServerEvent",
+    "ConversationMemberLeftServerEvent",
+    "ConversationMemberRemovedServerEvent",
+    "ConversationMemberRoleChangedData",
+    "ConversationMemberRoleChangedServerEvent",
+    "ConversationUpdatedData",
+    "ConversationUpdatedServerEvent",
     "ErrorServerEvent",
     "MessageAckData",
     "MessageAckServerEvent",

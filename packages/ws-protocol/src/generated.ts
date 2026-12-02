@@ -30,6 +30,11 @@ export type WSEventV1 =
   | TypingServerEvent
   | PresenceUpdateServerEvent
   | SyncRequiredServerEvent
+  | ConversationMemberJoinedServerEvent
+  | ConversationMemberLeftServerEvent
+  | ConversationMemberRemovedServerEvent
+  | ConversationMemberRoleChangedServerEvent
+  | ConversationUpdatedServerEvent
   | ErrorServerEvent;
 export type Token = string;
 /**
@@ -438,6 +443,10 @@ export type Type19 = 'sync.required';
  * 协议版本（当前 1）
  */
 export type V19 = number;
+export type ActorId = string;
+export type ConversationId9 = string;
+export type MemberIds = string[];
+export type Role = string;
 /**
  * 事件 ID（ULID/UUID）
  */
@@ -450,11 +459,105 @@ export type ReplyTo19 = string | null;
  * 发送方毫秒时间戳（仅观测，排序用 seq）
  */
 export type Ts19 = number;
-export type Type20 = 'error';
+export type Type20 = 'conversation.member.joined';
 /**
  * 协议版本（当前 1）
  */
 export type V20 = number;
+/**
+ * 事件 ID（ULID/UUID）
+ */
+export type Id23 = string;
+/**
+ * 服务端下行时回指客户端事件 id
+ */
+export type ReplyTo20 = string | null;
+/**
+ * 发送方毫秒时间戳（仅观测，排序用 seq）
+ */
+export type Ts20 = number;
+export type Type21 = 'conversation.member.left';
+/**
+ * 协议版本（当前 1）
+ */
+export type V21 = number;
+/**
+ * 事件 ID（ULID/UUID）
+ */
+export type Id24 = string;
+/**
+ * 服务端下行时回指客户端事件 id
+ */
+export type ReplyTo21 = string | null;
+/**
+ * 发送方毫秒时间戳（仅观测，排序用 seq）
+ */
+export type Ts21 = number;
+export type Type22 = 'conversation.member.removed';
+/**
+ * 协议版本（当前 1）
+ */
+export type V22 = number;
+export type ActorId1 = string;
+export type ConversationId10 = string;
+export type MemberId = string;
+export type Role1 = string;
+/**
+ * 事件 ID（ULID/UUID）
+ */
+export type Id25 = string;
+/**
+ * 服务端下行时回指客户端事件 id
+ */
+export type ReplyTo22 = string | null;
+/**
+ * 发送方毫秒时间戳（仅观测，排序用 seq）
+ */
+export type Ts22 = number;
+export type Type23 = 'conversation.member.role_changed';
+/**
+ * 协议版本（当前 1）
+ */
+export type V23 = number;
+export type ActorId2 = string;
+export type Announcement = string | null;
+export type AvatarUrl2 = string | null;
+export type ConversationId11 = string;
+export type Title = string | null;
+/**
+ * 事件 ID（ULID/UUID）
+ */
+export type Id26 = string;
+/**
+ * 服务端下行时回指客户端事件 id
+ */
+export type ReplyTo23 = string | null;
+/**
+ * 发送方毫秒时间戳（仅观测，排序用 seq）
+ */
+export type Ts23 = number;
+export type Type24 = 'conversation.updated';
+/**
+ * 协议版本（当前 1）
+ */
+export type V24 = number;
+/**
+ * 事件 ID（ULID/UUID）
+ */
+export type Id27 = string;
+/**
+ * 服务端下行时回指客户端事件 id
+ */
+export type ReplyTo24 = string | null;
+/**
+ * 发送方毫秒时间戳（仅观测，排序用 seq）
+ */
+export type Ts24 = number;
+export type Type25 = 'error';
+/**
+ * 协议版本（当前 1）
+ */
+export type V25 = number;
 
 export interface AuthClientEvent {
   data: AuthData;
@@ -794,11 +897,79 @@ export interface SyncRequiredServerEvent {
 export interface SyncRequiredData {
   reason: Reason;
 }
-export interface ErrorServerEvent {
-  data: WSErrorData;
+export interface ConversationMemberJoinedServerEvent {
+  data: ConversationMemberChangedData;
   id: Id22;
   reply_to?: ReplyTo19;
   ts: Ts19;
   type?: Type20;
   v?: V20;
+}
+/**
+ * 成员变更（入群 / 退群 / 被移出）。
+ */
+export interface ConversationMemberChangedData {
+  actor_id: ActorId;
+  conversation_id: ConversationId9;
+  member_ids?: MemberIds;
+  role?: Role;
+}
+export interface ConversationMemberLeftServerEvent {
+  data: ConversationMemberChangedData;
+  id: Id23;
+  reply_to?: ReplyTo20;
+  ts: Ts20;
+  type?: Type21;
+  v?: V21;
+}
+export interface ConversationMemberRemovedServerEvent {
+  data: ConversationMemberChangedData;
+  id: Id24;
+  reply_to?: ReplyTo21;
+  ts: Ts21;
+  type?: Type22;
+  v?: V22;
+}
+export interface ConversationMemberRoleChangedServerEvent {
+  data: ConversationMemberRoleChangedData;
+  id: Id25;
+  reply_to?: ReplyTo22;
+  ts: Ts22;
+  type?: Type23;
+  v?: V23;
+}
+/**
+ * 成员角色变更（admin ↔ member）。
+ */
+export interface ConversationMemberRoleChangedData {
+  actor_id: ActorId1;
+  conversation_id: ConversationId10;
+  member_id: MemberId;
+  role: Role1;
+}
+export interface ConversationUpdatedServerEvent {
+  data: ConversationUpdatedData;
+  id: Id26;
+  reply_to?: ReplyTo23;
+  ts: Ts23;
+  type?: Type24;
+  v?: V24;
+}
+/**
+ * 群资料变更（群名 / 头像 / 公告）。
+ */
+export interface ConversationUpdatedData {
+  actor_id: ActorId2;
+  announcement?: Announcement;
+  avatar_url?: AvatarUrl2;
+  conversation_id: ConversationId11;
+  title?: Title;
+}
+export interface ErrorServerEvent {
+  data: WSErrorData;
+  id: Id27;
+  reply_to?: ReplyTo24;
+  ts: Ts24;
+  type?: Type25;
+  v?: V25;
 }

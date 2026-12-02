@@ -164,9 +164,40 @@
         "title": "ConversationMemberAddRequest",
         "type": "object"
       },
+      "ConversationMemberUpdateRequest": {
+        "description": "调整成员角色（仅群主可用）。",
+        "properties": {
+          "role": {
+            "description": "目标角色",
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "ConversationMemberUpdateRequest",
+        "type": "object"
+      },
       "ConversationOut": {
         "description": "会话详情；`unread` / `pinned` / `muted` / `my_role` 是\"当前用户视角\"。",
         "properties": {
+          "announcement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "群公告（群聊有效）",
+            "title": "Announcement"
+          },
           "avatar_url": {
             "anyOf": [
               {
@@ -292,6 +323,32 @@
       "ConversationUpdateRequest": {
         "description": "会话偏好更新（当前登录用户的成员维度）。",
         "properties": {
+          "announcement": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "群公告（存入 conversations.metadata）",
+            "title": "Announcement"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "群头像",
+            "title": "Avatar Url"
+          },
           "muted": {
             "anyOf": [
               {
@@ -1625,6 +1682,76 @@
           }
         ],
         "summary": "移除成员（owner/admin 踢人，或本人退出）",
+        "tags": [
+          "conversations"
+        ]
+      },
+      "patch": {
+        "operationId": "update_member_role_api_v1_conversations__conversation_id__members__member_id__patch",
+        "parameters": [
+          {
+            "description": "会话 ID",
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "description": "会话 ID",
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "目标成员的用户 ID",
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "description": "目标成员的用户 ID",
+              "format": "uuid",
+              "title": "Member Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationMemberUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "调整成员角色（仅群主，admin ↔ member）",
         "tags": [
           "conversations"
         ]

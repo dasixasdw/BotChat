@@ -47,6 +47,10 @@ class ConversationUpdateRequest(BaseModel):
     """会话偏好更新（当前登录用户的成员维度）。"""
 
     title: str | None = Field(default=None, min_length=1, max_length=128)
+    avatar_url: str | None = Field(default=None, max_length=2048, description="群头像")
+    announcement: str | None = Field(
+        default=None, max_length=512, description="群公告（存入 conversations.metadata）"
+    )
     pinned: bool | None = Field(default=None, description="置顶")
     muted: bool | None = Field(default=None, description="免打扰（true 时服务端不推送）")
 
@@ -101,12 +105,19 @@ class ConversationOut(BaseModel):
     my_role: str = "member"
     pinned: bool = False
     muted: bool = False
+    announcement: str | None = Field(default=None, description="群公告（群聊有效）")
     last_message: LastMessageOut | None = None
 
 
 class ConversationListOut(BaseModel):
     items: list[ConversationOut]
     total: int
+
+
+class ConversationMemberUpdateRequest(BaseModel):
+    """调整成员角色（仅群主可用）。"""
+
+    role: Literal["admin", "member"] = Field(description="目标角色")
 
 
 class ConversationMemberAddRequest(BaseModel):

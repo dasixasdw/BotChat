@@ -31,6 +31,7 @@ Action = Literal[
     "message.recall",
     "member.mute",
     "member.pin",
+    "member.role_change",
 ]
 
 #: 角色 → 允许的动作
@@ -46,6 +47,7 @@ PERMISSIONS: Final[dict[str, frozenset[str]]] = {
             "message.recall",
             "member.mute",
             "member.pin",
+            "member.role_change",
         }
     ),
     "admin": frozenset(

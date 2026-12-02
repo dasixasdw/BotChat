@@ -261,10 +261,10 @@
 
 ### M3-GROUP · 群聊（⬜）
 
-- [ ] M3-GROUP-1 群会话创建、成员邀请/移除、群主/管理员角色校验
-- [ ] M3-GROUP-2 群消息广播、成员事件（`conversation.member.*`）契约与实现
-- [ ] M3-GROUP-3 群公告/群名/头像（`metadata` 扩展）
-- [ ] M3-GROUP-4 测试：权限矩阵、成员变更后的历史可见性
+- [x] M3-GROUP-1 群会话创建、成员邀请/移除、群主/管理员角色校验
+- [x] M3-GROUP-2 群消息广播、成员事件（`conversation.member.*`）契约与实现
+- [x] M3-GROUP-3 群公告/群名/头像（`metadata` 扩展）
+- [x] M3-GROUP-4 测试：权限矩阵、成员变更后的历史可见性
 
 ### M3-FILES · 附件（⬜）
 
@@ -380,3 +380,22 @@
   更新游标后发布 `message.read`（`MessageReadPayload`），供 realtime / sync 订阅。
 
 测试：新增 2 个集成用例（列表带最后一条消息、已读发事件），全套 61 passed。
+
+---
+
+## 实现记录 · 2026-12-02（M3-GROUP 群聊）
+
+- **M3-GROUP-1** 群会话与角色：创建群（标题必填、创建者为 `owner`）、邀请/移除成员、
+  新增 `PATCH /conversations/{id}/members/{member_id}` 调整角色（仅群主，`admin` ↔ `member`）；
+  保护规则：不能移除/降级群主、不能把角色设成 `owner`、成员上限 200。
+- **M3-GROUP-2** 成员事件与契约：新增 `conversations/events.py`，发布
+  `conversation.member.joined` / `.left` / `.removed` / `.role_changed` / `conversation.updated`；
+  `realtime/schemas.py` 增加对应服务端事件并重新生成 `contracts/ws-events.v1.json`
+  与 `packages/ws-protocol` 类型（`pnpm contracts:check` 无漂移）。
+- **M3-GROUP-3** 群资料：`PATCH /conversations/{id}` 支持 `title` / `avatar_url` / `announcement`，
+  公告存入 `conversations.metadata.announcement` 并在 `ConversationOut.announcement` 返回。
+- **M3-GROUP-4** 测试：`tests/integration/test_group_conversations_api.py` 7 个用例，
+  覆盖权限矩阵（成员 403 / 管理员可邀请 / 群主专属操作）、成员变更事件、角色变更保护、
+  以及"被移出者失去历史访问、新成员可见历史"。
+
+验证：`pytest` 100 passed；`ruff` / `mypy(65 files)` / `contracts:check` 全通过。
