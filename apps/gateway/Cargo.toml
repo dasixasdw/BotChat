@@ -1,6 +1,7 @@
 [package]
 name = "botchat-gateway"
 version = "0.1.0"
+license = "MIT"
 edition = "2021"
 description = "BotChat 通信网关：只做长连接/鉴权/心跳/广播，业务请求转发给 FastAPI"
 

@@ -37,5 +37,6 @@
     "@testing-library/react": "^16.3.3",
     "@testing-library/jest-dom": "^8.0.0",
     "jsdom": "^31.0.1"
-  }
+  },
+  "license": "MIT"
 }

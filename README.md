@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/dasixasdw/BotChat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dasixasdw/BotChat/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/dasixasdw/BotChat?include_prereleases&label=release)](https://github.com/dasixasdw/BotChat/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > 模块化、可扩展的桌面聊天软件：**IM 底座 + Bot/AI 扩展**。
 > 同一套会话/消息模型承载「人 ↔ 人」与「人 ↔ Bot」对话；Bot 是会话中的一种主体（Principal），不是外挂功能。
@@ -272,4 +273,8 @@ node scripts/smoke.mjs         # 服务端启动后的端到端冒烟（注册/�
 
 ## 许可证
 
-暂未选定开源协议。在补充 LICENSE 前，仓库内容默认为「保留所有权利」；如需引用或使用请联系维护者。
+本项目采用 **[MIT License](LICENSE)**。你可以自由使用、修改、分发本项目，
+包括商业用途，只需保留版权声明与许可证文本。
+
+第三方依赖与算法实现仍遵循其各自许可证（例如 PQCP/openHiTLS 的 Mulan PSL v2，
+详见 `packages/crypto/wasm/README.md` 与相应依赖的 LICENSE）。

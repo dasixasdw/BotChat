@@ -17,5 +17,6 @@
   },
   "dependencies": {
     "@botchat/shared": "workspace:*"
-  }
+  },
+  "license": "MIT"
 }
