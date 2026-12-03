@@ -192,6 +192,8 @@ jobs:
       AUTO_CREATE_TABLES: "true"
       REDIS_URL: ""
       JWT_SECRET: ci-smoke-secret-0123456789-0123456789
+      # AI Worker 会后台轮询数据库；SQLite 冒烟链路不需要它，避免共享连接写锁干扰注册链路
+      AI_WORKER_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -236,6 +238,8 @@ jobs:
       REDIS_URL: ""
       JWT_SECRET: ci-e2ee-secret-0123456789-0123456789
       BOTCHAT_E2E_BASE_URL: http://127.0.0.1:8000
+      # E2EE E2E 不执行 AI Run；关闭后台 Worker，避免 SQLite 写事务争用
+      AI_WORKER_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
