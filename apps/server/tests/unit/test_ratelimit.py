@@ -8,6 +8,9 @@ from app.core.config import Settings
 from app.core.ratelimit import (
     DisabledRateLimiter,
     InMemoryRateLimiter,
+    RateLimitMiddleware,
+    RedisRateLimiter,
+    build_limiter,
     client_key,
     is_exempt,
     policy_for,
@@ -100,3 +103,39 @@ def test_client_key_prefers_token_hash() -> None:
     key = client_key(_Request())  # type: ignore[arg-type]
     assert key.startswith("token:")
     assert "abc" not in key, "不得把原始 token 用作限流 key"
+
+
+def test_build_limiter_prefers_redis_when_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Redis 已初始化时应选择 Redis 实现（多实例共享限流）。"""
+    settings = Settings(_env_file=None, rate_limit_enabled=True)
+    monkeypatch.setattr("app.core.ratelimit.get_redis", lambda: object())
+    assert isinstance(build_limiter(settings), RedisRateLimiter)
+
+
+def test_middleware_builds_limiter_lazily(monkeypatch: pytest.MonkeyPatch) -> None:
+    """中间件不能在 create_app 阶段构建 limiter：此时 lifespan 还没 init_redis。"""
+    settings = Settings(_env_file=None, rate_limit_enabled=True)
+    calls: list[Settings] = []
+
+    def fake_build(current: Settings) -> DisabledRateLimiter:
+        calls.append(current)
+        return DisabledRateLimiter()
+
+    monkeypatch.setattr("app.core.ratelimit.build_limiter", fake_build)
+    middleware = RateLimitMiddleware(
+        lambda scope, receive, send: None,  # type: ignore[arg-type]
+        settings,
+    )
+
+    assert calls == []
+    assert isinstance(middleware.limiter, DisabledRateLimiter)
+    assert calls == [settings]
+
+
+@pytest.mark.asyncio
+async def test_in_memory_bucket_count_is_capped(clock: FakeClock) -> None:
+    """大量伪造 key 不能把进程内存打满。"""
+    limiter = InMemoryRateLimiter(now=clock)
+    for index in range(InMemoryRateLimiter.MAX_BUCKETS + 10):
+        await limiter.hit(f"k-{index}", limit=1, window_seconds=60)
+    assert limiter.bucket_count <= InMemoryRateLimiter.MAX_BUCKETS

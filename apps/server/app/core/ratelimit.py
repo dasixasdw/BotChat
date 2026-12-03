@@ -58,9 +58,18 @@ class RateLimiter(Protocol):
 class InMemoryRateLimiter:
     """进程内滑动窗口限流（无 Redis 时的降级实现）。"""
 
+    #: 硬上限：防止攻击者伪造大量 Authorization/IP 把进程内存打满。
+    #: 达到上限时丢弃最早插入的桶（极端情况下可能短暂放宽限流，但不会 OOM）。
+    MAX_BUCKETS = 10_000
+
     def __init__(self, now: Callable[[], float] = time.monotonic) -> None:
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
         self._now = now
+
+    @property
+    def bucket_count(self) -> int:
+        """当前保留的 key 数（测试/观测用）。"""
+        return len(self._buckets)
 
     async def hit(self, key: str, *, limit: int, window_seconds: int) -> RateLimitResult:
         now = self._now()
@@ -72,6 +81,8 @@ class InMemoryRateLimiter:
             retry_after = max(1, int(bucket[0] + window_seconds - now) + 1)
             return RateLimitResult(False, 0, retry_after)
         bucket.append(now)
+        while len(self._buckets) > self.MAX_BUCKETS:
+            self._buckets.pop(next(iter(self._buckets)))
         return RateLimitResult(True, max(0, limit - len(bucket)), 0)
 
     def clear(self) -> None:
@@ -142,12 +153,19 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: ASGIApp, settings: Settings) -> None:
         super().__init__(app)
         self._settings = settings
-        self._limiter: RateLimiter = build_limiter(settings)
+        #: 延迟到首个请求再构建：create_app 阶段 Redis 尚未初始化（lifespan 才 init），
+        #: 若此时 build_limiter 会永远选中内存实现，Redis 多实例限流失效。
+        self._limiter: RateLimiter | None = None
         self._disabled = not settings.rate_limit_enabled
+
+    def _get_limiter(self) -> RateLimiter:
+        if self._limiter is None:
+            self._limiter = build_limiter(self._settings)
+        return self._limiter
 
     @property
     def limiter(self) -> RateLimiter:
-        return self._limiter
+        return self._get_limiter()
 
     async def dispatch(self, request: Request, call_next):  # type: ignore[no-untyped-def]
         if self._disabled or is_exempt(request.url.path):
@@ -159,7 +177,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         key = f"{name}:{client_key(request)}"
         try:
-            result = await self._limiter.hit(key, limit=limit, window_seconds=window)
+            result = await self._get_limiter().hit(key, limit=limit, window_seconds=window)
         except Exception as exc:
             logger.warning("rate_limit_check_failed", error=str(exc), path=request.url.path)
             return await call_next(request)
