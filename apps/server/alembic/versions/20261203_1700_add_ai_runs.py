@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision = "20261203_1700_ai_runs"
 down_revision = "20261203_1600_add_usage_records"
@@ -40,7 +41,12 @@ def upgrade() -> None:
         sa.Column("error_message", sa.Text(), nullable=True),
         sa.Column("input_ciphertext", sa.Text(), nullable=True),
         sa.Column("api_key_ciphertext", sa.Text(), nullable=True),
-        sa.Column("metadata", sa.JSON(), server_default="{}", nullable=False),
+        sa.Column(
+            "metadata",
+            sa.JSON().with_variant(postgresql.JSONB(), "postgresql"),
+            server_default="{}",
+            nullable=False,
+        ),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
