@@ -25,6 +25,7 @@ from app.core.errors import install_exception_handlers
 from app.core.events import get_event_bus, reset_event_bus
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.principals import get_principal_registry, reset_principal_registry
+from app.core.ratelimit import RateLimitMiddleware
 from app.core.redis import close_redis, init_redis
 from app.core.storage import prepare_storage_root
 from app.core.tasking import InlineTaskQueue
@@ -109,6 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.dependency_overrides[get_settings] = lambda: app_settings
 
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RateLimitMiddleware, settings=app_settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,

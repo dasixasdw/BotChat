@@ -159,6 +159,23 @@ class MessageService:
             next_before_seq=next_before_seq,
         )
 
+    async def list_after_unchecked(
+        self,
+        *,
+        conversation_id: uuid.UUID,
+        after_seq: int,
+        limit: int,
+    ) -> tuple[list[MessageOut], bool]:
+        """同步专用补拉：调用方（sync）已通过 list_for_user 确认成员关系。
+
+        避免每条会话再走一次 require_member（2 次查询）——这是 sync/after
+        在会话数多时的 N+1 热点。**不得**用于普通 HTTP 接口。
+        """
+        limit = max(1, min(limit, MAX_LIMIT))
+        rows = await self._repo.list_after(conversation_id, after_seq, limit)
+        has_more = len(rows) > limit
+        return [MessageOut.model_validate(row) for row in rows[:limit]], has_more
+
     # ----------------------------------------------------------------- 已读
     async def mark_read(self, *, user: User, conversation_id: uuid.UUID, seq: int) -> ReadStateOut:
         """更新已读游标（委托 conversations 维护）并发布 message.read 事件。"""

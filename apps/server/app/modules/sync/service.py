@@ -94,26 +94,26 @@ class SyncService:
                 break
 
             take = min(per_conversation, max_total - delivered)
-            page = await self._messages.list_page(
-                user=user,
+            # 成员关系已在 list_for_user 确认，这里不再逐会话重复鉴权（N+1 优化）
+            items, page_has_more = await self._messages.list_after_unchecked(
                 conversation_id=conversation.id,
                 after_seq=from_seq or 0,
                 limit=take,
             )
-            delivered += len(page.items)
-            if page.items:
+            delivered += len(items)
+            if items:
                 batches.append(
                     SyncConversationBatch(
                         conversation_id=conversation.id,
-                        items=page.items,
-                        has_more=page.has_more,
-                        latest_seq=page.latest_seq,
+                        items=items,
+                        has_more=page_has_more,
+                        latest_seq=conversation.last_seq,
                     )
                 )
-                cursors[conversation.id] = page.items[-1].seq
+                cursors[conversation.id] = items[-1].seq
             else:
                 cursors[conversation.id] = conversation.last_seq
-            if page.has_more:
+            if page_has_more:
                 has_more = True
 
         issued_at = cursor.issued_at if has_more else query_time

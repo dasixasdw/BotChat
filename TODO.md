@@ -352,10 +352,10 @@
 
 ### M3-OPS · 限流、审计与 outbox（⬜）
 
-- [ ] M3-OPS-1 REST/WS 限流（Redis 令牌桶，降级内存）与 `429` 契约
+- [x] M3-OPS-1 REST/WS 限流（Redis 令牌桶，降级内存）与 `429` 契约
 - [ ] M3-OPS-2 审计日志（登录、Bot 配置、消息撤回等敏感操作）
 - [ ] M3-OPS-3 outbox/事件可靠性：投递失败重试与死信记录
-- [ ] M3-OPS-4 测试：限流边界、审计字段完整性
+- [ ] M3-OPS-4 测试：限流边界、审计字段完整性（限流边界已覆盖；审计待 OPS-2）
 
 ### M3-RELEASE · 自动更新与发布（⬜）
 
@@ -600,3 +600,25 @@
 - 服务端 8 例：成员上传/下载、非成员 403、被移出后 403、退出后失去自己文件、link 校验、跨会话密文缓存复用、独立传输保持原行为；
 - 前端 10 例：加密上传/g载荷解析/下载解密/sha 校验、加号多选、拖拽、文件气泡与失败态。
 - 汇总：后端 **123 passed**、前端 **286 passed**；ruff / mypy / eslint / tsc / contracts:check 全通过。
+
+---
+
+## 实现记录 · 2026-12-03（服务端优化批次 1：限流 + sync N+1）
+
+**M3-OPS-1 限流**
+- 新增 `app/core/ratelimit.py`：Redis（INCR+EXPIRE，多实例一致）与内存滑动窗口（无 Redis 降级）；
+  限流器异常 **fail-open**，不阻断业务请求；
+- `RateLimitMiddleware`：认证类接口（login/register/refresh）阈值更严格；健康检查/文档豁免；
+  以「token 哈希」或「IP」为标识（不解析 JWT、不存原始 token）；
+- 超限返回 `429 + Retry-After + X-RateLimit-Limit/Remaining`，错误码沿用 `RATE_LIMITED`；
+- 配置：`rate_limit_enabled / window_seconds / requests / auth_requests`。
+
+**sync/after N+1 优化**
+- 原实现每条会话 `messages.list_page` → 内部 `require_member`（2 次查询）+ 消息查询 = **3 次/会话**；
+- 新增 `MessageService.list_after_unchecked`（仅 sync 使用，成员关系由 `list_for_user` 一次性确认），
+  每会话降为 **1 次查询**；
+- 回归测试 `tests/integration/test_sync_queries.py`：SQL 事件统计 SELECT 数量，
+  断言「会话数 + 固定开销」预算，并校验返回内容一致。
+
+**测试**：新增 14 例（限流单测 7 + 中间件 5 + sync 查询数 2）；后端 137 passed；
+ruff / mypy / contracts:check 全通过。
