@@ -46,3 +46,59 @@ describe('MessageBubble 重试按钮', () => {
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 });
+
+describe('MessageBubble：文件消息（M3-FILES-CHAT-9）', () => {
+  const fileMessage: ChatMessage = {
+    id: 'm-file',
+    client_msg_id: 'c-file',
+    seq: 7,
+    sender_id: 'u1',
+    send_state: 'sent',
+    content: '报告.pdf',
+    created_at: '2026-01-01T00:00:00Z',
+    kind: 'file',
+    file: {
+      fileId: 'f1',
+      name: '报告.pdf',
+      size: 2048,
+      mime: 'application/pdf',
+      keyB64: 'a2V5',
+      ivB64: 'aXY=',
+      sha256: 'abc',
+    },
+  };
+
+  it('展示文件名、体积与下载按钮，点击触发下载', () => {
+    const onDownloadFile = vi.fn();
+    render(
+      <MessageBubble message={fileMessage} isMine={false} onDownloadFile={onDownloadFile} />,
+    );
+
+    expect(screen.getByText('报告.pdf')).toBeTruthy();
+    expect(screen.getByText('2.0 KB')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('下载'));
+    expect(onDownloadFile).toHaveBeenCalledWith(fileMessage);
+  });
+
+  it('文件消息发送失败时不提供文本重试（需重新选择文件）', () => {
+    const onRetry = vi.fn();
+    render(
+      <MessageBubble
+        message={{ ...fileMessage, send_state: 'failed' }}
+        isMine
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByText('发送失败')).toBeTruthy();
+    expect(screen.queryByText('重试')).toBeNull();
+  });
+
+  it('发送中的文件消息不显示下载按钮', () => {
+    render(
+      <MessageBubble message={{ ...fileMessage, send_state: 'sending' }} isMine onDownloadFile={() => undefined} />,
+    );
+    expect(screen.queryByText('下载')).toBeNull();
+  });
+});
+

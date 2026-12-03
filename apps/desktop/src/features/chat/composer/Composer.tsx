@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
 
 import { Button } from '@botchat/ui';
 
@@ -9,6 +9,8 @@ export interface ComposerProps {
   onChange: (value: string) => void;
   /** 发送回调：内容已 trim 且保证非空 */
   onSend: (content: string) => void;
+  /** 选中或拖入文件（M3-FILES-CHAT：多选、多文件） */
+  onFiles?: (files: File[]) => void;
   disabled?: boolean;
   /** 字数上限；不传则不限制、不显示计数 */
   maxLength?: number;
@@ -20,17 +22,21 @@ export interface ComposerProps {
  *
  * - Enter 发送，Shift+Enter 换行；
  * - 中文输入法组合（composition）期间 Enter 不触发发送；
+ * - 「+」按钮 / 拖拽文件 → `onFiles`（文件发送链路由父组件处理）；
  * - 只做展示与回调，不包含网络请求或业务状态，value 由父组件管理。
  */
 export function Composer({
   value,
   onChange,
   onSend,
+  onFiles,
   disabled = false,
   maxLength,
   placeholder,
 }: ComposerProps) {
   const [composing, setComposing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const canSend = !disabled && value.trim().length > 0;
 
@@ -56,8 +62,69 @@ export function Composer({
     send();
   }
 
+  function pickFiles() {
+    if (disabled) return;
+    inputRef.current?.click();
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = ''; // 允许重复选择同一文件
+    if (files.length > 0) onFiles?.(files);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (disabled || onFiles === undefined) return;
+    if (Array.from(event.dataTransfer.types).includes('Files')) {
+      event.preventDefault();
+      setDragging(true);
+    }
+  }
+
+  function handleDragLeave() {
+    setDragging(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    if (disabled || onFiles === undefined) return;
+    event.preventDefault();
+    setDragging(false);
+    const files = Array.from(event.dataTransfer.files ?? []);
+    if (files.length > 0) onFiles(files);
+  }
+
   return (
-    <div className="flex items-end gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-2 transition focus-within:border-indigo-400">
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      data-dragging={dragging ? 'true' : 'false'}
+      className={`flex items-end gap-2 rounded-xl border bg-slate-900/70 p-2 transition ${
+        dragging ? 'border-indigo-400 bg-indigo-500/10' : 'border-slate-700'
+      } focus-within:border-indigo-400`}
+    >
+      {onFiles !== undefined ? (
+        <>
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            className="hidden"
+            data-testid="composer-file-input"
+            onChange={handleFileChange}
+          />
+          <button
+            type="button"
+            onClick={pickFiles}
+            disabled={disabled}
+            aria-label="添加文件"
+            title="发送文件"
+            className="mb-0.5 grid size-9 shrink-0 place-items-center rounded-lg border border-slate-700 text-lg leading-none text-slate-300 transition hover:border-indigo-400 hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            +
+          </button>
+        </>
+      ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <textarea
           value={value}

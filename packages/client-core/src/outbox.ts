@@ -5,7 +5,7 @@ export type OutboxStatus = 'pending' | 'sending' | 'failed';
 export interface OutboxMessageInput {
   client_msg_id: string;
   conversation_id: string;
-  kind?: 'text';
+  kind?: 'text' | 'file';
   content: unknown;
   reply_to_message_id?: string | null;
 }
