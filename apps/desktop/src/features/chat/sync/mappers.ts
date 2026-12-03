@@ -18,6 +18,7 @@ export function mapSyncConversationToSummary(sync: SyncConversation): Conversati
     last_seq: sync.last_seq ?? 0,
     unread: sync.unread ?? 0,
     pinned: sync.pinned ?? false,
+    muted: sync.muted ?? false,
     last_message_is_mine: false,
   };
 }
@@ -45,3 +46,4 @@ export function mapSyncMessageToChatMessage(sync: SyncMessage): ChatMessage {
   }
   return { ...base, content: '', decrypt_state: 'decrypted' };
 }
+

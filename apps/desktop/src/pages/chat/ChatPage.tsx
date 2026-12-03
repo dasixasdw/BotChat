@@ -65,6 +65,12 @@ import {
   saveFileBytes,
   uploadEncryptedFileForChat,
 } from '../../features/files/chatFile';
+import {
+  ensureNotificationPermission,
+  setUnreadBadge,
+  showIncomingNotification,
+} from '../../features/notifications/notifier';
+import { shouldNotify, useNotificationSettings } from '../../features/notifications/settings';
 import { getPlatform } from '../../shared/platform';
 
 function Sidebar({
@@ -148,6 +154,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const runtimeStatus = useRuntimeStore((state) => state.status);
   const e2eeStatus = useE2eeStore((state) => state.status);
+  const notificationsEnabled = useNotificationSettings((state) => state.enabled);
   const retryingRef = useRef<Set<string>>(new Set());
   const decryptingRef = useRef<Set<string>>(new Set());
   const peerTitleCacheRef = useRef<Map<string, string>>(new Map());
@@ -390,6 +397,18 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     conversationsRef.current = conversations;
   }, [conversations]);
 
+  // 未读角标（M3-NOTIFY-3）：窗口标题显示总未读（(3) BotChat），0 时还原
+  useEffect(() => {
+    const total = conversations.reduce((sum, item) => sum + Math.max(item.unread, 0), 0);
+    setUnreadBadge(total);
+  }, [conversations]);
+
+  // 首次进入且开启了通知：申请一次权限（幂等；被拒绝时静默降级，不影响聊天）
+  useEffect(() => {
+    if (!notificationsEnabled) return;
+    void ensureNotificationPermission();
+  }, [notificationsEnabled]);
+
   // 选中会话时标记已读：把该会话未读数清零（点进对话后收到的消息才算未读）。
   useEffect(() => {
     const conversationId = selectedConversationId;
@@ -625,6 +644,49 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   useEffect(() => {
     return subscribeServerEvents((event) => {
       const eventType = event.type;
+
+      // 未读数变化（M3-NOTIFY-1）：服务端已算好"当前未读数"，直接覆盖本地值
+      if (eventType === 'notification.unread') {
+        const data = event.data as { conversation_id?: string; unread?: number } | undefined;
+        if (typeof data?.conversation_id === 'string' && typeof data.unread === 'number') {
+          const unread = data.unread;
+          setConversations((prev) =>
+            prev.map((item) => (item.id === data.conversation_id ? { ...item, unread } : item)),
+          );
+        }
+        return;
+      }
+
+      // 新消息 → 非当前会话且不是自己发的 → 系统通知（偏好/免打扰/焦点在 shouldNotify 里判断）
+      if (eventType === 'message.created') {
+        const message = (
+          event.data as { message?: { conversation_id?: string; sender_id?: string } } | undefined
+        )?.message;
+        const conversationId = message?.conversation_id;
+        const senderId = message?.sender_id;
+        const selfId = useAuthStore.getState().user?.id;
+        if (typeof conversationId !== 'string' || senderId === selfId) return;
+        if (conversationId === selectedConversationIdRef.current) return;
+        const conversation = conversationsRef.current.find((item) => item.id === conversationId);
+        const prefs = useNotificationSettings.getState();
+        const allowed = shouldNotify({
+          enabled: prefs.enabled,
+          dnd: prefs.dnd,
+          muted: conversation?.muted === true,
+          conversationId,
+          activeConversationId: selectedConversationIdRef.current,
+          windowFocused: typeof document !== 'undefined' && document.hasFocus(),
+        });
+        if (!allowed) return;
+        void showIncomingNotification({
+          title: conversation?.title ?? 'BotChat',
+          body: '收到一条新消息',
+          conversationId,
+          onClick: (id) => setSelectedConversationId(id),
+        });
+        return;
+      }
+
       if (typeof eventType !== 'string' || !eventType.startsWith('conversation.')) return;
       startSync();
       const data = event.data as { conversation_id?: string } | undefined;

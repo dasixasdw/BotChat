@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 会话摘要 UI 视图模型（M1-UI-1 专用）。
  *
  * 与服务端 `ConversationOut` 的对应关系：
@@ -22,5 +22,8 @@ export interface ConversationSummary {
   last_seq: number;
   unread: number;
   pinned: boolean;
+  /** 是否免打扰（免打扰会话不弹系统通知，但仍计入未读）。 */
+  muted?: boolean;
   last_message_is_mine: boolean;
 }
+
