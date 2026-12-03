@@ -348,9 +348,9 @@
       `@tauri-apps/plugin-notification`（WebView2 无 Web Notification API）+ 浏览器 `Notification` 兜底；
       设置页新增通知开关与免打扰；会话静音 / 当前会话 / 窗口聚焦时不弹
 - [ ] M3-NOTIFY-3 托盘未读角标与点击跳转
-      已做：窗口标题角标（`(3) BotChat`）+ 通知点击跳转会话；
-      **未做**：系统托盘图标角标（需要 tauri `tray-icon` 特性 + 图标资源 + Rust 侧代码，
-      本机无 Rust 工具链，未实现也未验证）
+      已做：窗口标题角标（`(3) BotChat`）+ 通知点击跳转会话（Tauri `onAction` / 浏览器回调）；
+      **未做**：系统托盘图标角标（需要 tauri `tray-icon` 特性 + 图标资源 + Rust 侧代码）；
+      通知插件的 Rust 侧已由维护者补跑 `cargo check` 验证通过
 
 ### M3-USAGE · 用量与配额（⬜）
 

@@ -22,10 +22,35 @@ export interface IncomingNotification {
 type TauriNotificationModule = {
   isPermissionGranted: () => Promise<boolean>;
   requestPermission: () => Promise<'granted' | 'denied' | 'default'>;
-  sendNotification: (options: { title: string; body: string }) => void;
+  sendNotification: (options: { id?: number; title: string; body: string }) => void;
+  onAction?: (
+    callback: (event: { notification?: { id?: number } }) => void,
+  ) => Promise<unknown>;
 };
 
 let tauriModulePromise: Promise<TauriNotificationModule | null> | null = null;
+let tauriActionRegistered = false;
+let tauriNextId = 1;
+const tauriClicks = new Map<number, IncomingNotification>();
+const MAX_PENDING_CLICKS = 50;
+
+/** 注册一次点击回调：Tauri 通知的 id 映射回会话，点击后跳转。 */
+function registerTauriActions(tauri: TauriNotificationModule): void {
+  if (tauriActionRegistered || tauri.onAction === undefined) return;
+  tauriActionRegistered = true;
+  void tauri
+    .onAction((event) => {
+      const id = event.notification?.id;
+      if (id === undefined) return;
+      const incoming = tauriClicks.get(id);
+      if (incoming === undefined) return;
+      tauriClicks.delete(id);
+      incoming.onClick?.(incoming.conversationId);
+    })
+    .catch(() => {
+      tauriActionRegistered = false;
+    });
+}
 
 /** 动态加载 Tauri 通知插件；Web 环境或未安装时返回 null（不抛错）。 */
 async function loadTauriNotifications(): Promise<TauriNotificationModule | null> {
@@ -75,7 +100,15 @@ export async function showIncomingNotification(
   if (tauri !== null) {
     try {
       if (!(await tauri.isPermissionGranted())) return false;
-      tauri.sendNotification({ title: incoming.title, body: incoming.body });
+      registerTauriActions(tauri);
+      const id = tauriNextId++;
+      tauriClicks.set(id, incoming);
+      while (tauriClicks.size > MAX_PENDING_CLICKS) {
+        const oldest = tauriClicks.keys().next().value;
+        if (oldest === undefined) break;
+        tauriClicks.delete(oldest);
+      }
+      tauri.sendNotification({ id, title: incoming.title, body: incoming.body });
       return true;
     } catch {
       return false;
