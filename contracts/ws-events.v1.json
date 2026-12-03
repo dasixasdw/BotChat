@@ -1536,6 +1536,80 @@
       "title": "MessageUpdatedServerEvent",
       "type": "object"
     },
+    "NotificationUnreadData": {
+      "description": "某会话的未读数变化（M3-NOTIFY-1）。\n\n服务端在消息入库、按接收者算好未读数后下发；客户端据此更新角标/系统通知，\n不需要额外请求。`unread` 是该会话的**当前**未读数（不是增量）。",
+      "properties": {
+        "conversation_id": {
+          "format": "uuid",
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "unread": {
+          "description": "该会话当前未读数",
+          "minimum": 0,
+          "title": "Unread",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "unread"
+      ],
+      "title": "NotificationUnreadData",
+      "type": "object"
+    },
+    "NotificationUnreadServerEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/NotificationUnreadData"
+        },
+        "id": {
+          "description": "事件 ID（ULID/UUID）",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "服务端下行时回指客户端事件 id",
+          "title": "Reply To"
+        },
+        "ts": {
+          "description": "发送方毫秒时间戳（仅观测，排序用 seq）",
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "notification.unread",
+          "default": "notification.unread",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "description": "协议版本（当前 1）",
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "data"
+      ],
+      "title": "NotificationUnreadServerEvent",
+      "type": "object"
+    },
     "PingClientEvent": {
       "additionalProperties": false,
       "properties": {
@@ -2308,6 +2382,7 @@
       "message.read": "#/$defs/MessageReadClientEvent",
       "message.send": "#/$defs/MessageSendClientEvent",
       "message.updated": "#/$defs/MessageUpdatedServerEvent",
+      "notification.unread": "#/$defs/NotificationUnreadServerEvent",
       "ping": "#/$defs/PingClientEvent",
       "pong": "#/$defs/PongServerEvent",
       "presence.update": "#/$defs/PresenceUpdateServerEvent",
@@ -2391,6 +2466,9 @@
     },
     {
       "$ref": "#/$defs/ConversationUpdatedServerEvent"
+    },
+    {
+      "$ref": "#/$defs/NotificationUnreadServerEvent"
     },
     {
       "$ref": "#/$defs/ErrorServerEvent"

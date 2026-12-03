@@ -320,6 +320,34 @@
         "title": "ConversationOut",
         "type": "object"
       },
+      "ConversationUnreadOut": {
+        "description": "单个会话的未读摘要（只返回有未读的会话）。",
+        "properties": {
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "muted": {
+            "description": "是否免打扰（免打扰会话仍计入未读，但不弹通知）",
+            "title": "Muted",
+            "type": "boolean"
+          },
+          "unread": {
+            "description": "该会话未读条数",
+            "minimum": 0.0,
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "unread",
+          "muted"
+        ],
+        "title": "ConversationUnreadOut",
+        "type": "object"
+      },
       "ConversationUpdateRequest": {
         "description": "会话偏好更新（当前登录用户的成员维度）。",
         "properties": {
@@ -920,6 +948,44 @@
           "content"
         ],
         "title": "MessageSendRequest",
+        "type": "object"
+      },
+      "NotificationSummaryOut": {
+        "description": "未读聚合：桌面端冷启动 / 重连后用它对齐角标与通知。",
+        "properties": {
+          "conversations": {
+            "description": "有未读的会话，按未读数降序",
+            "items": {
+              "$ref": "#/components/schemas/ConversationUnreadOut"
+            },
+            "title": "Conversations",
+            "type": "array"
+          },
+          "muted_unread": {
+            "description": "其中来自免打扰会话的未读数",
+            "minimum": 0.0,
+            "title": "Muted Unread",
+            "type": "integer"
+          },
+          "server_time": {
+            "description": "服务端时间，客户端据此校正本地时钟",
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "total_unread": {
+            "description": "所有会话未读总数（不含免打扰过滤）",
+            "minimum": 0.0,
+            "title": "Total Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_unread",
+          "muted_unread",
+          "server_time"
+        ],
+        "title": "NotificationSummaryOut",
         "type": "object"
       },
       "PublicKeyOut": {
@@ -2695,6 +2761,32 @@
         "summary": "撤回消息（清空密文正文，仅发送者在时限内可撤回）",
         "tags": [
           "messages"
+        ]
+      }
+    },
+    "/api/v1/notifications/summary": {
+      "get": {
+        "operationId": "get_summary_api_v1_notifications_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "未读聚合（会话角标 / 系统通知用）",
+        "tags": [
+          "notifications"
         ]
       }
     },

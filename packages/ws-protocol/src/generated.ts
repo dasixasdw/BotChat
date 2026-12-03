@@ -35,6 +35,7 @@ export type WSEventV1 =
   | ConversationMemberRemovedServerEvent
   | ConversationMemberRoleChangedServerEvent
   | ConversationUpdatedServerEvent
+  | NotificationUnreadServerEvent
   | ErrorServerEvent;
 export type Token = string;
 /**
@@ -541,6 +542,11 @@ export type Type24 = 'conversation.updated';
  * 协议版本（当前 1）
  */
 export type V24 = number;
+export type ConversationId12 = string;
+/**
+ * 该会话当前未读数
+ */
+export type Unread = number;
 /**
  * 事件 ID（ULID/UUID）
  */
@@ -553,11 +559,28 @@ export type ReplyTo24 = string | null;
  * 发送方毫秒时间戳（仅观测，排序用 seq）
  */
 export type Ts24 = number;
-export type Type25 = 'error';
+export type Type25 = 'notification.unread';
 /**
  * 协议版本（当前 1）
  */
 export type V25 = number;
+/**
+ * 事件 ID（ULID/UUID）
+ */
+export type Id28 = string;
+/**
+ * 服务端下行时回指客户端事件 id
+ */
+export type ReplyTo25 = string | null;
+/**
+ * 发送方毫秒时间戳（仅观测，排序用 seq）
+ */
+export type Ts25 = number;
+export type Type26 = 'error';
+/**
+ * 协议版本（当前 1）
+ */
+export type V26 = number;
 
 export interface AuthClientEvent {
   data: AuthData;
@@ -965,11 +988,29 @@ export interface ConversationUpdatedData {
   conversation_id: ConversationId11;
   title?: Title;
 }
-export interface ErrorServerEvent {
-  data: WSErrorData;
+export interface NotificationUnreadServerEvent {
+  data: NotificationUnreadData;
   id: Id27;
   reply_to?: ReplyTo24;
   ts: Ts24;
   type?: Type25;
   v?: V25;
+}
+/**
+ * 某会话的未读数变化（M3-NOTIFY-1）。
+ *
+ * 服务端在消息入库、按接收者算好未读数后下发；客户端据此更新角标/系统通知，
+ * 不需要额外请求。`unread` 是该会话的**当前**未读数（不是增量）。
+ */
+export interface NotificationUnreadData {
+  conversation_id: ConversationId12;
+  unread: Unread;
+}
+export interface ErrorServerEvent {
+  data: WSErrorData;
+  id: Id28;
+  reply_to?: ReplyTo25;
+  ts: Ts25;
+  type?: Type26;
+  v?: V26;
 }
