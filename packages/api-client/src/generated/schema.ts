@@ -335,6 +335,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usage/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** token 计量明细（可按 Bot / 会话过滤） */
+        get: operations["list_records_api_v1_usage_records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 本月 token 用量与配额（按 Bot 维度汇总） */
+        get: operations["get_summary_api_v1_usage_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/batch": {
         parameters: {
             query?: never;
@@ -453,6 +487,16 @@ export interface components {
              * @description 已读到的 seq
              */
             seq: number;
+        };
+        /**
+         * BotUsageOut
+         * @description 按 Bot 维度的用量汇总；`bot_id` 为空表示非 Bot 触发的调用。
+         */
+        BotUsageOut: {
+            /** Bot Id */
+            bot_id?: string | null;
+            /** Tokens */
+            tokens: number;
         };
         /**
          * CipherEnvelope
@@ -1056,6 +1100,91 @@ export interface components {
              * @description base64 公钥或 JSON 公钥包
              */
             public_key: string;
+        };
+        /** UsageRecordListOut */
+        UsageRecordListOut: {
+            /** Items */
+            items: components["schemas"]["UsageRecordOut"][];
+            /**
+             * Total
+             * @description 当前用户符合条件的记录总数（分页用）
+             */
+            total: number;
+        };
+        /**
+         * UsageRecordOut
+         * @description 一次 token 计量记录（不含任何消息正文）。
+         */
+        UsageRecordOut: {
+            /** Bot Id */
+            bot_id?: string | null;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model */
+            model: string;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Provider */
+            provider: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Total Tokens */
+            total_tokens: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
+         * UsageSummaryOut
+         * @description 当前计费周期（自然月，UTC）的用量与配额。
+         */
+        UsageSummaryOut: {
+            /**
+             * By Bot
+             * @description 按 Bot 维度汇总，降序
+             */
+            by_bot?: components["schemas"]["BotUsageOut"][];
+            /**
+             * Period End
+             * Format: date-time
+             * @description 计费周期终点（下月 1 日 00:00 UTC）
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date-time
+             * @description 计费周期起点（UTC 自然月）
+             */
+            period_start: string;
+            /**
+             * Quota Tokens
+             * @description 当期配额（token）
+             */
+            quota_tokens: number;
+            /**
+             * Remaining Tokens
+             * @description 剩余额度（不会为负）
+             */
+            remaining_tokens: number;
+            /**
+             * Used Tokens
+             * @description 当期已用（token）
+             */
+            used_tokens: number;
         };
         /**
          * UserBatchRequest
@@ -1945,6 +2074,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncStateOut"];
+                };
+            };
+        };
+    };
+    list_records_api_v1_usage_records_get: {
+        parameters: {
+            query?: {
+                /** @description 按 Bot 过滤 */
+                bot_id?: string | null;
+                /** @description 按会话过滤 */
+                conversation_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageRecordListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_v1_usage_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummaryOut"];
                 };
             };
         };

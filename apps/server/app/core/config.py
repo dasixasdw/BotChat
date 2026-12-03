@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     #: 服务端密文缓存保留天数（0=不过期，靠用户主动删除）
     files_retention_days: int = Field(default=0, ge=0)
 
+    # --- 用量与配额（M3-USAGE） ---
+    #: 每用户每月可消耗的 AI token 上限（自然月 UTC）；0 表示不限制
+    usage_monthly_token_quota: int = Field(default=1_000_000, ge=0)
+
     # --- 实时通信 ---
     ws_handshake_timeout_seconds: float = 5.0
     ws_max_message_bytes: int = 16 * 1024
@@ -161,3 +165,4 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """进程级单例配置。测试中通过显式传入 Settings 覆盖。"""
     return Settings()
+
