@@ -20,7 +20,13 @@ from fastapi import APIRouter, Body, Path, Query, Response, status
 
 from app.api.deps import CurrentUserDep, OptionalUserDep
 from app.modules.files.deps import FileServiceDep
-from app.modules.files.schemas import FileListOut, FileOut, FileShareOut, FileUploadOut
+from app.modules.files.schemas import (
+    FileLinkRequest,
+    FileListOut,
+    FileOut,
+    FileShareOut,
+    FileUploadOut,
+)
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -51,6 +57,10 @@ async def upload_file(
     content_type: Annotated[
         str | None, Query(max_length=128, description="原始 MIME（元数据，可空）")
     ] = None,
+    conversation_id: Annotated[
+        uuid.UUID | None,
+        Query(description="所属会话（会话内文件必填；独立传输不传）"),
+    ] = None,
 ) -> FileUploadOut:
     outcome = await service.upload(
         user=user,
@@ -58,6 +68,7 @@ async def upload_file(
         filename=filename,
         content_type=content_type,
         declared_sha256=sha256,
+        conversation_id=conversation_id,
     )
     return FileUploadOut(
         file=outcome.file,
@@ -126,6 +137,20 @@ async def delete_file(
 ) -> Response:
     await service.delete(user=user, file_id=file_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{file_id}/link",
+    response_model=FileOut,
+    summary="把文件关联到消息（发送成功后回填 message_id）",
+)
+async def link_file(
+    file_id: FileId,
+    payload: FileLinkRequest,
+    user: CurrentUserDep,
+    service: FileServiceDep,
+) -> FileOut:
+    return await service.link_message(user=user, file_id=file_id, message_id=payload.message_id)
 
 
 @router.post(

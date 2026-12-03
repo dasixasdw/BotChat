@@ -1,5 +1,10 @@
 import { dedupeByIdAndClientMsgId, sortBySeq } from './sortDedupe';
-import type { ChatMessage, MessageDecryptState, MessageSendState } from './types';
+import type {
+  ChatFileMeta,
+  ChatMessage,
+  MessageDecryptState,
+  MessageSendState,
+} from './types';
 
 /** 按会话 id 索引的消息映射（UI 内存态；持久化缓存存的是密文快照，不存明文）。 */
 export type MessagesByConversation = Record<string, ChatMessage[]>;
@@ -85,6 +90,30 @@ export function prependHistoryMessages(
   const current = map[conversationId] ?? [];
   const merged = dedupeByIdAndClientMsgId(sortBySeq([...olderMessages, ...current]));
   return { ...map, [conversationId]: merged };
+}
+
+/** 文件消息解密完成：写入文件元数据，并把展示文本设为文件名。 */
+export function updateMessageFile(
+  map: MessagesByConversation,
+  conversationId: string,
+  id: string,
+  file: ChatFileMeta,
+): MessagesByConversation {
+  const messages = map[conversationId];
+  if (messages == null) return map;
+  const index = messages.findIndex((message) => message.id === id);
+  if (index === -1) return map;
+  const target = messages[index];
+  if (target == null) return map;
+  const nextMessages = messages.slice();
+  nextMessages[index] = {
+    ...target,
+    kind: 'file',
+    file,
+    content: file.name,
+    decrypt_state: 'decrypted',
+  };
+  return { ...map, [conversationId]: nextMessages };
 }
 
 /** 更新同步消息的解密结果（按服务端 id 定位）。 */

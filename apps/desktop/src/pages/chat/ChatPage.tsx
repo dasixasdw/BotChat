@@ -27,6 +27,7 @@ import {
   getMessagesForConversation,
   prependHistoryMessages,
   updateMessageDecrypt,
+  updateMessageFile,
   updateMessageSendState,
   type MessagesByConversation,
 } from '../../features/chat/messages/conversationMessages';
@@ -58,6 +59,13 @@ import {
   encryptMessageForSend,
 } from '../../features/e2ee/messageEncryption';
 import { getE2eeClient, useE2eeStore } from '../../features/e2ee/e2eeManager';
+import {
+  downloadAndDecryptChatFile,
+  parseFilePayload,
+  payloadToMeta,
+  saveFileBytes,
+  uploadEncryptedFileForChat,
+} from '../../features/files/chatFile';
 import { getPlatform } from '../../shared/platform';
 
 function Sidebar({
@@ -138,6 +146,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showNewConversation, setShowNewConversation] = useState(false);
   const [memberDialog, setMemberDialog] = useState<ConversationOut | null>(null);
+  const [fileNotice, setFileNotice] = useState<string | null>(null);
   const runtimeStatus = useRuntimeStore((state) => state.status);
   const e2eeStatus = useE2eeStore((state) => state.status);
   const retryingRef = useRef<Set<string>>(new Set());
@@ -323,15 +332,24 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           .then((plaintext) => {
             if (gen !== sessionGenerationRef.current) return; // 会话代次已变化
             if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+            const filePayload = parseFilePayload(plaintext);
             setMessagesByConversation((prev) =>
-              updateMessageDecrypt(prev, conversationId, id, plaintext, 'decrypted'),
+              filePayload !== null
+                ? updateMessageFile(prev, conversationId, id, payloadToMeta(filePayload))
+                : updateMessageDecrypt(prev, conversationId, id, plaintext, 'decrypted'),
             );
           })
           .catch(() => {
             if (gen !== sessionGenerationRef.current) return;
             if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
             setMessagesByConversation((prev) =>
-              updateMessageDecrypt(prev, conversationId, id, '无法解密此消息', 'failed'),
+              updateMessageDecrypt(
+                prev,
+                conversationId,
+                id,
+                '无法解密此消息（可能缺少密钥：如加入群聊前的消息）',
+                'failed',
+              ),
             );
           })
           .finally(() => {
@@ -488,6 +506,75 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     })();
   }
 
+  function handleSendFiles(files: File[]) {
+    if (user === null || selectedConversationId === null) return;
+    const conversationId = selectedConversationId;
+    const userId = user.id;
+    const gen = sessionGenerationRef.current;
+    for (const file of files) {
+      const clientMsgId = createClientId();
+      const optimistic: ChatMessage = {
+        id: null,
+        client_msg_id: clientMsgId,
+        seq: null,
+        sender_id: userId,
+        send_state: 'sending',
+        content: file.name,
+        created_at: new Date().toISOString(),
+        kind: 'file',
+        file: {
+          fileId: '',
+          name: file.name,
+          size: file.size,
+          mime: file.type || 'application/octet-stream',
+          keyB64: '',
+          ivB64: '',
+        },
+      };
+      setMessagesByConversation((prev) =>
+        appendMessageToConversation(prev, conversationId, optimistic),
+      );
+      void (async () => {
+        try {
+          // 1. 本地加密 → 上传密文（带 conversation_id）
+          const { envelopeText } = await uploadEncryptedFileForChat(file, conversationId);
+          if (gen !== sessionGenerationRef.current) return;
+          if (useAuthStore.getState().user?.id !== userId) return;
+          // 2. 文件元数据 + 文件密钥放进消息信封（按会话成员逐人加密）
+          const envelope = await encryptMessageForSend(envelopeText, conversationId, userId);
+          if (gen !== sessionGenerationRef.current) return;
+          if (useAuthStore.getState().user?.id !== userId) return;
+          // 3. 入队 + 冲刷（断网时留在 outbox，重连后自动发送）
+          const enqueued = await enqueueMessage({
+            client_msg_id: clientMsgId,
+            conversation_id: conversationId,
+            kind: 'file',
+            content: envelope,
+          });
+          if (!enqueued) throw new Error('连接未就绪');
+          await flushOutbox();
+        } catch {
+          if (gen !== sessionGenerationRef.current) return;
+          if (useAuthStore.getState().user?.id !== userId) return;
+          setMessagesByConversation((prev) =>
+            updateMessageSendState(prev, conversationId, clientMsgId, 'failed'),
+          );
+        }
+      })();
+    }
+  }
+
+  async function handleDownloadFile(message: ChatMessage) {
+    const meta = message.file;
+    if (meta === null || meta === undefined || meta.fileId.length === 0) return;
+    try {
+      const bytes = await downloadAndDecryptChatFile(meta);
+      saveFileBytes(bytes, meta.name);
+    } catch (error) {
+      setFileNotice(error instanceof Error ? error.message : '文件下载失败');
+    }
+  }
+
   function handleRetry(message: ChatMessage) {
     const clientMsgId = message.client_msg_id;
     if (clientMsgId == null || message.send_state !== 'failed') return;
@@ -641,16 +728,26 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           messages={currentMessages}
           currentUserId={user.id}
           onRetry={handleRetry}
+          onDownloadFile={(message) => void handleDownloadFile(message)}
           onLoadOlder={loadOlderMessages}
           loadingOlder={historyStatus === 'loading'}
           historyError={historyStatus === 'error'}
         />
 
         <div className="border-t border-slate-800 p-4">
+          {fileNotice !== null ? (
+            <div className="mb-2 flex items-center justify-between rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+              <span>{fileNotice}</span>
+              <button type="button" onClick={() => setFileNotice(null)} aria-label="关闭提示">
+                ✕
+              </button>
+            </div>
+          ) : null}
           <Composer
             value={draft}
             onChange={setDraft}
             onSend={handleSend}
+            onFiles={handleSendFiles}
             maxLength={2000}
             placeholder="输入消息…"
           />

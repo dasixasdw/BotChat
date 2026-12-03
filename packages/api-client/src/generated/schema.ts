@@ -216,6 +216,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{file_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把文件关联到消息（发送成功后回填 message_id） */
+        post: operations["link_file_api_v1_files__file_id__link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{file_id}/meta": {
         parameters: {
             query?: never;
@@ -634,6 +651,17 @@ export interface components {
             title?: string | null;
         };
         /**
+         * FileLinkRequest
+         * @description 把文件关联到一条消息（发送成功后回填）。
+         */
+        FileLinkRequest: {
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+        };
+        /**
          * FileListOut
          * @description 当前用户的文件列表与配额用量。
          */
@@ -664,6 +692,11 @@ export interface components {
             /** Content Type */
             content_type: string;
             /**
+             * Conversation Id
+             * @description 所属会话（会话内文件；独立传输为空）
+             */
+            conversation_id?: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -680,6 +713,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Message Id
+             * @description 关联消息 ID（发送成功后可回填）
+             */
+            message_id?: string | null;
             /**
              * Owner Id
              * Format: uuid
@@ -879,7 +917,7 @@ export interface components {
              * @default text
              * @enum {string}
              */
-            kind: "text" | "system";
+            kind: "text" | "system" | "file";
             /**
              * Reply To Message Id
              * @description 引用回复的消息 ID
@@ -1647,6 +1685,8 @@ export interface operations {
                 sha256: string;
                 /** @description 原始 MIME（元数据，可空） */
                 content_type?: string | null;
+                /** @description 所属会话（会话内文件必填；独立传输不传） */
+                conversation_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -1731,6 +1771,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_file_api_v1_files__file_id__link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 文件 ID */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileOut"];
+                };
             };
             /** @description Validation Error */
             422: {

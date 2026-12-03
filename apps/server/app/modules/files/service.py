@@ -20,6 +20,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,10 +35,14 @@ from app.core.errors import (
     ValidationError,
 )
 from app.core.storage import StorageProvider
+from app.modules.conversations import ConversationService
 from app.modules.files.models import FileObject
 from app.modules.files.repository import FileRepository
 from app.modules.files.schemas import FileListOut, FileOut, FileShareOut
 from app.modules.users import User
+
+if TYPE_CHECKING:
+    from app.models import Message
 
 logger = structlog.get_logger(__name__)
 
@@ -98,6 +103,7 @@ class FileService:
         self._settings = settings
         self._storage = storage
         self._repo = FileRepository(session)
+        self._conversations = ConversationService(session)
 
     # ----------------------------------------------------------------- 上传
     async def upload(
@@ -108,6 +114,7 @@ class FileService:
         filename: str,
         content_type: str | None,
         declared_sha256: str,
+        conversation_id: uuid.UUID | None = None,
     ) -> UploadOutcome:
         """校验大小/摘要/配额 → 命中缓存或落盘 → 记账 → 返回分享令牌。"""
         size = len(data)
@@ -134,6 +141,12 @@ class FileService:
                 detail={"used_bytes": used, "quota_bytes": quota, "size": size},
             )
 
+        if conversation_id is not None:
+            # 会话内文件：上传者必须是该会话的活跃成员（fail-closed）
+            await self._conversations.require_member(
+                user=user, conversation_id=conversation_id, action="conversation.read"
+            )
+
         name = _normalize_filename(filename)
         resolved_content_type = _normalize_content_type(content_type)
 
@@ -157,6 +170,7 @@ class FileService:
             storage_key=storage_key,
             share_token_hash=share_token_hash,
             expires_at=expires_at,
+            conversation_id=conversation_id,
         )
         await self._repo.commit()
         logger.info(
@@ -171,6 +185,27 @@ class FileService:
             share_token=share_token,
             cached=cached,
         )
+
+    # ----------------------------------------------------------------- 关联消息
+    async def link_message(
+        self, *, user: User, file_id: uuid.UUID, message_id: uuid.UUID
+    ) -> FileOut:
+        """把文件关联到消息（仅上传者；消息必须属于同一会话）。"""
+        record = await self._repo.get_active(file_id)
+        if record is None:
+            raise NotFoundError("文件不存在")
+        if record.owner_id != user.id:
+            raise ForbiddenError("只能关联自己上传的文件")
+        if record.conversation_id is None:
+            raise ValidationError("独立传输的文件不属于任何会话")
+        if record.message_id is not None:
+            raise ValidationError("文件已关联消息")
+        message = await self._require_message(message_id)
+        if message.conversation_id != record.conversation_id:
+            raise ValidationError("消息与文件不属于同一会话")
+        await self._repo.set_message_id(record, message_id)
+        await self._repo.commit()
+        return FileOut.model_validate(record)
 
     # ----------------------------------------------------------------- 读取
     async def download(
@@ -228,6 +263,15 @@ class FileService:
         return FileShareOut(file_id=record.id, share_token=token)
 
     # ----------------------------------------------------------------- 内部
+    async def _require_message(self, message_id: uuid.UUID) -> Message:
+        """取消息（延迟导入模型聚合入口，避免模块间服务循环依赖）。"""
+        from app.models import Message as MessageModel
+
+        message = await self._session.get(MessageModel, message_id)
+        if message is None or message.deleted_at is not None:
+            raise NotFoundError("消息不存在")
+        return message
+
     async def _require_access(
         self, *, file_id: uuid.UUID, user: User | None, share: str | None
     ) -> FileObject:
@@ -236,6 +280,20 @@ class FileService:
             raise NotFoundError("文件不存在")
         if record.expires_at is not None and record.expires_at <= datetime.now(UTC):
             raise NotFoundError("文件已过期")
+
+        # 会话内文件：下载权限跟随会话成员（含上传者本人，退出后也失去权限）
+        if record.conversation_id is not None:
+            if user is None:
+                raise ForbiddenError("会话内文件需要登录且是会话成员才能下载")
+            try:
+                await self._conversations.require_member(
+                    user=user,
+                    conversation_id=record.conversation_id,
+                    action="conversation.read",
+                )
+            except AppError as error:
+                raise ForbiddenError("你不是该文件所属会话的成员，无法下载") from error
+            return record
 
         if user is not None and record.owner_id == user.id:
             return record

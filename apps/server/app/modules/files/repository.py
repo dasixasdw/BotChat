@@ -26,6 +26,7 @@ class FileRepository:
         storage_key: str,
         share_token_hash: str,
         expires_at: datetime | None,
+        conversation_id: uuid.UUID | None = None,
     ) -> FileObject:
         record = FileObject(
             owner_id=owner_id,
@@ -36,6 +37,7 @@ class FileRepository:
             storage_key=storage_key,
             share_token_hash=share_token_hash,
             expires_at=expires_at,
+            conversation_id=conversation_id,
         )
         self._session.add(record)
         await self._session.flush()
@@ -73,6 +75,11 @@ class FileRepository:
             FileObject.deleted_at.is_(None),
         )
         return int((await self._session.execute(statement)).scalar_one())
+
+    async def set_message_id(self, record: FileObject, message_id: uuid.UUID) -> None:
+        """回填文件关联的消息 ID。"""
+        record.message_id = message_id
+        await self._session.flush()
 
     async def flush(self) -> None:
         await self._session.flush()
