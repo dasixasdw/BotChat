@@ -245,6 +245,17 @@ class SyncRequiredData(BaseModel):
     reason: Literal["reconnect", "gap", "server_restart"]
 
 
+class NotificationUnreadData(BaseModel):
+    """某会话的未读数变化（M3-NOTIFY-1）。
+
+    服务端在消息入库、按接收者算好未读数后下发；客户端据此更新角标/系统通知，
+    不需要额外请求。`unread` 是该会话的**当前**未读数（不是增量）。
+    """
+
+    conversation_id: uuid.UUID
+    unread: int = Field(ge=0, description="该会话当前未读数")
+
+
 class ConversationMemberChangedData(BaseModel):
     """成员变更（入群 / 退群 / 被移出）。"""
 
@@ -358,6 +369,11 @@ class ConversationUpdatedServerEvent(WSEnvelope):
     data: ConversationUpdatedData
 
 
+class NotificationUnreadServerEvent(WSEnvelope):
+    type: Literal["notification.unread"] = "notification.unread"
+    data: NotificationUnreadData
+
+
 class ErrorServerEvent(WSEnvelope):
     type: Literal["error"] = "error"
     data: WSErrorData
@@ -397,6 +413,7 @@ ServerEventV1 = Annotated[
     | ConversationMemberRemovedServerEvent
     | ConversationMemberRoleChangedServerEvent
     | ConversationUpdatedServerEvent
+    | NotificationUnreadServerEvent
     | ErrorServerEvent,
     Field(discriminator="type"),
 ]
@@ -426,6 +443,7 @@ AnyEventV1 = Annotated[
     | ConversationMemberRemovedServerEvent
     | ConversationMemberRoleChangedServerEvent
     | ConversationUpdatedServerEvent
+    | NotificationUnreadServerEvent
     | ErrorServerEvent,
     Field(discriminator="type"),
 ]
@@ -452,6 +470,7 @@ SERVER_EVENT_MODELS: tuple[type[BaseModel], ...] = (
     ConversationMemberRemovedServerEvent,
     ConversationMemberRoleChangedServerEvent,
     ConversationUpdatedServerEvent,
+    NotificationUnreadServerEvent,
     AuthOkServerEvent,
     PongServerEvent,
     MessageAckServerEvent,
@@ -514,6 +533,8 @@ __all__ = [
     "MessageSendData",
     "MessageUpdatedData",
     "MessageUpdatedServerEvent",
+    "NotificationUnreadData",
+    "NotificationUnreadServerEvent",
     "PingClientEvent",
     "PingData",
     "PongData",

@@ -348,6 +348,42 @@ class ConversationService:
         members = await self._repo.list_members(conversation_id)
         return [member.principal_id for member in members if member.left_at is None]
 
+    async def mark_own_read(self, conversation_id: uuid.UUID, user_id: uuid.UUID, seq: int) -> int:
+        """把发送者自己的已读游标推进到刚发出的消息（「发送即已读」）。
+
+        不这么做的话，自己发的消息会被 `last_seq - last_read_seq` 算成自己的未读，
+        桌面角标与 `GET /notifications/summary` 都会虚高。
+        只 flush 不 commit，由调用方（messages 服务）统一提交。
+        """
+        member = await self._repo.get_member(conversation_id, "user", user_id)
+        if member is None or member.left_at is not None:
+            return 0
+        if seq > member.last_read_seq:
+            await self._repo.update_member_prefs(member, last_read_seq=seq)
+        return member.last_read_seq
+
+    async def unread_by_member(
+        self, conversation_id: uuid.UUID
+    ) -> dict[uuid.UUID, tuple[int, bool]]:
+        """会话内每个未退出用户的（未读数, 是否免打扰）。
+
+        供消息服务在落库后一次性算好，随领域事件下发给通知模块——
+        realtime 回调因此不需要再查库（避免在已提交事务的回调里开新事务）。
+        """
+        conversation = await self._repo.get_active(conversation_id)
+        if conversation is None:
+            return {}
+        members = await self._repo.list_members(conversation_id)
+        now = datetime.now(UTC)
+        return {
+            member.principal_id: (
+                max(conversation.last_seq - member.last_read_seq, 0),
+                member.muted_until is not None and member.muted_until > now,
+            )
+            for member in members
+            if member.left_at is None and member.principal_type == "user"
+        }
+
     # ----------------------------------------------------------------- 内部
     async def require_member(
         self,

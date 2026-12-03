@@ -24,6 +24,8 @@ from app.modules.realtime.schemas import (
     MessageCreatedData,
     MessageCreatedServerEvent,
     MessageObject,
+    NotificationUnreadData,
+    NotificationUnreadServerEvent,
     PingClientEvent,
     PongData,
     PongServerEvent,
@@ -182,6 +184,16 @@ def typing_event(
     )
 
 
+def notification_unread_event(
+    *, conversation_id: uuid.UUID, unread: int
+) -> NotificationUnreadServerEvent:
+    """未读数变化（M3-NOTIFY）：客户端据此更新会话角标 / 触发系统通知。"""
+    return make_event(
+        NotificationUnreadServerEvent,
+        NotificationUnreadData(conversation_id=conversation_id, unread=max(unread, 0)),
+    )
+
+
 def dump(event: BaseModel) -> dict[str, Any]:
     """序列化为可直接 send_json 的 dict。"""
     return event.model_dump(mode="json")
@@ -234,6 +246,7 @@ __all__ = [
     "make_event",
     "message_ack_event",
     "message_created_event",
+    "notification_unread_event",
     "now_ms",
     "parse_client_event",
     "pong_event",
