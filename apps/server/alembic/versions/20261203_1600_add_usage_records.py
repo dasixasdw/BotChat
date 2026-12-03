@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20261203_1600_add_usage_records"
-down_revision = "20261202_1900_add_files"
+down_revision = "20261203_1200_files_chat"
 branch_labels = None
 depends_on = None
 
