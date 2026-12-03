@@ -14,6 +14,9 @@ export type PublicKeyOut = Schemas['PublicKeyOut'];
 export type ConversationOut = Schemas['ConversationOut'];
 export type ConversationListOut = Schemas['ConversationListOut'];
 export type ConversationCreateRequest = Schemas['ConversationCreateRequest'];
+export type ConversationUpdateRequest = Schemas['ConversationUpdateRequest'];
+export type ConversationMemberAddRequest = Schemas['ConversationMemberAddRequest'];
+export type ConversationMemberUpdateRequest = Schemas['ConversationMemberUpdateRequest'];
 export type MemberOut = Schemas['MemberOut'];
 export type MessageOut = Schemas['MessageOut'];
 export type MessagePageOut = Schemas['MessagePageOut'];
@@ -313,10 +316,58 @@ export class ApiClient {
     });
   }
 
+  /** 会话详情（含 my_role / announcement，权限门控与群公告展示用）。 */
+  getConversation(conversationId: string): Promise<ConversationOut> {
+    return this.request<ConversationOut>(`/api/v1/conversations/${conversationId}`, {
+      method: 'GET',
+    });
+  }
+
   listMembers(conversationId: string): Promise<MemberOut[]> {
     return this.request<MemberOut[]>(`/api/v1/conversations/${conversationId}/members`, {
       method: 'GET',
     });
+  }
+
+  /** 更新会话（群名 / 头像 / 群公告）。 */
+  updateConversation(
+    conversationId: string,
+    payload: ConversationUpdateRequest,
+  ): Promise<ConversationOut> {
+    return this.request<ConversationOut>(`/api/v1/conversations/${conversationId}`, {
+      method: 'PATCH',
+      body: payload,
+    });
+  }
+
+  /** 邀请成员（群主 / 管理员）。 */
+  addMembers(
+    conversationId: string,
+    payload: ConversationMemberAddRequest,
+  ): Promise<ConversationOut> {
+    return this.request<ConversationOut>(`/api/v1/conversations/${conversationId}/members`, {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  /** 移除成员（群主 / 管理员踢人）或本人退群。 */
+  removeMember(conversationId: string, memberId: string): Promise<void> {
+    return this.request<void>(`/api/v1/conversations/${conversationId}/members/${memberId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  /** 调整成员角色（仅群主，admin ↔ member）。 */
+  updateMemberRole(
+    conversationId: string,
+    memberId: string,
+    payload: ConversationMemberUpdateRequest,
+  ): Promise<MemberOut> {
+    return this.request<MemberOut>(
+      `/api/v1/conversations/${conversationId}/members/${memberId}`,
+      { method: 'PATCH', body: payload },
+    );
   }
 
   sendMessage(conversationId: string, payload: MessageSendRequest): Promise<MessageOut> {

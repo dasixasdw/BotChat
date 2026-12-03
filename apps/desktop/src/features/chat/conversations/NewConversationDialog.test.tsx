@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConversationOut, PublicUser } from '@botchat/api-client';
@@ -284,3 +284,97 @@ describe('NewConversationDialog 创建', () => {
     expect(onCreated).toHaveBeenCalled();
   });
 });
+
+describe('NewConversationDialog：群聊模式（M3-GROUP-C2）', () => {
+  it('切到群聊后未填群名/未选成员会给出提示且不创建', async () => {
+    const createConversation = vi.fn();
+    const searchUsers = vi.fn().mockResolvedValue([
+      { id: 'u1', display_name: '小明', username: 'ming' },
+    ]);
+    render(
+      <NewConversationDialog
+        onCreated={() => undefined}
+        onClose={() => undefined}
+        searchUsers={searchUsers}
+        createConversation={createConversation}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('群聊'));
+    fireEvent.click(screen.getByText(/创建群聊/));
+    await screen.findByText('请填写群名称');
+    expect(createConversation).not.toHaveBeenCalled();
+  });
+
+  it('选择成员后以 group 类型创建，并带上群名与成员 ID', async () => {
+    const created = {
+      id: 'c-group',
+      type: 'group',
+      title: '课设小组',
+      last_seq: 0,
+      unread: 0,
+      pinned: false,
+      last_message_at: null,
+      last_read_seq: 0,
+      my_role: 'owner',
+      announcement: null,
+    };
+    const createConversation = vi.fn().mockResolvedValue(created);
+    const onCreated = vi.fn();
+    const searchUsers = vi.fn().mockResolvedValue([
+      { id: 'u1', display_name: '小明', username: 'ming' },
+      { id: 'u2', display_name: '小红', username: 'hong' },
+    ]);
+    render(
+      <NewConversationDialog
+        onCreated={onCreated}
+        onClose={() => undefined}
+        searchUsers={searchUsers}
+        createConversation={createConversation}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('群聊'));
+    fireEvent.change(screen.getByLabelText('群名称'), { target: { value: '课设小组' } });
+    fireEvent.change(screen.getByPlaceholderText('输入用户名搜索'), { target: { value: '小' } });
+
+    const first = await screen.findByText('小明');
+    fireEvent.click(first);
+    fireEvent.click(screen.getByText('小红'));
+
+    fireEvent.click(screen.getByText(/创建群聊/));
+    await waitFor(() => expect(createConversation).toHaveBeenCalled());
+
+    const payload = (
+      createConversation.mock.calls[0] as unknown as [
+        { type?: string; title?: string; member_ids?: string[] },
+      ]
+    )[0];
+    expect(payload.type).toBe('group');
+    expect(payload.title).toBe('课设小组');
+    expect((payload.member_ids ?? []).slice().sort()).toEqual(['u1', 'u2']);
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+  });
+
+  it('创建失败时展示服务端错误', async () => {
+    const createConversation = vi.fn().mockRejectedValue(new Error('群成员上限 200 人'));
+    const searchUsers = vi.fn().mockResolvedValue([
+      { id: 'u1', display_name: '小明', username: 'ming' },
+    ]);
+    render(
+      <NewConversationDialog
+        onCreated={() => undefined}
+        onClose={() => undefined}
+        searchUsers={searchUsers}
+        createConversation={createConversation}
+      />,
+    );
+    fireEvent.click(screen.getByText('群聊'));
+    fireEvent.change(screen.getByLabelText('群名称'), { target: { value: '群' } });
+    fireEvent.change(screen.getByPlaceholderText('输入用户名搜索'), { target: { value: '小' } });
+    fireEvent.click(await screen.findByText('小明'));
+    fireEvent.click(screen.getByText(/创建群聊/));
+    await screen.findByText('群成员上限 200 人');
+  });
+});
+

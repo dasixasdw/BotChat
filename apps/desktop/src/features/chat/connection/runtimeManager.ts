@@ -9,6 +9,7 @@ import {
   type SyncEngine,
   type SyncTransport,
 } from '@botchat/client-core';
+import type { AnyWSEvent } from '@botchat/ws-protocol';
 import { create } from 'zustand';
 
 import { getAccessToken } from '../../auth/store';
@@ -44,6 +45,28 @@ let generation = 0;
 let socketStatus = 'idle';
 let networkOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 let listenersRegistered = false;
+
+/** 未被 client-core 消费的服务端事件订阅者（如 conversation.member.* / conversation.updated）。 */
+export type ServerEventListener = (event: AnyWSEvent) => void;
+const serverEventListeners = new Set<ServerEventListener>();
+
+/** 订阅"客户端内核未处理"的服务端事件；返回取消订阅函数。 */
+export function subscribeServerEvents(listener: ServerEventListener): () => void {
+  serverEventListeners.add(listener);
+  return () => {
+    serverEventListeners.delete(listener);
+  };
+}
+
+function dispatchServerEvent(event: AnyWSEvent): void {
+  for (const listener of serverEventListeners) {
+    try {
+      listener(event);
+    } catch {
+      // 单个订阅者异常不影响其它订阅者（与后端事件总线语义一致）
+    }
+  }
+}
 
 /** 组合 WS 状态与浏览器网络状态：断网优先显示 offline。 */
 function recomputeStatus(): RuntimeConnectionStatus {
@@ -124,7 +147,11 @@ export async function startRuntime(userId: string, deps: RuntimeDeps): Promise<v
     getToken: () => getAccessToken(),
     onEvent: (event) => {
       if (gen !== generation) return; // 代次保护：旧 runtime 事件丢弃
-      void runtime?.handleEvent(event);
+      void runtime?.handleEvent(event).then((result) => {
+        if (gen !== generation) return;
+        // 内核未处理的事件（会话/成员变更等）交给页面订阅者
+        if (!result.handled) dispatchServerEvent(event);
+      });
     },
     onStatusChange: (status) => {
       if (gen !== generation) return; // 代次保护

@@ -163,3 +163,57 @@ describe('离线公钥缓存回退', () => {
     await expect(encryptMessageForSend('hi', 'c1', 'alice')).rejects.toThrow('unauthorized');
   });
 });
+
+describe('群聊多接收者信封（M3-GROUP-C1）', () => {
+  it('群消息包含全部成员且每人都能解密', async () => {
+    const carol = await E2eeClient.create({ selfId: 'carol' });
+    e2eeMock.getE2eeClient.mockImplementation((userId: string) => {
+      if (userId === 'alice') return alice;
+      if (userId === 'bob') return bob;
+      return carol;
+    });
+    apiMock.listMembers.mockResolvedValue([
+      { principal_type: 'user', principal_id: 'alice', role: 'owner', joined_at: 'x', last_read_seq: 0 },
+      { principal_type: 'user', principal_id: 'bob', role: 'member', joined_at: 'x', last_read_seq: 0 },
+      { principal_type: 'user', principal_id: 'carol', role: 'member', joined_at: 'x', last_read_seq: 0 },
+    ]);
+    apiMock.getPublicKey.mockImplementation((userId: string) =>
+      Promise.resolve({
+        user_id: userId,
+        public_key: (userId === 'bob' ? bob : carol).publicKeyBundle,
+      }),
+    );
+
+    const envelope = await encryptMessageForSend('群消息', 'g1', 'alice');
+
+    expect(Object.keys(envelope.keys).sort()).toEqual(['alice', 'bob', 'carol']);
+    await expect(decryptMessageContent(envelope, 'bob')).resolves.toBe('群消息');
+    await expect(decryptMessageContent(envelope, 'carol')).resolves.toBe('群消息');
+    await expect(decryptMessageContent(envelope, 'alice')).resolves.toBe('群消息');
+  });
+
+  it('已退出成员不会被当作接收者', async () => {
+    e2eeMock.getE2eeClient.mockImplementation((userId: string) => (userId === 'alice' ? alice : bob));
+    apiMock.listMembers.mockResolvedValue([
+      { principal_type: 'user', principal_id: 'alice', role: 'owner', joined_at: 'x', last_read_seq: 0 },
+      { principal_type: 'user', principal_id: 'bob', role: 'member', joined_at: 'x', last_read_seq: 0 },
+      {
+        principal_type: 'user',
+        principal_id: 'carol',
+        role: 'member',
+        joined_at: 'x',
+        last_read_seq: 0,
+        left_at: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    apiMock.getPublicKey.mockResolvedValue({
+      user_id: 'bob',
+      public_key: bob.publicKeyBundle,
+    });
+
+    const envelope = await encryptMessageForSend('只有 bob', 'g1', 'alice');
+
+    expect(Object.keys(envelope.keys).sort()).toEqual(['alice', 'bob']);
+  });
+});
+
