@@ -171,7 +171,7 @@ async def test_notification_unread_pushed_over_ws(app: Any, client: AsyncClient)
 
 
 @pytest.mark.integration
-async def test_muted_conversation_skips_notification_event_but_delivers_message(
+async def test_muted_conversation_still_delivers_unread_event_for_badge(
     app: Any, client: AsyncClient
 ) -> None:
     alice = await _register(client, "alice")
@@ -186,5 +186,6 @@ async def test_muted_conversation_skips_notification_event_but_delivers_message(
     async with WSClient(app, bob["tokens"]["access_token"]) as bob_ws:
         await _send(client, alice, conversation_id)
         await bob_ws.wait_for("message.created")  # 消息仍然投递
-        await asyncio.sleep(0.15)
-        assert bob_ws.ws.of_type("notification.unread") == []
+        # 免打扰只是不弹系统通知；未读数事件仍要送达，否则角标不会更新
+        event = await bob_ws.wait_for("notification.unread")
+        assert event["data"]["unread"] == 1

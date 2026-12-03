@@ -1,4 +1,4 @@
-﻿# BotChat
+# BotChat
 
 [![CI](https://github.com/dasixasdw/BotChat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dasixasdw/BotChat/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/dasixasdw/BotChat?include_prereleases&label=release)](https://github.com/dasixasdw/BotChat/releases)

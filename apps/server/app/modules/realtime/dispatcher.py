@@ -72,12 +72,9 @@ async def _on_message_created(event: DomainEvent) -> None:
         delivered=delivered,
     )
 
-    # 未读数变化（M3-NOTIFY）：只发给本条消息的接收者；免打扰会话只更新角标、不弹通知，
-    # 所以这里按 recipient_muted 过滤。未读数已随事件算好，无需查库。
-    muted_recipients = set(payload.recipient_muted)
+    # 未读数变化（M3-NOTIFY）：所有接收者都要收到，免打扰会话也需要更新角标；
+    # 是否弹系统通知由客户端结合 `muted` / 偏好判断。未读数已随事件算好，无需查库。
     for member_id in payload.recipient_ids:
-        if member_id in muted_recipients:
-            continue
         unread = payload.recipient_unread.get(str(member_id))
         if unread is None or unread <= 0:
             continue
