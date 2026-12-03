@@ -17,7 +17,25 @@ export type MessageDecryptState = 'pending' | 'decrypted' | 'failed';
  * 继承 `MessageLike`（`id` / `client_msg_id` / `seq`），因此可直接传入
  * `sortBySeq` / `dedupeByIdAndClientMsgId`。
  */
+/** 文件消息的元数据（从解密后的信封内 JSON 解析）。 */
+export interface ChatFileMeta {
+  fileId: string;
+  name: string;
+  size: number;
+  mime: string;
+  /** base64 编码的一次性文件密钥（只存在于客户端与加密信封内）。 */
+  keyB64: string;
+  /** base64 编码的 GCM IV。 */
+  ivB64: string;
+  /** 密文 sha256（可选，下载后校验）。 */
+  sha256?: string | null;
+}
+
 export interface ChatMessage extends MessageLike {
+  /** 消息类别：文本 / 文件（system 为服务端系统消息）。 */
+  kind?: 'text' | 'file' | 'system';
+  /** 文件消息元数据（kind=file 时存在）。 */
+  file?: ChatFileMeta | null;
   content: string;
   sender_id: string;
   send_state: MessageSendState;

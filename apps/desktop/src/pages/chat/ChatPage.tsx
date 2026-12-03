@@ -16,7 +16,6 @@ import {
 } from '../../features/chat/conversations/conversationMappers';
 import { resolveDirectPeerTitle } from '../../features/chat/conversations/peerTitle';
 import { NewConversationDialog } from '../../features/chat/conversations/NewConversationDialog';
-import { sortConversations } from '../../features/chat/conversations/conversationSort';
 import type { ConversationLoadStatus } from '../../features/chat/conversations/mockConversations';
 import type { ConversationSummary } from '../../features/chat/conversations/types';
 import { MemberListDialog } from '../../features/chat/members/MemberListDialog';
@@ -27,6 +26,7 @@ import {
   getMessagesForConversation,
   prependHistoryMessages,
   updateMessageDecrypt,
+  updateMessageFile,
   updateMessageSendState,
   type MessagesByConversation,
 } from '../../features/chat/messages/conversationMessages';
@@ -58,6 +58,19 @@ import {
   encryptMessageForSend,
 } from '../../features/e2ee/messageEncryption';
 import { getE2eeClient, useE2eeStore } from '../../features/e2ee/e2eeManager';
+import {
+  downloadAndDecryptChatFile,
+  parseFilePayload,
+  payloadToMeta,
+  saveFileBytes,
+  uploadEncryptedFileForChat,
+} from '../../features/files/chatFile';
+import {
+  ensureNotificationPermission,
+  setUnreadBadge,
+  showIncomingNotification,
+} from '../../features/notifications/notifier';
+import { shouldNotify, useNotificationSettings } from '../../features/notifications/settings';
 import { getPlatform } from '../../shared/platform';
 
 function Sidebar({
@@ -138,8 +151,10 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showNewConversation, setShowNewConversation] = useState(false);
   const [memberDialog, setMemberDialog] = useState<ConversationOut | null>(null);
+  const [fileNotice, setFileNotice] = useState<string | null>(null);
   const runtimeStatus = useRuntimeStore((state) => state.status);
   const e2eeStatus = useE2eeStore((state) => state.status);
+  const notificationsEnabled = useNotificationSettings((state) => state.enabled);
   const retryingRef = useRef<Set<string>>(new Set());
   const decryptingRef = useRef<Set<string>>(new Set());
   const peerTitleCacheRef = useRef<Map<string, string>>(new Map());
@@ -192,25 +207,12 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
         if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
         if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
         setConversationStatus('success'); // 缓存已恢复，先展示缓存内容
-        // 立即选中第一个会话，让缓存消息也随缓存一起展示
-        const summaries = snapshotToUiState(engine.snapshot()).conversations;
-        setSelectedConversationId((prev) => {
-          const stillValid = prev !== null && summaries.some((c) => c.id === prev);
-          if (stillValid) return prev;
-          return sortConversations(summaries)[0]?.id ?? null;
-        });
       },
     })
       .then(() => {
         if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
         if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
         setConversationStatus('success');
-        const summaries = snapshotToUiState(engine.snapshot()).conversations;
-        setSelectedConversationId((prev) => {
-          const stillValid = prev !== null && summaries.some((c) => c.id === prev);
-          if (stillValid) return prev;
-          return sortConversations(summaries)[0]?.id ?? null;
-        });
       })
       .catch(() => {
         if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
@@ -323,15 +325,24 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           .then((plaintext) => {
             if (gen !== sessionGenerationRef.current) return; // 会话代次已变化
             if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+            const filePayload = parseFilePayload(plaintext);
             setMessagesByConversation((prev) =>
-              updateMessageDecrypt(prev, conversationId, id, plaintext, 'decrypted'),
+              filePayload !== null
+                ? updateMessageFile(prev, conversationId, id, payloadToMeta(filePayload))
+                : updateMessageDecrypt(prev, conversationId, id, plaintext, 'decrypted'),
             );
           })
           .catch(() => {
             if (gen !== sessionGenerationRef.current) return;
             if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
             setMessagesByConversation((prev) =>
-              updateMessageDecrypt(prev, conversationId, id, '无法解密此消息', 'failed'),
+              updateMessageDecrypt(
+                prev,
+                conversationId,
+                id,
+                '无法解密此消息（可能缺少密钥：如加入群聊前的消息）',
+                'failed',
+              ),
             );
           })
           .finally(() => {
@@ -386,6 +397,18 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     conversationsRef.current = conversations;
   }, [conversations]);
 
+  // 未读角标（M3-NOTIFY-3）：窗口标题显示总未读（(3) BotChat），0 时还原
+  useEffect(() => {
+    const total = conversations.reduce((sum, item) => sum + Math.max(item.unread, 0), 0);
+    setUnreadBadge(total);
+  }, [conversations]);
+
+  // 首次进入且开启了通知：申请一次权限（幂等；被拒绝时静默降级，不影响聊天）
+  useEffect(() => {
+    if (!notificationsEnabled) return;
+    void ensureNotificationPermission();
+  }, [notificationsEnabled]);
+
   // 选中会话时标记已读：把该会话未读数清零（点进对话后收到的消息才算未读）。
   useEffect(() => {
     const conversationId = selectedConversationId;
@@ -394,14 +417,23 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     const conv = conversationsRef.current.find((c) => c.id === conversationId);
     if (conv == null || conv.unread <= 0) return;
     const lastSeq = conv.last_seq;
+    const gen = sessionGenerationRef.current;
+    const engine = getSyncEngine(userId);
     // 本地乐观清零
     setConversations((prev) =>
       prev.map((c) => (c.id === conversationId ? { ...c, unread: 0 } : c)),
     );
-    // 后台标记已读（幂等，只前进）
-    void apiClient.markRead(conversationId, lastSeq).catch(() => {
-      // 标记失败忽略：下次选中会重试
-    });
+    // 后台标记已读（幂等，只前进）；成功后把服务端已读游标同步回 SyncEngine，
+    // 使缓存持久化最新已读状态（否则重新登录会恢复旧的 last_read_seq / unread）。
+    void apiClient.markRead(conversationId, lastSeq)
+      .then((result) => {
+        if (gen !== sessionGenerationRef.current) return; // 会话代次已变化
+        if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+        void engine.markRead(conversationId, result.last_read_seq);
+      })
+      .catch(() => {
+        // 标记失败忽略：下次选中会重试
+      });
   }, [selectedConversationId, user?.id]);
 
   const loadOlderMessages = useCallback(async () => {
@@ -488,6 +520,75 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     })();
   }
 
+  function handleSendFiles(files: File[]) {
+    if (user === null || selectedConversationId === null) return;
+    const conversationId = selectedConversationId;
+    const userId = user.id;
+    const gen = sessionGenerationRef.current;
+    for (const file of files) {
+      const clientMsgId = createClientId();
+      const optimistic: ChatMessage = {
+        id: null,
+        client_msg_id: clientMsgId,
+        seq: null,
+        sender_id: userId,
+        send_state: 'sending',
+        content: file.name,
+        created_at: new Date().toISOString(),
+        kind: 'file',
+        file: {
+          fileId: '',
+          name: file.name,
+          size: file.size,
+          mime: file.type || 'application/octet-stream',
+          keyB64: '',
+          ivB64: '',
+        },
+      };
+      setMessagesByConversation((prev) =>
+        appendMessageToConversation(prev, conversationId, optimistic),
+      );
+      void (async () => {
+        try {
+          // 1. 本地加密 → 上传密文（带 conversation_id）
+          const { envelopeText } = await uploadEncryptedFileForChat(file, conversationId);
+          if (gen !== sessionGenerationRef.current) return;
+          if (useAuthStore.getState().user?.id !== userId) return;
+          // 2. 文件元数据 + 文件密钥放进消息信封（按会话成员逐人加密）
+          const envelope = await encryptMessageForSend(envelopeText, conversationId, userId);
+          if (gen !== sessionGenerationRef.current) return;
+          if (useAuthStore.getState().user?.id !== userId) return;
+          // 3. 入队 + 冲刷（断网时留在 outbox，重连后自动发送）
+          const enqueued = await enqueueMessage({
+            client_msg_id: clientMsgId,
+            conversation_id: conversationId,
+            kind: 'file',
+            content: envelope,
+          });
+          if (!enqueued) throw new Error('连接未就绪');
+          await flushOutbox();
+        } catch {
+          if (gen !== sessionGenerationRef.current) return;
+          if (useAuthStore.getState().user?.id !== userId) return;
+          setMessagesByConversation((prev) =>
+            updateMessageSendState(prev, conversationId, clientMsgId, 'failed'),
+          );
+        }
+      })();
+    }
+  }
+
+  async function handleDownloadFile(message: ChatMessage) {
+    const meta = message.file;
+    if (meta === null || meta === undefined || meta.fileId.length === 0) return;
+    try {
+      const bytes = await downloadAndDecryptChatFile(meta);
+      saveFileBytes(bytes, meta.name);
+    } catch (error) {
+      setFileNotice(error instanceof Error ? error.message : '文件下载失败');
+    }
+  }
+
   function handleRetry(message: ChatMessage) {
     const clientMsgId = message.client_msg_id;
     if (clientMsgId == null || message.send_state !== 'failed') return;
@@ -543,6 +644,49 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   useEffect(() => {
     return subscribeServerEvents((event) => {
       const eventType = event.type;
+
+      // 未读数变化（M3-NOTIFY-1）：服务端已算好"当前未读数"，直接覆盖本地值
+      if (eventType === 'notification.unread') {
+        const data = event.data as { conversation_id?: string; unread?: number } | undefined;
+        if (typeof data?.conversation_id === 'string' && typeof data.unread === 'number') {
+          const unread = data.unread;
+          setConversations((prev) =>
+            prev.map((item) => (item.id === data.conversation_id ? { ...item, unread } : item)),
+          );
+        }
+        return;
+      }
+
+      // 新消息 → 非当前会话且不是自己发的 → 系统通知（偏好/免打扰/焦点在 shouldNotify 里判断）
+      if (eventType === 'message.created') {
+        const message = (
+          event.data as { message?: { conversation_id?: string; sender_id?: string } } | undefined
+        )?.message;
+        const conversationId = message?.conversation_id;
+        const senderId = message?.sender_id;
+        const selfId = useAuthStore.getState().user?.id;
+        if (typeof conversationId !== 'string' || senderId === selfId) return;
+        if (conversationId === selectedConversationIdRef.current) return;
+        const conversation = conversationsRef.current.find((item) => item.id === conversationId);
+        const prefs = useNotificationSettings.getState();
+        const allowed = shouldNotify({
+          enabled: prefs.enabled,
+          dnd: prefs.dnd,
+          muted: conversation?.muted === true,
+          conversationId,
+          activeConversationId: selectedConversationIdRef.current,
+          windowFocused: typeof document !== 'undefined' && document.hasFocus(),
+        });
+        if (!allowed) return;
+        void showIncomingNotification({
+          title: conversation?.title ?? 'BotChat',
+          body: '收到一条新消息',
+          conversationId,
+          onClick: (id) => setSelectedConversationId(id),
+        });
+        return;
+      }
+
       if (typeof eventType !== 'string' || !eventType.startsWith('conversation.')) return;
       startSync();
       const data = event.data as { conversation_id?: string } | undefined;
@@ -641,16 +785,26 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           messages={currentMessages}
           currentUserId={user.id}
           onRetry={handleRetry}
+          onDownloadFile={(message) => void handleDownloadFile(message)}
           onLoadOlder={loadOlderMessages}
           loadingOlder={historyStatus === 'loading'}
           historyError={historyStatus === 'error'}
         />
 
         <div className="border-t border-slate-800 p-4">
+          {fileNotice !== null ? (
+            <div className="mb-2 flex items-center justify-between rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+              <span>{fileNotice}</span>
+              <button type="button" onClick={() => setFileNotice(null)} aria-label="关闭提示">
+                ✕
+              </button>
+            </div>
+          ) : null}
           <Composer
             value={draft}
             onChange={setDraft}
             onSend={handleSend}
+            onFiles={handleSendFiles}
             maxLength={2000}
             placeholder="输入消息…"
           />

@@ -97,8 +97,13 @@ class MessageService:
             reply_to_message_id=payload.reply_to_message_id,
         )
 
+        # 发送即已读：推进发送者自己的游标，避免把自己的消息算成未读
+        await self._conversations.mark_own_read(conversation_id, user.id, seq)
+
         await self._session.commit()  # 先落库，realtime 才能查到
         recipients = await self._other_member_ids(conversation_id, user.id)
+        # 未读数在同一事务/会话内算好，随事件下发（通知模块与 realtime 都不再查库）
+        unread_by_member = await self._conversations.unread_by_member(conversation_id)
         await get_event_bus().publish(
             DomainEvent(
                 event_type=EVENT_MESSAGE_CREATED,
@@ -116,6 +121,15 @@ class MessageService:
                     reply_to_message_id=message.reply_to_message_id,
                     created_at=message.created_at,
                     recipient_ids=recipients,
+                    recipient_unread={
+                        str(member_id): unread
+                        for member_id, (unread, _muted) in unread_by_member.items()
+                    },
+                    recipient_muted=[
+                        member_id
+                        for member_id, (_unread, muted) in unread_by_member.items()
+                        if muted
+                    ],
                 ),
             )
         )
@@ -158,6 +172,23 @@ class MessageService:
             latest_seq=conversation.last_seq,
             next_before_seq=next_before_seq,
         )
+
+    async def list_after_unchecked(
+        self,
+        *,
+        conversation_id: uuid.UUID,
+        after_seq: int,
+        limit: int,
+    ) -> tuple[list[MessageOut], bool]:
+        """同步专用补拉：调用方（sync）已通过 list_for_user 确认成员关系。
+
+        避免每条会话再走一次 require_member（2 次查询）——这是 sync/after
+        在会话数多时的 N+1 热点。**不得**用于普通 HTTP 接口。
+        """
+        limit = max(1, min(limit, MAX_LIMIT))
+        rows = await self._repo.list_after(conversation_id, after_seq, limit)
+        has_more = len(rows) > limit
+        return [MessageOut.model_validate(row) for row in rows[:limit]], has_more
 
     # ----------------------------------------------------------------- 已读
     async def mark_read(self, *, user: User, conversation_id: uuid.UUID, seq: int) -> ReadStateOut:

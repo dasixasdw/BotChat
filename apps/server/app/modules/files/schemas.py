@@ -31,6 +31,12 @@ class FileOut(BaseModel):
     ciphertext_sha256: str = Field(description="密文 sha256（hex），可用于客户端完整性校验")
     created_at: datetime
     expires_at: datetime | None = Field(default=None, description="服务端缓存到期时间（空=不过期）")
+    conversation_id: uuid.UUID | None = Field(
+        default=None, description="所属会话（会话内文件；独立传输为空）"
+    )
+    message_id: uuid.UUID | None = Field(
+        default=None, description="关联消息 ID（发送成功后可回填）"
+    )
 
 
 class FileUploadOut(BaseModel):
@@ -47,6 +53,12 @@ class FileListOut(BaseModel):
     items: list[FileOut]
     total_bytes: int = Field(description="已占用密文字节数")
     quota_bytes: int = Field(description="配额上限（字节）")
+
+
+class FileLinkRequest(BaseModel):
+    """把文件关联到一条消息（发送成功后回填）。"""
+
+    message_id: uuid.UUID
 
 
 class FileShareOut(BaseModel):

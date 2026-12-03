@@ -62,6 +62,8 @@ def test_settings(storage_root: Path) -> Settings:
         redis_url=None,
         jwt_secret="test-secret-0123456789-0123456789-abcdef",
         single_device_login=True,
+        # 限流默认关闭：避免用例间相互影响；限流本身由专用用例覆盖
+        rate_limit_enabled=False,
         access_token_ttl_minutes=15,
         # 每个测试用独立存储目录，避免密文缓存串场
         files_storage_root=str(storage_root),

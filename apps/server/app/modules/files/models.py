@@ -35,6 +35,8 @@ class FileObject(Base):
         Index("ix_files_owner_id_created_at", "owner_id", "created_at"),
         Index("ix_files_storage_key", "storage_key"),
         Index("ix_files_ciphertext_sha256", "ciphertext_sha256"),
+        Index("ix_files_conversation_id_created_at", "conversation_id", "created_at"),
+        Index("ix_files_message_id", "message_id"),
         UniqueConstraint("share_token_hash", name="uq_files_share_token_hash"),
     )
 
@@ -43,6 +45,22 @@ class FileObject(Base):
         Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE", name="fk_files_owner_id_users"),
         nullable=False,
+    )
+    #: 所属会话（可空：兼容独立传输/历史数据；M3-FILES-CHAT）
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "conversations.id",
+            ondelete="SET NULL",
+            name="fk_files_conversation_id_conversations",
+        ),
+        nullable=True,
+    )
+    #: 关联的消息 ID（可空；发送成功后可回填，用于把文件与消息对齐）
+    message_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("messages.id", ondelete="SET NULL", name="fk_files_message_id_messages"),
+        nullable=True,
     )
     #: 展示用文件名（明文元数据；正文本身始终是密文）
     filename: Mapped[str] = mapped_column(String(255), nullable=False)

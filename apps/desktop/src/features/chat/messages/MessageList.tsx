@@ -10,6 +10,8 @@ export interface MessageListProps {
   currentUserId: string;
   /** 重试回调，透传给消息气泡 */
   onRetry?: (message: ChatMessage) => void;
+  /** 下载文件，透传给消息气泡 */
+  onDownloadFile?: (message: ChatMessage) => void;
   /** 滚动到顶部时触发加载更早历史消息 */
   onLoadOlder?: () => void;
   /** 是否正在加载更早历史消息 */
@@ -35,6 +37,7 @@ export function MessageList({
   messages,
   currentUserId,
   onRetry,
+  onDownloadFile,
   onLoadOlder,
   loadingOlder = false,
   historyError = false,
@@ -118,6 +121,7 @@ export function MessageList({
           message={message}
           isMine={message.sender_id === currentUserId}
           onRetry={onRetry}
+          onDownloadFile={onDownloadFile}
         />
       ))}
     </div>

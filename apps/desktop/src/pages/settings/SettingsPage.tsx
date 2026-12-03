@@ -1,10 +1,11 @@
-﻿import { Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 
 import { useAuthStore } from '../../features/auth/store';
 import { useAlgorithmInitStore } from '../../features/e2ee/algorithmInit';
 import { switchAlgorithm, useE2eeStore } from '../../features/e2ee/e2eeManager';
 import { AlgorithmSettings } from '../../features/settings/AlgorithmSettings';
+import { NotificationsSettings } from '../../features/notifications/NotificationsSettings';
 import { UsageSettings } from '../../features/usage/UsageSettings';
 
 export function SettingsPage() {
@@ -53,6 +54,7 @@ export function SettingsPage() {
             PolarLAC WASM 加载失败，当前仅 ML-KEM 可用。
           </p>
         ) : null}
+        <NotificationsSettings />
         <UsageSettings />
         <p className="mt-4 text-xs text-slate-500">
           PolarLAC 为实验性、未经安全审计的实现，请谨慎使用。

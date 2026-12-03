@@ -1,4 +1,4 @@
-﻿# BotChat 开发任务清单（TODO）
+# BotChat 开发任务清单（TODO）
 
 > 面向所有贡献者的公开任务板：按 **里程碑 → 模块** 组织，每一项都可直接拆成 Issue / PR。
 > 完成一项就把 `- [ ]` 改成 `- [x]`；提交信息与 PR 描述请引用任务编号（如 `M1-MSG-2`）。
@@ -307,30 +307,30 @@
 
 **服务端**
 
-- [ ] M3-FILES-CHAT-1 数据模型：`files` 增加 `conversation_id`（可空，兼容独立传输与历史数据）与
+- [x] M3-FILES-CHAT-1 数据模型：`files` 增加 `conversation_id`（可空，兼容独立传输与历史数据）与
       `message_id`（可空，发送后回填）；消息 `kind` 扩展 `file`；新增 Alembic 迁移与索引
-- [ ] M3-FILES-CHAT-2 访问控制：下载鉴权支持「会话成员」（与 owner / 分享令牌并存），
+- [x] M3-FILES-CHAT-2 访问控制：下载鉴权支持「会话成员」（与 owner / 分享令牌并存），
       被移出成员的后续下载返回 403；非成员一律 404/403（fail-closed）
-- [ ] M3-FILES-CHAT-3 文件消息契约：`kind=file` 的消息 `content` 仍为客户端加密信封，信封内引用
+- [x] M3-FILES-CHAT-3 文件消息契约：`kind=file` 的消息 `content` 仍为客户端加密信封，信封内引用
       `file_id` + 文件名/大小/MIME；文件密钥按会话成员逐人包裹（每成员一份），服务端只存密文
-- [ ] M3-FILES-CHAT-4 接口与校验：上传时校验上传者是否为该会话成员、文件大小/配额；
+- [x] M3-FILES-CHAT-4 接口与校验：上传时校验上传者是否为该会话成员、文件大小/配额；
       `GET /files/{id}` 支持按会话成员授权；契约重新生成（OpenAPI + api-client 类型）
-- [ ] M3-FILES-CHAT-5 服务端测试：单聊成员下载、群成员下载、非成员 403、被移出后 403、
+- [x] M3-FILES-CHAT-5 服务端测试：单聊成员下载、群成员下载、非成员 403、被移出后 403、
       配额/大小超限、同一密文跨会话缓存复用
 
 **桌面端**
 
-- [ ] M3-FILES-CHAT-6 输入框「+」入口：点击弹出菜单（文件…），调用系统文件选择器（多选），
+- [x] M3-FILES-CHAT-6 输入框「+」入口：点击弹出菜单（文件…），调用系统文件选择器（多选），
       显示待发送文件列表与上传进度，支持取消/失败重试
-- [ ] M3-FILES-CHAT-7 拖拽发送：聊天消息区/输入框可拖入文件（高亮提示、多文件）；
+- [x] M3-FILES-CHAT-7 拖拽发送：聊天消息区/输入框可拖入文件（高亮提示、多文件）；
       与 Tauri `dragDropEnabled=false` 的 HTML5 拖拽方案保持一致
-- [ ] M3-FILES-CHAT-8 发送链路：本地 AES-256-GCM 加密 → 上传密文（携带 `conversation_id`）→
+- [x] M3-FILES-CHAT-8 发送链路：本地 AES-256-GCM 加密 → 上传密文（携带 `conversation_id`）→
       拉取会话成员公钥并逐人包裹文件密钥 → 发送 `kind=file` 消息；接入 outbox，断网/失败可重试
-- [ ] M3-FILES-CHAT-9 文件消息气泡：文件名/大小/图标/上传进度/发送中/失败重试；
+- [x] M3-FILES-CHAT-9 文件消息气泡：文件名/大小/图标/上传进度/发送中/失败重试；
       点击下载 → 校验 sha256 → 解密 → 保存（WebView 下载）；单聊与群聊复用同一组件
-- [ ] M3-FILES-CHAT-10 成员变化处理：发送时按当前成员包裹；被移出成员不能下载新文件；
+- [x] M3-FILES-CHAT-10 成员变化处理：发送时按当前成员包裹；被移出成员不能下载新文件；
       新成员看不到历史文件的解密密钥（需在 UI 提示「加入前的文件不可解密」）
-- [ ] M3-FILES-CHAT-11 客户端测试：加号选择/拖拽、多文件、进度与失败、多接收者信封、
+- [x] M3-FILES-CHAT-11 客户端测试：加号选择/拖拽、多文件、进度与失败、多接收者信封、
       群聊发送/接收/下载、被移出后下载失败
 
 **验收**：在单聊和群聊中，拖入文件或点「+」选择文件即可发送；对方收到文件气泡后可下载并解密；
@@ -338,11 +338,19 @@
 
 **非目标（后续）**：图片/视频缩略图与预览、断点续传、病毒扫描、发送前压缩。
 
-### M3-NOTIFY · 通知（⬜）
+### M3-NOTIFY · 通知（🚧 主链路完成：未读聚合 + 系统通知 + 窗口角标，2026-12-03）
 
-- [ ] M3-NOTIFY-1 未读聚合接口与 `notification.*` 事件
-- [ ] M3-NOTIFY-2 桌面系统通知（Tauri notification 插件）+ 免打扰/静音生效
+- [x] M3-NOTIFY-1 未读聚合接口与 `notification.*` 事件
+      `GET /notifications/summary` 返回总未读 / 免打扰未读 / 逐会话未读；
+      消息入库时随领域事件下发 `notification.unread`（未读数已算好，realtime 回调不查库）；
+      顺带修「发送即已读」——发送者不再把自己发的消息算成未读
+- [x] M3-NOTIFY-2 桌面系统通知（Tauri notification 插件）+ 免打扰/静音生效
+      `@tauri-apps/plugin-notification`（WebView2 无 Web Notification API）+ 浏览器 `Notification` 兜底；
+      设置页新增通知开关与免打扰；会话静音 / 当前会话 / 窗口聚焦时不弹
 - [ ] M3-NOTIFY-3 托盘未读角标与点击跳转
+      已做：窗口标题角标（`(3) BotChat`）+ 通知点击跳转会话（Tauri `onAction` / 浏览器回调）；
+      **未做**：系统托盘图标角标（需要 tauri `tray-icon` 特性 + 图标资源 + Rust 侧代码）；
+      通知插件的 Rust 侧已由维护者补跑 `cargo check` 验证通过
 
 ### M3-USAGE · 用量与配额（✅ 2026-12-03）
 
@@ -360,10 +368,10 @@
 
 ### M3-OPS · 限流、审计与 outbox（⬜）
 
-- [ ] M3-OPS-1 REST/WS 限流（Redis 令牌桶，降级内存）与 `429` 契约
+- [x] M3-OPS-1 REST/WS 限流（Redis 令牌桶，降级内存）与 `429` 契约
 - [ ] M3-OPS-2 审计日志（登录、Bot 配置、消息撤回等敏感操作）
 - [ ] M3-OPS-3 outbox/事件可靠性：投递失败重试与死信记录
-- [ ] M3-OPS-4 测试：限流边界、审计字段完整性
+- [ ] M3-OPS-4 测试：限流边界、审计字段完整性（限流边界已覆盖；审计待 OPS-2）
 
 ### M3-RELEASE · 自动更新与发布（⬜）
 
@@ -583,3 +591,50 @@
 测试：新增 17 个前端用例（权限矩阵 7、成员面板 5、建群 3、群发加密 2），
 `apps/desktop` 276 passed；`typecheck` / `eslint` / `contracts:check` 全通过。
 
+---
+
+## 实现记录 · 2026-12-03（M3-FILES-CHAT 会话内文件传输）
+
+**服务端**
+- `files` 表新增 `conversation_id` / `message_id`（迁移 `20261203_1200_files_chat`，含外键与索引）；
+- 上传支持 `conversation_id`：非会话成员 403（fail-closed）；
+- **下载鉴权跟随会话成员**：会话内文件只有活跃成员可下载，被移出/主动退群后 403（上传者本人也失去权限）；
+  独立传输（无 conversation_id）保持"仅上传者 + 分享令牌"；
+- 新增 `POST /files/{id}/link`：发送成功后回填 `message_id`（仅上传者、同会话、不可重复）；
+- `MessageKind` 增加 `file`；契约与 api-client 类型已重新生成。
+
+**桌面端**
+- 新增 `features/files/chatFile.ts`：本地 AES-256-GCM 加密文件 → 上传密文（带 conversation_id）→
+  把 `file_id` + 名称/大小/MIME + 文件密钥放进**消息信封内 JSON** → 按会话成员逐人加密发送；
+  接收侧：解密信封 → 下载密文 → 校验 sha256 → 用文件密钥解密 → 保存；
+- 输入框「+」入口（多选）与**拖拽发送**（高亮提示、多文件）；
+- 文件消息气泡：文件名/体积/图标/发送中/失败/下载按钮；文件消息失败不提供文本重试（需重新选择文件）；
+- `ChatPage`：文件发送链（乐观气泡 → 上传 → 加密 → outbox，断网可重试）、下载解密保存、错误提示条；
+  解密失败提示补充"可能缺少密钥：如加入群聊前的消息"。
+
+**测试**
+- 服务端 8 例：成员上传/下载、非成员 403、被移出后 403、退出后失去自己文件、link 校验、跨会话密文缓存复用、独立传输保持原行为；
+- 前端 10 例：加密上传/g载荷解析/下载解密/sha 校验、加号多选、拖拽、文件气泡与失败态。
+- 汇总：后端 **123 passed**、前端 **286 passed**；ruff / mypy / eslint / tsc / contracts:check 全通过。
+
+---
+
+## 实现记录 · 2026-12-03（服务端优化批次 1：限流 + sync N+1）
+
+**M3-OPS-1 限流**
+- 新增 `app/core/ratelimit.py`：Redis（INCR+EXPIRE，多实例一致）与内存滑动窗口（无 Redis 降级）；
+  限流器异常 **fail-open**，不阻断业务请求；
+- `RateLimitMiddleware`：认证类接口（login/register/refresh）阈值更严格；健康检查/文档豁免；
+  以「token 哈希」或「IP」为标识（不解析 JWT、不存原始 token）；
+- 超限返回 `429 + Retry-After + X-RateLimit-Limit/Remaining`，错误码沿用 `RATE_LIMITED`；
+- 配置：`rate_limit_enabled / window_seconds / requests / auth_requests`。
+
+**sync/after N+1 优化**
+- 原实现每条会话 `messages.list_page` → 内部 `require_member`（2 次查询）+ 消息查询 = **3 次/会话**；
+- 新增 `MessageService.list_after_unchecked`（仅 sync 使用，成员关系由 `list_for_user` 一次性确认），
+  每会话降为 **1 次查询**；
+- 回归测试 `tests/integration/test_sync_queries.py`：SQL 事件统计 SELECT 数量，
+  断言「会话数 + 固定开销」预算，并校验返回内容一致。
+
+**测试**：新增 14 例（限流单测 7 + 中间件 5 + sync 查询数 2）；后端 137 passed；
+ruff / mypy / contracts:check 全通过。

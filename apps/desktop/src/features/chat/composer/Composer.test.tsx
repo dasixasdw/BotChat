@@ -81,3 +81,46 @@ describe('Composer', () => {
     expect(onSend).toHaveBeenCalledWith('你好');
   });
 });
+
+describe('Composer：文件入口（M3-FILES-CHAT-6/7）', () => {
+  it('「+」选择文件后回调 onFiles（支持多选）', () => {
+    const onFiles = vi.fn();
+    render(
+      <Composer value="" onChange={() => undefined} onSend={() => undefined} onFiles={onFiles} />,
+    );
+
+    const input = screen.getByTestId('composer-file-input') as HTMLInputElement;
+    const files = [new File(['a'], 'a.txt', { type: 'text/plain' }), new File(['b'], 'b.png', { type: 'image/png' })];
+    fireEvent.change(input, { target: { files } });
+
+    expect(onFiles).toHaveBeenCalledTimes(1);
+    const picked = (onFiles.mock.calls[0] as unknown as [File[]])[0];
+    expect(picked).toHaveLength(2);
+  });
+
+  it('拖入文件触发 onFiles 并高亮', () => {
+    const onFiles = vi.fn();
+    const { container } = render(
+      <Composer value="" onChange={() => undefined} onSend={() => undefined} onFiles={onFiles} />,
+    );
+    const dropzone = container.firstElementChild as HTMLElement;
+    expect(dropzone).toBeTruthy();
+
+    fireEvent.dragOver(dropzone, { dataTransfer: { types: ['Files'], files: [] } });
+    expect(dropzone.getAttribute('data-dragging')).toBe('true');
+
+    const file = new File(['hello'], 'hello.txt', { type: 'text/plain' });
+    fireEvent.drop(dropzone, { dataTransfer: { files: [file] } });
+
+    expect(onFiles).toHaveBeenCalledTimes(1);
+    const dropped = (onFiles.mock.calls[0] as unknown as [File[]])[0];
+    expect(dropped[0]?.name).toBe('hello.txt');
+    expect(dropzone.getAttribute('data-dragging')).toBe('false');
+  });
+
+  it('未传 onFiles 时不渲染文件入口', () => {
+    render(<Composer value="" onChange={() => undefined} onSend={() => undefined} />);
+    expect(screen.queryByTestId('composer-file-input')).toBeNull();
+  });
+});
+

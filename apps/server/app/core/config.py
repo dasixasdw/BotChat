@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     files_retention_days: int = Field(default=0, ge=0)
 
     # --- 用量与配额（M3-USAGE） ---
-    #: 每用户每月可消耗的 AI token 上限（自然月 UTC）；0 表示不限制
+    #: 每用户每月可消耗的 AI token 上限（UTC 自然月）；0 表示不限制
     usage_monthly_token_quota: int = Field(default=1_000_000, ge=0)
 
     # --- 实时通信 ---
@@ -98,6 +98,14 @@ class Settings(BaseSettings):
     sync_max_total_messages: int = 300
     #: 会话数超过该值时 /sync/after 要求全量重建（M1 单机规模）
     sync_max_conversations: int = 200
+
+    # --- 限流（M3-OPS-1；阈值 0 表示该分类不限制） ---
+    rate_limit_enabled: bool = True
+    rate_limit_window_seconds: int = Field(default=60, ge=1)
+    #: 单标识（用户/Token 或 IP）每窗口的常规 API 请求上限
+    rate_limit_requests: int = Field(default=300, ge=0)
+    #: 认证类接口（登录/注册/刷新）更严格的阈值
+    rate_limit_auth_requests: int = Field(default=20, ge=0)
 
     # --- 日志 ---
     log_level: str = "INFO"
@@ -165,4 +173,3 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """进程级单例配置。测试中通过显式传入 Settings 覆盖。"""
     return Settings()
-

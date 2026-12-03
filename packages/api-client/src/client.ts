@@ -41,6 +41,8 @@ export interface UploadFileInput {
   sha256: string;
   contentType?: string | null;
   data: Uint8Array | ArrayBuffer;
+  /** 所属会话（会话内文件；独立传输不传）。 */
+  conversationId?: string;
 }
 
 /** 下载结果：密文 + 服务端摘要/文件名响应头。 */
@@ -449,6 +451,9 @@ export class ApiClient {
     if (input.contentType !== undefined && input.contentType !== null) {
       search.set('content_type', input.contentType);
     }
+    if (input.conversationId !== undefined && input.conversationId.length > 0) {
+      search.set('conversation_id', input.conversationId);
+    }
     const response = await this.execute(`/api/v1/files?${search.toString()}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
@@ -464,6 +469,14 @@ export class ApiClient {
   }
 
   /** 下载文件密文；`share` 为分享令牌（本人下载可省略）。 */
+  /** 把文件关联到消息（发送成功后回填 message_id，可空操作）。 */
+  linkFile(fileId: string, messageId: string): Promise<FileOut> {
+    return this.request<FileOut>(`/api/v1/files/${fileId}/link`, {
+      method: 'POST',
+      body: { message_id: messageId },
+    });
+  }
+
   async downloadFile(
     fileId: string,
     options: { share?: string | null } = {},

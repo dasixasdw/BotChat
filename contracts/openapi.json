@@ -347,6 +347,34 @@
         "title": "ConversationOut",
         "type": "object"
       },
+      "ConversationUnreadOut": {
+        "description": "单个会话的未读摘要（只返回有未读的会话）。",
+        "properties": {
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "muted": {
+            "description": "是否免打扰（免打扰会话仍计入未读，但不弹通知）",
+            "title": "Muted",
+            "type": "boolean"
+          },
+          "unread": {
+            "description": "该会话未读条数",
+            "minimum": 0.0,
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "unread",
+          "muted"
+        ],
+        "title": "ConversationUnreadOut",
+        "type": "object"
+      },
       "ConversationUpdateRequest": {
         "description": "会话偏好更新（当前登录用户的成员维度）。",
         "properties": {
@@ -417,6 +445,21 @@
         "title": "ConversationUpdateRequest",
         "type": "object"
       },
+      "FileLinkRequest": {
+        "description": "把文件关联到一条消息（发送成功后回填）。",
+        "properties": {
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id"
+        ],
+        "title": "FileLinkRequest",
+        "type": "object"
+      },
       "FileListOut": {
         "description": "当前用户的文件列表与配额用量。",
         "properties": {
@@ -458,6 +501,19 @@
             "title": "Content Type",
             "type": "string"
           },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "所属会话（会话内文件；独立传输为空）",
+            "title": "Conversation Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -484,6 +540,19 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "关联消息 ID（发送成功后可回填）",
+            "title": "Message Id"
           },
           "owner_id": {
             "format": "uuid",
@@ -882,7 +951,8 @@
             "default": "text",
             "enum": [
               "text",
-              "system"
+              "system",
+              "file"
             ],
             "title": "Kind",
             "type": "string"
@@ -905,6 +975,44 @@
           "content"
         ],
         "title": "MessageSendRequest",
+        "type": "object"
+      },
+      "NotificationSummaryOut": {
+        "description": "未读聚合：桌面端冷启动 / 重连后用它对齐角标与通知。",
+        "properties": {
+          "conversations": {
+            "description": "有未读的会话，按未读数降序",
+            "items": {
+              "$ref": "#/components/schemas/ConversationUnreadOut"
+            },
+            "title": "Conversations",
+            "type": "array"
+          },
+          "muted_unread": {
+            "description": "其中来自免打扰会话的未读数",
+            "minimum": 0.0,
+            "title": "Muted Unread",
+            "type": "integer"
+          },
+          "server_time": {
+            "description": "服务端时间，客户端据此校正本地时钟",
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "total_unread": {
+            "description": "所有会话未读总数（不含免打扰过滤）",
+            "minimum": 0.0,
+            "title": "Total Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_unread",
+          "muted_unread",
+          "server_time"
+        ],
+        "title": "NotificationSummaryOut",
         "type": "object"
       },
       "PublicKeyOut": {
@@ -2371,6 +2479,25 @@
               "description": "原始 MIME（元数据，可空）",
               "title": "Content Type"
             }
+          },
+          {
+            "description": "所属会话（会话内文件必填；独立传输不传）",
+            "in": "query",
+            "name": "conversation_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "所属会话（会话内文件必填；独立传输不传）",
+              "title": "Conversation Id"
+            }
           }
         ],
         "requestBody": {
@@ -2520,6 +2647,66 @@
           }
         ],
         "summary": "下载文件密文（所有者或分享令牌）",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/{file_id}/link": {
+      "post": {
+        "operationId": "link_file_api_v1_files__file_id__link_post",
+        "parameters": [
+          {
+            "description": "文件 ID",
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "description": "文件 ID",
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "把文件关联到消息（发送成功后回填 message_id）",
         "tags": [
           "files"
         ]
@@ -2763,6 +2950,32 @@
         "summary": "撤回消息（清空密文正文，仅发送者在时限内可撤回）",
         "tags": [
           "messages"
+        ]
+      }
+    },
+    "/api/v1/notifications/summary": {
+      "get": {
+        "operationId": "get_summary_api_v1_notifications_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "未读聚合（会话角标 / 系统通知用）",
+        "tags": [
+          "notifications"
         ]
       }
     },
