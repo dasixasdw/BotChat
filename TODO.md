@@ -283,13 +283,13 @@
 **客户端接入（待开发）**：服务端接口与契约已就绪，桌面端目前只能显示群会话、不能建群/管理成员，
 且 `features/e2ee/messageEncryption.ts` 仍是单聊实现（群会话发消息会报「不是单聊」）。
 
-- [ ] M3-GROUP-C1 群发加密：发送时拉取会话全部成员 → 逐个取公钥 → 多接收者信封
+- [x] M3-GROUP-C1 群发加密：发送时拉取会话全部成员 → 逐个取公钥 → 多接收者信封
       （`E2eeClient.encrypt` 的 keys 含自己与每位成员）；移除 `getPeerUserId` 的单聊限制，
       保留公钥缓存与断网降级；补多成员信封/成员变更后的加解密测试
-- [ ] M3-GROUP-C2 群管理 UI：`NewConversationDialog` 增加「群聊」模式（群名 + 多选成员）；
+- [x] M3-GROUP-C2 群管理 UI：`NewConversationDialog` 增加「群聊」模式（群名 + 多选成员）；
       会话详情支持成员列表、邀请、移除、设/撤管理员、改群名/公告、退群（按角色禁用按钮）；
       接入 `PATCH/DELETE /conversations/{id}` 与成员接口
-- [ ] M3-GROUP-C3 成员事件：订阅 `conversation.member.joined/left/removed/role_changed` 与
+- [x] M3-GROUP-C3 成员事件：订阅 `conversation.member.joined/left/removed/role_changed` 与
       `conversation.updated`，刷新成员列表、群标题/公告、当前会话可用性（被移出后禁用输入）
 - **验收**：客户端可建群、拉人、发群消息且全员可解密；被移除者失去访问；群名/公告/成员变化实时生效。
 
@@ -547,3 +547,30 @@
 
 验证：`pytest` 115 passed（新增存储自检 2 个）；`ruff` / `mypy(72 files)` 通过；
 `docker compose config` 解析通过（卷/环境变量生效）；镜像运行链路由 CI 的 `server-image` job 覆盖。
+
+---
+
+## 实现记录 · 2026-12-03（M3-GROUP 客户端：成员事件管理与权限管理）
+
+- **M3-GROUP-C1 群发加密**：`features/e2ee/messageEncryption.ts` 由"只支持单聊"改为
+  **按会话成员多接收者**：`getConversationRecipientIds()` 拉取未退出成员 →
+  `resolveRecipients()` 逐个取公钥 → `encryptForRecipients()`。
+  `E2eeClient.encrypt` 会自动把发送者本人加入接收者，保证能解自己的历史消息；
+  单聊路径保留离线公钥缓存回退（群聊暂无离线缓存，断网发送会明确报错）。
+- **M3-GROUP-C2 群管理 UI**：
+  - `NewConversationDialog` 增加「单聊 / 群聊」模式；群聊模式支持群名 + 搜索多选成员。
+  - 新增 `features/chat/members/MemberListDialog.tsx`：成员列表（昵称/角色徽章/群公告）、
+    邀请成员、移除成员、设为/取消管理员、退出群聊，全部按权限矩阵门控。
+  - 新增 `InviteMembersDialog.tsx`：搜索 + 多选 + 提交邀请。
+  - `ChatPage` 增加会话标题栏（「当前会话：xxx」+ 群聊「成员」入口）。
+- **M3-GROUP-C3 成员事件**：
+  - `client-core` 未处理的服务端事件通过 `runtimeManager.subscribeServerEvents()` 分发；
+  - `ChatPage` 订阅 `conversation.*`（member.joined/left/removed/role_changed/updated），
+    收到后重新同步会话列表，并在成员面板打开时刷新面板数据。
+- **权限管理（客户端镜像）**：新增 `features/chat/permissions.ts`，与后端 `core/authz.py`
+  一一对应（owner/admin/member/bot × 10 个动作，fail-closed）；**服务端仍是唯一裁决点**。
+- **API 客户端**：新增 `getConversation` / `updateConversation` / `addMembers` /
+  `removeMember` / `updateMemberRole`。
+
+测试：新增 17 个前端用例（权限矩阵 7、成员面板 5、建群 3、群发加密 2），
+`apps/desktop` 276 passed；`typecheck` / `eslint` / `contracts:check` 全通过。

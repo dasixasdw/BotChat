@@ -1,4 +1,4 @@
-import type { UserOut } from '@botchat/api-client';
+import type { ConversationOut, UserOut } from '@botchat/api-client';
 import type { CipherEnvelopeV2 } from '@botchat/crypto';
 import type { MessageAck, OutboxMessageInput, SyncEngine, SyncMessage } from '@botchat/client-core';
 import { createClientId } from '@botchat/shared';
@@ -19,6 +19,7 @@ import { NewConversationDialog } from '../../features/chat/conversations/NewConv
 import { sortConversations } from '../../features/chat/conversations/conversationSort';
 import type { ConversationLoadStatus } from '../../features/chat/conversations/mockConversations';
 import type { ConversationSummary } from '../../features/chat/conversations/types';
+import { MemberListDialog } from '../../features/chat/members/MemberListDialog';
 import { MessageList } from '../../features/chat/messages/MessageList';
 import {
   ackMessage,
@@ -49,6 +50,7 @@ import {
   retryOutboxMessage,
   startRuntime,
   stopRuntime,
+  subscribeServerEvents,
   useRuntimeStore,
 } from '../../features/chat/connection/runtimeManager';
 import {
@@ -135,6 +137,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   const [conversationStatus, setConversationStatus] = useState<ConversationLoadStatus>('loading');
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showNewConversation, setShowNewConversation] = useState(false);
+  const [memberDialog, setMemberDialog] = useState<ConversationOut | null>(null);
   const runtimeStatus = useRuntimeStore((state) => state.status);
   const e2eeStatus = useE2eeStore((state) => state.status);
   const retryingRef = useRef<Set<string>>(new Set());
@@ -536,10 +539,41 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     startSync();
   }
 
+  // 群成员/群资料事件：重新同步会话列表；若成员面板正开着，刷新面板数据。
+  useEffect(() => {
+    return subscribeServerEvents((event) => {
+      const eventType = event.type;
+      if (typeof eventType !== 'string' || !eventType.startsWith('conversation.')) return;
+      startSync();
+      const data = event.data as { conversation_id?: string } | undefined;
+      const conversationId = data?.conversation_id;
+      if (conversationId === undefined) return;
+      void apiClient
+        .getConversation(conversationId)
+        .then((detail) => {
+          setMemberDialog((prev) => (prev !== null && prev.id === conversationId ? detail : prev));
+        })
+        .catch(() => undefined);
+    });
+  }, [startSync]);
+
   function handleConversationCreated(summary: ConversationSummary) {
     setConversations((prev) => upsertConversation(prev, summary));
     setSelectedConversationId(summary.id);
     setShowNewConversation(false);
+  }
+
+  const activeConversation =
+    conversations.find((conversation) => conversation.id === selectedConversationId) ?? null;
+
+  async function openMemberDialog() {
+    if (selectedConversationId === null) return;
+    try {
+      const detail = await apiClient.getConversation(selectedConversationId);
+      setMemberDialog(detail);
+    } catch {
+      // 拉取失败时保持关闭；用户可稍后重试
+    }
   }
 
   const currentMessages = getMessagesForConversation(messagesByConversation, selectedConversationId);
@@ -580,6 +614,29 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           </div>
         </header>
 
+        {activeConversation !== null ? (
+          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/40 px-6 py-3">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-slate-100">
+                当前会话：{activeConversation.title}
+              </p>
+              <p className="text-xs text-slate-500">
+                {activeConversation.type === 'group' ? '群聊会话' : '单聊会话'}
+                {activeConversation.unread > 0 ? ` · ${activeConversation.unread} 条未读` : ''}
+              </p>
+            </div>
+            {activeConversation.type === 'group' ? (
+              <Button
+                variant="ghost"
+                className="px-3 py-1 text-xs"
+                onClick={() => void openMemberDialog()}
+              >
+                成员
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
         <MessageList
           messages={currentMessages}
           currentUserId={user.id}
@@ -603,6 +660,17 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
         <NewConversationDialog
           onCreated={handleConversationCreated}
           onClose={() => setShowNewConversation(false)}
+        />
+      ) : null}
+      {memberDialog !== null ? (
+        <MemberListDialog
+          conversationId={memberDialog.id}
+          currentUserId={user.id}
+          myRole={memberDialog.my_role}
+          title={memberDialog.title}
+          announcement={memberDialog.announcement}
+          onClose={() => setMemberDialog(null)}
+          onChanged={() => startSync()}
         />
       ) : null}
     </div>

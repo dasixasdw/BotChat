@@ -38,6 +38,27 @@ export async function getPeerUserId(
 }
 
 /**
+ * 取会话内除自己外的用户成员（未退出）。
+ *
+ * 群聊会返回多个 ID —— 发送时逐个取公钥，形成多接收者信封（M3-GROUP-C1）。
+ */
+export async function getConversationRecipientIds(
+  conversationId: string,
+  currentUserId: string,
+): Promise<string[]> {
+  const members = await apiClient.listMembers(conversationId);
+  return [
+    ...new Set(
+      members
+        .filter((member) => member.principal_type === 'user')
+        .filter((member) => member.left_at === null || member.left_at === undefined)
+        .map((member) => member.principal_id)
+        .filter((userId) => userId !== currentUserId),
+    ),
+  ];
+}
+
+/**
  * 加密明文（解析会话对方 → 取公钥 → 加密），返回可直接入队/发送的 CipherEnvelopeV2。
  * 在线优先实时获取；网络错误时回退使用本地非敏感公钥缓存（无缓存则明确失败）。
  */
@@ -47,11 +68,8 @@ export async function encryptMessageForSend(
   currentUserId: string,
 ): Promise<CipherEnvelopeV2> {
   try {
-    const peerUserId = await getPeerUserId(conversationId, currentUserId);
-    const publicKey = await apiClient.getPublicKey(peerUserId);
-    const envelope = await encryptForPeer(plaintext, peerUserId, currentUserId, publicKey.public_key);
-    savePeerKey(currentUserId, conversationId, peerUserId, publicKey.public_key);
-    return envelope;
+    const recipients = await resolveRecipients(conversationId, currentUserId);
+    return await encryptForRecipients(plaintext, recipients, currentUserId);
   } catch (error) {
     // 非网络错误（401/403/无效公钥/格式错误）不当作断网处理，直接抛给上层。
     if (!(error instanceof ApiError) || error.retryable !== true) throw error;
@@ -62,6 +80,41 @@ export async function encryptMessageForSend(
     }
     return encryptForPeer(plaintext, cached.peerUserId, currentUserId, cached.publicKeyBundle);
   }
+}
+
+/**
+ * 拉取会话成员的接收者公钥列表（服务端在线获取）。
+ * 单聊时顺带写入离线公钥缓存，供断网发送回退。
+ */
+export async function resolveRecipients(
+  conversationId: string,
+  currentUserId: string,
+): Promise<{ userId: string; publicKeyBundle: string }[]> {
+  const recipientIds = await getConversationRecipientIds(conversationId, currentUserId);
+  if (recipientIds.length === 0) {
+    throw new E2eeMessageError('会话中没有其他成员', 'PEER_NOT_FOUND');
+  }
+  const recipients: { userId: string; publicKeyBundle: string }[] = [];
+  for (const userId of recipientIds) {
+    const publicKey = await apiClient.getPublicKey(userId);
+    recipients.push({ userId, publicKeyBundle: publicKey.public_key });
+    if (recipientIds.length === 1) {
+      // 仅单聊缓存（缓存结构是"每会话一个对方公钥"）
+      savePeerKey(currentUserId, conversationId, userId, publicKey.public_key);
+    }
+  }
+  return recipients;
+}
+
+/** 用当前算法对一组接收者加密（E2eeClient 会自动把发送者本人也加入接收者）。 */
+export async function encryptForRecipients(
+  plaintext: string,
+  recipients: { userId: string; publicKeyBundle: string }[],
+  currentUserId: string,
+): Promise<CipherEnvelopeV2> {
+  const client = getE2eeClient(currentUserId);
+  if (client === null) throw new E2eeMessageError('E2EE 尚未初始化', 'E2EE_NOT_READY');
+  return client.encrypt(plaintext, recipients);
 }
 
 /** 获取对方公钥并加密明文；传入 publicKeyBundle 时不再发起公钥请求。 */
@@ -88,8 +141,11 @@ export interface SendEncryptedOptions {
 export async function sendEncryptedMessage(
   options: SendEncryptedOptions,
 ): Promise<MessageOut> {
-  const peerUserId = await getPeerUserId(options.conversationId, options.currentUserId);
-  const envelope = await encryptForPeer(options.plaintext, peerUserId, options.currentUserId);
+  const envelope = await encryptMessageForSend(
+    options.plaintext,
+    options.conversationId,
+    options.currentUserId,
+  );
   return apiClient.sendMessage(options.conversationId, {
     client_msg_id: options.clientMsgId,
     kind: 'text',
