@@ -38,8 +38,10 @@ def month_period(now: datetime | None = None) -> tuple[datetime, datetime]:
     """返回当前 UTC 自然月的 `[start, end)`。"""
     current = now or datetime.now(UTC)
     start = datetime(current.year, current.month, 1, tzinfo=UTC)
-    end = datetime(current.year + 1, 1, 1, tzinfo=UTC) if current.month == 12 else datetime(
-        current.year, current.month + 1, 1, tzinfo=UTC
+    end = (
+        datetime(current.year + 1, 1, 1, tzinfo=UTC)
+        if current.month == 12
+        else datetime(current.year, current.month + 1, 1, tzinfo=UTC)
     )
     return start, end
 

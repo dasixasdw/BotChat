@@ -81,9 +81,7 @@ class UsageRepository:
             statement = statement.where(UsageRecord.bot_id == bot_id)
         if conversation_id is not None:
             statement = statement.where(UsageRecord.conversation_id == conversation_id)
-        statement = (
-            statement.order_by(UsageRecord.created_at.desc()).limit(limit).offset(offset)
-        )
+        statement = statement.order_by(UsageRecord.created_at.desc()).limit(limit).offset(offset)
         return list((await self._session.execute(statement)).scalars().all())
 
     async def count_records(
@@ -94,8 +92,8 @@ class UsageRepository:
         bot_id: uuid.UUID | None = None,
         conversation_id: uuid.UUID | None = None,
     ) -> int:
-        statement = select(func.count()).select_from(UsageRecord).where(
-            UsageRecord.user_id == user_id
+        statement = (
+            select(func.count()).select_from(UsageRecord).where(UsageRecord.user_id == user_id)
         )
         if since is not None:
             statement = statement.where(UsageRecord.created_at >= since)

@@ -113,9 +113,7 @@ async def test_record_updates_summary_and_records(app: Any, client: AsyncClient)
     assert first["total_tokens"] == 250
     assert first["provider"] == "deepseek"
 
-    filtered = await client.get(
-        f"{API}/usage/records?bot_id={bot_id}", headers=alice["headers"]
-    )
+    filtered = await client.get(f"{API}/usage/records?bot_id={bot_id}", headers=alice["headers"])
     assert filtered.json()["total"] == 1
 
     by_conversation = await client.get(
@@ -175,4 +173,3 @@ async def test_record_rejects_invalid_tokens(app: Any, client: AsyncClient) -> N
     with pytest.raises(AppError) as zero:
         await _record(app, alice["user"]["id"], prompt_tokens=0, completion_tokens=0)
     assert zero.value.code == "VALIDATION_ERROR"
-
