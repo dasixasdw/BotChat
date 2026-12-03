@@ -30,6 +30,7 @@ from app.modules.realtime.protocol import (
     build_message_object,
     dump,
     message_created_event,
+    notification_unread_event,
     receipt_read_event,
 )
 
@@ -70,6 +71,17 @@ async def _on_message_created(event: DomainEvent) -> None:
         recipients=len(payload.recipient_ids),
         delivered=delivered,
     )
+
+    # 未读数变化（M3-NOTIFY）：所有接收者都要收到，免打扰会话也需要更新角标；
+    # 是否弹系统通知由客户端结合 `muted` / 偏好判断。未读数已随事件算好，无需查库。
+    for member_id in payload.recipient_ids:
+        unread = payload.recipient_unread.get(str(member_id))
+        if unread is None or unread <= 0:
+            continue
+        await get_connection_manager().send_to_user(
+            member_id,
+            dump(notification_unread_event(conversation_id=payload.conversation_id, unread=unread)),
+        )
 
 
 async def _on_message_read(event: DomainEvent) -> None:

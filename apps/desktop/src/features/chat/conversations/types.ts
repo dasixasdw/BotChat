@@ -22,5 +22,8 @@ export interface ConversationSummary {
   last_seq: number;
   unread: number;
   pinned: boolean;
+  /** 是否免打扰（免打扰会话不弹系统通知，但仍计入未读）。 */
+  muted?: boolean;
   last_message_is_mine: boolean;
 }
+

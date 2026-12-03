@@ -318,6 +318,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 未读聚合（会话角标 / 系统通知用） */
+        get: operations["get_summary_api_v1_notifications_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sync/after": {
         parameters: {
             query?: never;
@@ -623,6 +640,27 @@ export interface components {
             updated_at: string;
         };
         /**
+         * ConversationUnreadOut
+         * @description 单个会话的未读摘要（只返回有未读的会话）。
+         */
+        ConversationUnreadOut: {
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Muted
+             * @description 是否免打扰（免打扰会话仍计入未读，但不弹通知）
+             */
+            muted: boolean;
+            /**
+             * Unread
+             * @description 该会话未读条数
+             */
+            unread: number;
+        };
+        /**
          * ConversationUpdateRequest
          * @description 会话偏好更新（当前登录用户的成员维度）。
          */
@@ -923,6 +961,33 @@ export interface components {
              * @description 引用回复的消息 ID
              */
             reply_to_message_id?: string | null;
+        };
+        /**
+         * NotificationSummaryOut
+         * @description 未读聚合：桌面端冷启动 / 重连后用它对齐角标与通知。
+         */
+        NotificationSummaryOut: {
+            /**
+             * Conversations
+             * @description 有未读的会话，按未读数降序
+             */
+            conversations?: components["schemas"]["ConversationUnreadOut"][];
+            /**
+             * Muted Unread
+             * @description 其中来自免打扰会话的未读数
+             */
+            muted_unread: number;
+            /**
+             * Server Time
+             * Format: date-time
+             * @description 服务端时间，客户端据此校正本地时钟
+             */
+            server_time: string;
+            /**
+             * Total Unread
+             * @description 所有会话未读总数（不含免打扰过滤）
+             */
+            total_unread: number;
         };
         /**
          * PublicKeyOut
@@ -1967,6 +2032,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_v1_notifications_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSummaryOut"];
                 };
             };
         };

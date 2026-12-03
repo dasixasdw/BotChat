@@ -338,11 +338,19 @@
 
 **非目标（后续）**：图片/视频缩略图与预览、断点续传、病毒扫描、发送前压缩。
 
-### M3-NOTIFY · 通知（⬜）
+### M3-NOTIFY · 通知（🚧 主链路完成：未读聚合 + 系统通知 + 窗口角标，2026-12-03）
 
-- [ ] M3-NOTIFY-1 未读聚合接口与 `notification.*` 事件
-- [ ] M3-NOTIFY-2 桌面系统通知（Tauri notification 插件）+ 免打扰/静音生效
+- [x] M3-NOTIFY-1 未读聚合接口与 `notification.*` 事件
+      `GET /notifications/summary` 返回总未读 / 免打扰未读 / 逐会话未读；
+      消息入库时随领域事件下发 `notification.unread`（未读数已算好，realtime 回调不查库）；
+      顺带修「发送即已读」——发送者不再把自己发的消息算成未读
+- [x] M3-NOTIFY-2 桌面系统通知（Tauri notification 插件）+ 免打扰/静音生效
+      `@tauri-apps/plugin-notification`（WebView2 无 Web Notification API）+ 浏览器 `Notification` 兜底；
+      设置页新增通知开关与免打扰；会话静音 / 当前会话 / 窗口聚焦时不弹
 - [ ] M3-NOTIFY-3 托盘未读角标与点击跳转
+      已做：窗口标题角标（`(3) BotChat`）+ 通知点击跳转会话（Tauri `onAction` / 浏览器回调）；
+      **未做**：系统托盘图标角标（需要 tauri `tray-icon` 特性 + 图标资源 + Rust 侧代码）；
+      通知插件的 Rust 侧已由维护者补跑 `cargo check` 验证通过
 
 ### M3-USAGE · 用量与配额（⬜）
 

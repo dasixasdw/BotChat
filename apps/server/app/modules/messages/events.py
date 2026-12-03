@@ -36,6 +36,11 @@ class MessageCreatedPayload(BaseModel):
     created_at: datetime
     #: 需要投递的成员（不含发送者），由 realtime 决定在线推送 / 离线留存
     recipient_ids: list[uuid.UUID] = Field(default_factory=list)
+    #: 各成员在本条消息入库后的未读数（用户 ID → 未读条数）：通知事件直接用它，
+    #: 避免 realtime 在已提交事务的事件回调里再开一次查询。
+    recipient_unread: dict[str, int] = Field(default_factory=dict)
+    #: 处于免打扰状态的成员（这些成员仍然收到消息，但不弹系统通知）
+    recipient_muted: list[uuid.UUID] = Field(default_factory=list)
 
 
 class MessageReadPayload(BaseModel):
