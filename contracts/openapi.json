@@ -32,6 +32,33 @@
         "title": "Body_mark_read_api_v1_conversations__conversation_id__read_post",
         "type": "object"
       },
+      "BotUsageOut": {
+        "description": "按 Bot 维度的用量汇总；`bot_id` 为空表示非 Bot 触发的调用。",
+        "properties": {
+          "bot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Id"
+          },
+          "tokens": {
+            "minimum": 0.0,
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tokens"
+        ],
+        "title": "BotUsageOut",
+        "type": "object"
+      },
       "CipherEnvelope": {
         "additionalProperties": false,
         "description": "客户端加密信封：服务端只校验结构，不具备解密能力。\n\n- `v=1`：经典 P-256 ECDH 信封（每个接收者带 `epk`）；\n- `v=2`：KEM 信封（ML-KEM / PolarLAC 等，每个接收者带 `kem_ct`）。",
@@ -1261,6 +1288,168 @@
           "algorithm"
         ],
         "title": "UpdatePublicKeyRequest",
+        "type": "object"
+      },
+      "UsageRecordListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageRecordOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "description": "当前用户符合条件的记录总数（分页用）",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "UsageRecordListOut",
+        "type": "object"
+      },
+      "UsageRecordOut": {
+        "description": "一次 token 计量记录（不含任何消息正文）。",
+        "properties": {
+          "bot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Id"
+          },
+          "completion_tokens": {
+            "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "total_tokens": {
+            "title": "Total Tokens",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "provider",
+          "model",
+          "prompt_tokens",
+          "completion_tokens",
+          "total_tokens",
+          "created_at"
+        ],
+        "title": "UsageRecordOut",
+        "type": "object"
+      },
+      "UsageSummaryOut": {
+        "description": "当前计费周期（自然月，UTC）的用量与配额。",
+        "properties": {
+          "by_bot": {
+            "description": "按 Bot 维度汇总，降序",
+            "items": {
+              "$ref": "#/components/schemas/BotUsageOut"
+            },
+            "title": "By Bot",
+            "type": "array"
+          },
+          "period_end": {
+            "description": "计费周期终点（下月 1 日 00:00 UTC）",
+            "format": "date-time",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "description": "计费周期起点（UTC 自然月）",
+            "format": "date-time",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "quota_tokens": {
+            "description": "当期配额（token）",
+            "minimum": 0.0,
+            "title": "Quota Tokens",
+            "type": "integer"
+          },
+          "remaining_tokens": {
+            "description": "剩余额度（不会为负）",
+            "minimum": 0.0,
+            "title": "Remaining Tokens",
+            "type": "integer"
+          },
+          "used_tokens": {
+            "description": "当期已用（token）",
+            "minimum": 0.0,
+            "title": "Used Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quota_tokens",
+          "used_tokens",
+          "remaining_tokens",
+          "period_start",
+          "period_end"
+        ],
+        "title": "UsageSummaryOut",
         "type": "object"
       },
       "UserBatchRequest": {
@@ -2884,6 +3073,131 @@
         "summary": "同步基线：会话列表 + 各会话 seq/未读 + 游标",
         "tags": [
           "sync"
+        ]
+      }
+    },
+    "/api/v1/usage/records": {
+      "get": {
+        "operationId": "list_records_api_v1_usage_records_get",
+        "parameters": [
+          {
+            "description": "按 Bot 过滤",
+            "in": "query",
+            "name": "bot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "按 Bot 过滤",
+              "title": "Bot Id"
+            }
+          },
+          {
+            "description": "按会话过滤",
+            "in": "query",
+            "name": "conversation_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "按会话过滤",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageRecordListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "token 计量明细（可按 Bot / 会话过滤）",
+        "tags": [
+          "usage"
+        ]
+      }
+    },
+    "/api/v1/usage/summary": {
+      "get": {
+        "operationId": "get_summary_api_v1_usage_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "本月 token 用量与配额（按 Bot 维度汇总）",
+        "tags": [
+          "usage"
         ]
       }
     },

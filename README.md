@@ -61,7 +61,7 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | presence | 在线状态、输入中 | ⬜ 待开发（M2） | M2-PRES |
 | bots | Bot CRUD、会话绑定、触发策略 | ⬜ 待开发（M2） | M2-BOT |
 | ai | Provider、上下文、流式运行 | ⬜ 待开发（M2） | M2-AI / M2-RUN |
-| usage | 计量配额 | ⬜ 待开发（M3） | M3-USAGE |
+| usage | token 计量（用户/Bot/会话维度）、月度配额与 `QUOTA_EXCEEDED`、设置页用量展示 | ✅ 已完成（管理端跨用户视图待定） | M3-USAGE |
 | files | 文件密文缓存（内容寻址、配额、分享令牌） | ✅ 已完成（M3 文件传输） | M3-FILES |
 | notifications | 未读聚合与 `notification.unread` 事件；桌面通知与角标 | 🚧 主链路完成（托盘角标待做） | M3-NOTIFY |
 | moderation | 内容安全钩子 | ⬜ 待开发（M4） | M4-MOD |
@@ -297,4 +297,5 @@ node scripts/smoke.mjs         # 服务端启动后的端到端冒烟（注册/�
 
 第三方依赖与算法实现仍遵循其各自许可证（例如 PQCP/openHiTLS 的 Mulan PSL v2，
 详见 `packages/crypto/wasm/README.md` 与相应依赖的 LICENSE）。
+
 

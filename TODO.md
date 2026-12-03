@@ -352,11 +352,19 @@
       **未做**：系统托盘图标角标（需要 tauri `tray-icon` 特性 + 图标资源 + Rust 侧代码）；
       通知插件的 Rust 侧已由维护者补跑 `cargo check` 验证通过
 
-### M3-USAGE · 用量与配额（⬜）
+### M3-USAGE · 用量与配额（✅ 2026-12-03）
 
-- [ ] M3-USAGE-1 token 计量（按 Bot/用户/会话维度）与 `usage` 表
-- [ ] M3-USAGE-2 配额校验与超限错误码；管理端查询接口
-- [ ] M3-USAGE-3 前端展示用量与剩余额度
+- [x] M3-USAGE-1 token 计量（按 Bot/用户/会话维度）与 `usage` 表
+      `usage_records`：用户必填，Bot / 会话 / run 可空（`bots`、`ai_runs` 属 M2，落表后再补外键），
+      附 Alembic 迁移与三个维度索引；写入口只有内部 `UsageService.record()`（供 M2 AI runner 调用），
+      **不对 HTTP 开放**——否则客户端可伪造用量
+- [x] M3-USAGE-2 配额校验与超限错误码；管理端查询接口
+      按 UTC 自然月累计，超限抛 `QUOTA_EXCEEDED`（413，detail 带 quota/used/requested）；
+      `GET /usage/summary`（总额 + 剩余 + 按 Bot 汇总）、`GET /usage/records`（按 Bot / 会话过滤、分页）。
+      **管理端（跨用户）查询未做**：本系统只有会话内角色、没有全局管理员，需先引入 admin 角色
+- [x] M3-USAGE-3 前端展示用量与剩余额度
+      设置页「用量与配额」：本月已用 / 配额 / 剩余 + 进度条（≥70% 琥珀、≥90% 红）+ 按 Bot 明细；
+      配额为 0 时显示"未设置配额上限"
 
 ### M3-OPS · 限流、审计与 outbox（⬜）
 

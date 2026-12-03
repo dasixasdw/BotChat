@@ -1,4 +1,4 @@
-import { ApiError, isApiErrorPayload } from '@botchat/shared';
+﻿import { ApiError, isApiErrorPayload } from '@botchat/shared';
 
 import type { components } from './generated/schema';
 
@@ -23,6 +23,9 @@ export type MessagePageOut = Schemas['MessagePageOut'];
 export type MessageSendRequest = Schemas['MessageSendRequest'];
 export type SyncStateOut = Schemas['SyncStateOut'];
 export type SyncAfterOut = Schemas['SyncAfterOut'];
+export type UsageSummaryOut = Schemas['UsageSummaryOut'];
+export type UsageRecordOut = Schemas['UsageRecordOut'];
+export type UsageRecordListOut = Schemas['UsageRecordListOut'];
 export type PublicUser = Schemas['UserPublic'];
 export type UserBatchRequest = Schemas['UserBatchRequest'];
 export type ReadStateOut = Schemas['ReadStateOut'];
@@ -415,6 +418,29 @@ export class ApiClient {
     });
   }
 
+  // ------------------------------------------------------------ 用量（M3-USAGE）
+  /** 本月 token 用量与配额（按 Bot 维度汇总）。 */
+  getUsageSummary(): Promise<UsageSummaryOut> {
+    return this.request<UsageSummaryOut>('/api/v1/usage/summary', { method: 'GET' });
+  }
+
+  /** token 计量明细（可按 Bot / 会话过滤）。 */
+  listUsageRecords(options: {
+    botId?: string;
+    conversationId?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<UsageRecordListOut> {
+    const search = new URLSearchParams();
+    if (options.botId !== undefined) search.set('bot_id', options.botId);
+    if (options.conversationId !== undefined) search.set('conversation_id', options.conversationId);
+    if (options.limit !== undefined) search.set('limit', String(options.limit));
+    if (options.offset !== undefined) search.set('offset', String(options.offset));
+    const query = search.toString();
+    return this.request<UsageRecordListOut>(`/api/v1/usage/records${query ? `?${query}` : ''}`, {
+      method: 'GET',
+    });
+  }
   // ------------------------------------------------------------ 文件传输
   /**
    * 上传客户端加密后的文件密文。
@@ -492,3 +518,4 @@ function toBodyInit(data: Uint8Array | ArrayBuffer): BodyInit {
 export function createApiClient(options: ApiClientOptions): ApiClient {
   return new ApiClient(options);
 }
+
