@@ -18,7 +18,7 @@
 | 里程碑 | 模块 | 状态 |
 | --- | --- | --- |
 | M1 | conversations ✅ · messages ✅ · realtime ✅ · sync ✅ · client-core ✅ · 聊天界面 / e2e | 🚧 UI 与 E2E 进行中 |
-| M2 | presence · bots · ai（流式）· 运行记录 · Bot 管理 UI | ⬜ 计划 |
+| M2 | presence · bots · ai（流式）· 运行记录 · Bot 管理 UI | 🚧 AI / 运行记录完成；Bot 待做 |
 | M3 | 群聊 · 附件 · 通知 · usage · 限流/审计 · 自动更新/发布 | ⬜ 计划 |
 | M4 | 内容安全 · RAG · 工具调用/MCP · 多 Bot 编排 · Web/移动复用 | ⬜ 长期 |
 
@@ -212,7 +212,7 @@
 
 ---
 
-## M2 · Bot/AI 流式接入（⬜ 计划，依赖 M1）
+## M2 · Bot/AI 流式接入（🚧 AI 直连接口已开始）
 
 目标：会话内可添加 Bot，发送消息即刻触发 AI 流式回复，取消/失败行为明确。
 
@@ -237,26 +237,28 @@
   - [ ] M2-BOT-5 测试：权限（仅本人 Bot）、绑定、触发去重
 - **验收**：会话内可添加/移除 Bot，能按策略触发回复。
 
-### M2-AI · ai 模块（⬜）
+### M2-AI · ai 模块（✅ 已完成）
 
 - **路径**：`apps/server/app/modules/ai/`（新建）
 - **任务**：
-  - [ ] M2-AI-1 Provider 抽象 + OpenAI 兼容实现（DeepSeek/Qwen/OpenAI/vLLM）；Ollama 兜底
-  - [ ] M2-AI-2 上下文组装：最近 N 条消息 + System Prompt + 上下文窗口裁剪
-  - [ ] M2-AI-3 流式 runner：token 经临时草稿通道推送，定稿一次性入库并分配 `seq`
-  - [ ] M2-AI-4 超时 / 取消 / 断流：定稿规则与部分内容保留
-  - [ ] M2-AI-5 错误码与重试：鉴权失败、限流、超时、内容为空
-  - [ ] M2-AI-6 测试：mock Provider 的流式/取消/错误路径
+  - [x] M2-AI-0 OpenAI-compatible 直连接口：用户输入 SK → 本机安全存储 → 服务端代理
+        `/chat/completions` → 普通 JSON / SSE 流式回复；提供桌面 AI 助手页面与测试
+  - [x] M2-AI-1 Provider 抽象 + OpenAI 兼容实现（DeepSeek/Qwen/OpenAI/vLLM）；Ollama 兜底
+  - [x] M2-AI-2 上下文组装：最近 N 条消息 + System Prompt + 上下文窗口裁剪
+  - [x] M2-AI-3 流式 runner：token 经临时草稿通道推送，定稿一次性入库并分配 `seq`
+  - [x] M2-AI-4 超时 / 取消 / 断流：定稿规则与部分内容保留
+  - [x] M2-AI-5 错误码与重试：鉴权失败、限流、超时、内容为空
+  - [x] M2-AI-6 测试：mock Provider 的流式/取消/错误路径
 - **验收**：首 token 延迟可观测（< 3s 视网络）；取消后内容保留；流式过程无重复气泡。
 
-### M2-RUN · 运行记录与任务队列（⬜）
+### M2-RUN · 运行记录与任务队列（✅ 已完成）
 
 - **路径**：`apps/server/app/modules/ai/`（`ai_runs` 表）+ `core/queue` worker
 - **任务**：
-  - [ ] M2-RUN-1 `ai_runs` 模型与迁移：run_id、provider/model、耗时、token 用量、错误码、状态
-  - [ ] M2-RUN-2 TaskQueue 接口 + 内联实现 + 独立 worker 入口（关闭 worker 时 API 不阻塞）
-  - [ ] M2-RUN-3 失败可重试：重试次数上限、失败事件推送到客户端
-  - [ ] M2-RUN-4 查询接口：`GET /ai/runs/{id}`、会话内运行记录
+  - [x] M2-RUN-1 `ai_runs` 模型与迁移：run_id、provider/model、耗时、token 用量、错误码、状态
+  - [x] M2-RUN-2 TaskQueue 接口 + 内联实现 + 独立 worker 入口（关闭 worker 时 API 不阻塞）
+  - [x] M2-RUN-3 失败可重试：重试次数上限、失败事件推送到客户端
+  - [x] M2-RUN-4 查询接口：`GET /ai/runs/{id}`、会话内运行记录
 - **验收**：每次回复有运行记录；失败前端可重试且可定位 run_id。
 
 ### M2-UI · Bot 管理 / 流式 UI（⬜）

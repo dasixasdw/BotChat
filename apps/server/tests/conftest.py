@@ -64,6 +64,9 @@ def test_settings(storage_root: Path) -> Settings:
         single_device_login=True,
         # 限流默认关闭：避免用例间相互影响；限流本身由专用用例覆盖
         rate_limit_enabled=False,
+        # 旧集成测试手工建表前不启动后台 Worker；AI Worker 用例自行启动。
+        ai_worker_enabled=False,
+        ai_worker_poll_seconds=0.01,
         access_token_ttl_minutes=15,
         # 每个测试用独立存储目录，避免密文缓存串场
         files_storage_root=str(storage_root),

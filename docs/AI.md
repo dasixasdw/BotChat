@@ -1,0 +1,169 @@
+# AI API 接入
+
+BotChat 提供一层 OpenAI-compatible Chat Completions 代理。桌面端用户只需输入服务商 API Key，
+即可使用 OpenAI、DeepSeek、Qwen、vLLM 等兼容服务。
+
+除独立 AI 对话外，M2-AI / M2-RUN 还提供会话内异步 AI 运行：
+
+- 失败重试、首 token/总时长/空闲超时；
+- `message.delta` 草稿流和 `ai.finalize_required` 完成通知；
+- `ai_runs` 运行记录、耗时、token 用量和错误码；
+- 客户端加密后一次性定稿为会话正式消息并分配 `seq`。
+
+## 安全模型
+
+- SK 由用户在桌面端输入，保存在 `SecureStorageAdapter`：
+  - Windows/Tauri 使用 DPAPI；
+  - Web 使用 WebCrypto AES-256-GCM 仓库；
+  - 安全存储不可用时只保存在进程内存，不写 `localStorage`。
+- 每次请求把 SK 放在 `X-AI-API-Key` 请求头；BotChat 服务端只在本请求内使用，不落库、不写日志。
+- 生产部署必须使用 HTTPS。BotChat 服务端只负责代理，不提供多人共享或服务端保存 Key 的能力。
+- 当前 HTTP 对话正文不会写入 BotChat 数据库，也不会进入 IM 消息记录。
+
+## 服务端配置
+
+```dotenv
+AI_API_BASE_URL=https://api.openai.com/v1
+AI_DEFAULT_MODEL=gpt-4o-mini
+AI_REQUEST_TIMEOUT_SECONDS=60
+AI_MAX_MESSAGES=100
+AI_PROVIDER=openai-compatible
+AI_FALLBACK_TO_OLLAMA=false
+AI_CONTEXT_MAX_MESSAGES=20
+AI_CONTEXT_MAX_CHARS=32000
+AI_RUN_TIMEOUT_SECONDS=90
+AI_FIRST_TOKEN_TIMEOUT_SECONDS=30
+AI_STREAM_IDLE_TIMEOUT_SECONDS=30
+AI_RUN_MAX_ATTEMPTS=3
+AI_WORKER_ENABLED=true
+```
+
+`AI_API_BASE_URL` 指向服务商根地址，BotChat 会请求：
+
+```text
+{AI_API_BASE_URL}/chat/completions
+```
+
+常用配置：
+
+| 服务             | `AI_API_BASE_URL`             | 模型示例        |
+| ---------------- | ----------------------------- | --------------- |
+| OpenAI           | `https://api.openai.com/v1`   | `gpt-4o-mini`   |
+| DeepSeek         | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| Qwen（兼容模式） | 以服务商文档为准              | `qwen-plus`     |
+| vLLM             | `http://127.0.0.1:8001/v1`    | 已部署模型名    |
+
+## REST 接口
+
+### 获取非敏感配置
+
+```http
+GET /api/v1/ai/config
+Authorization: Bearer <botchat-access-token>
+```
+
+### 非流式对话
+
+```http
+POST /api/v1/ai/chat
+Authorization: Bearer <botchat-access-token>
+X-AI-API-Key: sk-...
+Content-Type: application/json
+```
+
+```json
+{
+  "model": "deepseek-chat",
+  "messages": [{ "role": "user", "content": "你好" }],
+  "stream": false
+}
+```
+
+### 流式对话
+
+把 `stream` 改为 `true`，响应类型为 `text/event-stream`：
+
+```text
+data: {"type":"delta","content":"你"}
+
+data: {"type":"delta","content":"好"}
+
+data: {"type":"done"}
+
+data: [DONE]
+```
+
+桌面端 AI 助手页面会自动组装对话历史并消费这些事件。Bot 管理、会话内上下文注入、
+取消运行和运行记录已由 M2-AI / M2-RUN 提供。
+
+## 会话内 AI Run
+
+### 创建运行
+
+```http
+POST /api/v1/conversations/{conversation_id}/ai-runs
+Authorization: Bearer <botchat-access-token>
+X-AI-API-Key: sk-...
+```
+
+```json
+{
+  "provider": "openai-compatible",
+  "model": "deepseek-chat",
+  "system_prompt": "回答简洁",
+  "messages": [
+    { "role": "user", "content": "客户端解密后的历史消息" },
+    { "role": "assistant", "content": "历史回复" },
+    { "role": "user", "content": "当前问题" }
+  ]
+}
+```
+
+服务端对上下文按消息数和字符预算裁剪，并返回 `202 Accepted` 与 `run_id`。
+API 不等待 Provider，实际执行由 `TaskQueue` + AI Worker 完成。
+
+### 流与定稿
+
+- 每个 Provider token：WS `message.delta`；
+- Provider 完成：WS `ai.finalize_required`；
+- 客户端把生成内容按当前会话成员加密后调用：
+
+```http
+POST /api/v1/ai/runs/{run_id}/finalize
+```
+
+```json
+{
+  "client_msg_id": "ai-...",
+  "content": { "v": 2, "alg": "...", "body": {}, "keys": {} }
+}
+```
+
+服务端只接受合法 `CipherEnvelope`，一次性分配会话 `seq` 并发布
+`message.created` / `message.completed`。这避免服务端持有客户端私钥，同时保证正式消息仍符合 E2EE 边界。
+
+### 查询、取消和重试
+
+```text
+GET  /api/v1/ai/runs/{run_id}
+GET  /api/v1/conversations/{conversation_id}/ai-runs
+POST /api/v1/ai/runs/{run_id}/cancel
+POST /api/v1/ai/runs/{run_id}/retry
+```
+
+`cancel` 会停止 Provider 流；已产生的 partial 内容由客户端按中断消息定稿。
+自动重试只针对首个 token 前或 Provider 判定为可重试的错误，最多
+`AI_RUN_MAX_ATTEMPTS` 次。
+
+## Worker
+
+默认在 API 进程内运行。设置 `AI_WORKER_ENABLED=false` 后可独立启动：
+
+```bash
+uv run --directory apps/server python -m app.ai_worker
+```
+
+Worker 从 `ai_runs` 表原子认领 `queued` 运行。运行上下文和用户 SK 使用
+AES-256-GCM 临时加密，成功、取消或超时进入终态后清空；失败记录保留加密输入以支持人工重试。
+独立 Worker 通过 Redis Pub/Sub 把 `message.delta`、`ai.finalize_required` 和失败事件转回
+API 进程的实时总线；未配置 Redis 时应使用默认内联 Worker。

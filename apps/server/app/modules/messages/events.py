@@ -34,6 +34,8 @@ class MessageCreatedPayload(BaseModel):
     client_msg_id: str | None = None
     reply_to_message_id: uuid.UUID | None = None
     created_at: datetime
+    status: str = "active"
+    ai: dict[str, object] | None = None
     #: 需要投递的成员（不含发送者），由 realtime 决定在线推送 / 离线留存
     recipient_ids: list[uuid.UUID] = Field(default_factory=list)
     #: 各成员在本条消息入库后的未读数（用户 ID → 未读条数）：通知事件直接用它，

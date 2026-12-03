@@ -29,6 +29,8 @@ from app.core.ratelimit import RateLimitMiddleware
 from app.core.redis import close_redis, init_redis
 from app.core.storage import prepare_storage_root
 from app.core.tasking import InlineTaskQueue
+from app.modules.ai.bridge import AIRedisEventBridge
+from app.modules.ai.worker import AIRunWorker
 from app.modules.realtime import register_event_handlers, unregister_event_handlers
 from app.modules.realtime.manager import get_connection_manager
 from app.modules.users.principal import UserPrincipalProvider
@@ -53,7 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "auto_create_tables_enabled",
                 hint="仅限开发环境；生产请使用 Alembic 迁移",
             )
-        await init_redis(app_settings)
+        redis = await init_redis(app_settings)
 
         # 文件密文存储自检：Linux 部署的挂载卷权限问题在启动阶段暴露，而不是首个上传 500
         try:
@@ -76,6 +78,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         task_queue = InlineTaskQueue()
         await task_queue.start()
         app.state.task_queue = task_queue
+        ai_worker: AIRunWorker | None = None
+        if app_settings.ai_worker_enabled:
+            ai_worker = AIRunWorker(app_settings, task_queue)
+            await ai_worker.start()
+        app.state.ai_worker = ai_worker
+        ai_event_bridge = AIRedisEventBridge(redis, get_event_bus()) if redis is not None else None
+        if ai_event_bridge is not None:
+            await ai_event_bridge.start()
+        app.state.ai_event_bridge = ai_event_bridge
         app.state.connection_manager = get_connection_manager()
         app.state.event_bus = get_event_bus()
 
@@ -88,6 +99,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             unregister_event_handlers()
+            if ai_worker is not None:
+                await ai_worker.stop()
+            if ai_event_bridge is not None:
+                await ai_event_bridge.stop()
             await task_queue.stop()
             await close_redis()
             await dispose_engine()

@@ -1,4 +1,4 @@
-﻿import { ApiError, isApiErrorPayload } from '@botchat/shared';
+import { ApiError, isApiErrorPayload } from '@botchat/shared';
 
 import type { components } from './generated/schema';
 
@@ -33,6 +33,13 @@ export type FileOut = Schemas['FileOut'];
 export type FileUploadOut = Schemas['FileUploadOut'];
 export type FileListOut = Schemas['FileListOut'];
 export type FileShareOut = Schemas['FileShareOut'];
+export type AIChatRequest = Schemas['AIChatRequest'];
+export type AIChatOut = Schemas['AIChatOut'];
+export type AIConfigOut = Schemas['AIConfigOut'];
+export type AIRunCreateRequest = Schemas['AIRunCreateRequest'];
+export type AIRunFinalizeRequest = Schemas['AIRunFinalizeRequest'];
+export type AIRunOut = Schemas['AIRunOut'];
+export type AIRunListOut = Schemas['AIRunListOut'];
 
 /** 上传入参：`data` 必须是客户端加密后的密文。 */
 export interface UploadFileInput {
@@ -72,6 +79,7 @@ export interface ApiClientOptions {
 interface RequestOptions {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  headers?: Record<string, string>;
   auth?: boolean;
   /** 认证端点的刷新重试关闭（例如 refresh 自己） */
   allowRefresh?: boolean;
@@ -124,7 +132,7 @@ export class ApiClient {
   }
 
   private async send(path: string, options: RequestOptions): Promise<Response> {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...options.headers };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     return this.execute(
       path,
@@ -441,6 +449,88 @@ export class ApiClient {
       method: 'GET',
     });
   }
+
+  // ------------------------------------------------------------ AI
+  /** 获取服务端 AI Provider 的非敏感配置（地址与默认模型）。 */
+  getAIConfig(): Promise<AIConfigOut> {
+    return this.request<AIConfigOut>('/api/v1/ai/config', { method: 'GET' });
+  }
+
+  /** 非流式 AI 对话。API Key 只放在请求头中。 */
+  aiChat(apiKey: string, payload: Omit<AIChatRequest, 'stream'>): Promise<AIChatOut> {
+    return this.request<AIChatOut>('/api/v1/ai/chat', {
+      method: 'POST',
+      headers: { 'X-AI-API-Key': apiKey },
+      body: { ...payload, stream: false },
+    });
+  }
+
+  /**
+   * 建立 SSE 流并返回原始 Response，由调用方解析事件。
+   * HTTP 错误会先归一化为 ApiError，不会把上游错误当作流交给 UI。
+   */
+  async streamAIChat(apiKey: string, payload: Omit<AIChatRequest, 'stream'>): Promise<Response> {
+    const response = await this.execute(
+      '/api/v1/ai/chat',
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'text/event-stream',
+          'Content-Type': 'application/json',
+          'X-AI-API-Key': apiKey,
+        },
+        body: JSON.stringify({ ...payload, stream: true }),
+      },
+      { auth: true },
+    );
+    await this.ensureOk(response);
+    return response;
+  }
+
+  /** 创建会话内 AI 运行；API 立即返回，Provider 由后台 Worker 执行。 */
+  createAIRun(
+    conversationId: string,
+    apiKey: string,
+    payload: AIRunCreateRequest,
+  ): Promise<AIRunOut> {
+    return this.request<AIRunOut>(`/api/v1/conversations/${conversationId}/ai-runs`, {
+      method: 'POST',
+      headers: { 'X-AI-API-Key': apiKey },
+      body: payload,
+    });
+  }
+
+  listAIRuns(conversationId: string, limit = 50): Promise<AIRunListOut> {
+    const search = new URLSearchParams({ limit: String(limit) });
+    return this.request<AIRunListOut>(
+      `/api/v1/conversations/${conversationId}/ai-runs?${search.toString()}`,
+      { method: 'GET' },
+    );
+  }
+
+  getAIRun(runId: string): Promise<AIRunOut> {
+    return this.request<AIRunOut>(`/api/v1/ai/runs/${runId}`, { method: 'GET' });
+  }
+
+  cancelAIRun(runId: string): Promise<AIRunOut> {
+    return this.request<AIRunOut>(`/api/v1/ai/runs/${runId}/cancel`, { method: 'POST' });
+  }
+
+  retryAIRun(runId: string, apiKey?: string): Promise<AIRunOut> {
+    return this.request<AIRunOut>(`/api/v1/ai/runs/${runId}/retry`, {
+      method: 'POST',
+      headers:
+        apiKey === undefined || apiKey.length === 0 ? undefined : { 'X-AI-API-Key': apiKey },
+    });
+  }
+
+  finalizeAIRun(runId: string, payload: AIRunFinalizeRequest): Promise<AIRunOut> {
+    return this.request<AIRunOut>(`/api/v1/ai/runs/${runId}/finalize`, {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
   // ------------------------------------------------------------ 文件传输
   /**
    * 上传客户端加密后的文件密文。
@@ -518,4 +608,3 @@ function toBodyInit(data: Uint8Array | ArrayBuffer): BodyInit {
 export function createApiClient(options: ApiClientOptions): ApiClient {
   return new ApiClient(options);
 }
-

@@ -752,6 +752,9 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
             >
               文件传输
             </Button>
+            <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => navigate('/ai')}>
+              AI 助手
+            </Button>
             <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => navigate('/settings')}>
               设置
             </Button>

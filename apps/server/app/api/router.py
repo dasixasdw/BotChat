@@ -9,6 +9,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.health import router as health_router
+from app.modules.ai.router import router as ai_router
+from app.modules.ai.router import run_router as ai_run_router
 from app.modules.conversations.router import router as conversations_router
 from app.modules.files.router import router as files_router
 from app.modules.identity.router import router as identity_router
@@ -30,5 +32,7 @@ api_router.include_router(sync_router)
 api_router.include_router(notifications_router)
 api_router.include_router(usage_router)
 api_router.include_router(files_router)
+api_router.include_router(ai_run_router)
+api_router.include_router(ai_router)
 
 __all__ = ["api_router", "root_router"]

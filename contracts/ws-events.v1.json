@@ -66,6 +66,104 @@
       "title": "AICancelData",
       "type": "object"
     },
+    "AIFinalizeRequiredData": {
+      "description": "服务端已完成生成，等待客户端加密后一次性定稿。",
+      "properties": {
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "conversation_id": {
+          "format": "uuid",
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "draft_id": {
+          "title": "Draft Id",
+          "type": "string"
+        },
+        "interrupted": {
+          "default": false,
+          "title": "Interrupted",
+          "type": "boolean"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "conversation_id",
+        "draft_id",
+        "provider",
+        "model",
+        "content"
+      ],
+      "title": "AIFinalizeRequiredData",
+      "type": "object"
+    },
+    "AIFinalizeRequiredServerEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/AIFinalizeRequiredData"
+        },
+        "id": {
+          "description": "事件 ID（ULID/UUID）",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "服务端下行时回指客户端事件 id",
+          "title": "Reply To"
+        },
+        "ts": {
+          "description": "发送方毫秒时间戳（仅观测，排序用 seq）",
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "ai.finalize_required",
+          "default": "ai.finalize_required",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "description": "协议版本（当前 1）",
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "data"
+      ],
+      "title": "AIFinalizeRequiredServerEvent",
+      "type": "object"
+    },
     "AIMeta": {
       "properties": {
         "model": {
@@ -1102,6 +1200,11 @@
     },
     "MessageFailedData": {
       "properties": {
+        "attempt": {
+          "default": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
         "conversation_id": {
           "format": "uuid",
           "title": "Conversation Id",
@@ -1121,6 +1224,18 @@
         },
         "error": {
           "$ref": "#/$defs/WSErrorData"
+        },
+        "partial": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Partial"
         },
         "run_id": {
           "format": "uuid",
@@ -2366,6 +2481,7 @@
   "discriminator": {
     "mapping": {
       "ai.cancel": "#/$defs/AICancelClientEvent",
+      "ai.finalize_required": "#/$defs/AIFinalizeRequiredServerEvent",
       "auth": "#/$defs/AuthClientEvent",
       "auth.ok": "#/$defs/AuthOkServerEvent",
       "conversation.member.joined": "#/$defs/ConversationMemberJoinedServerEvent",
@@ -2439,6 +2555,9 @@
     },
     {
       "$ref": "#/$defs/MessageFailedServerEvent"
+    },
+    {
+      "$ref": "#/$defs/AIFinalizeRequiredServerEvent"
     },
     {
       "$ref": "#/$defs/ReceiptReadServerEvent"

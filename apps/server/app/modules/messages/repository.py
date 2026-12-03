@@ -38,6 +38,8 @@ class MessageRepository:
         content: dict[str, object],
         client_msg_id: str | None,
         reply_to_message_id: uuid.UUID | None,
+        status: str = "active",
+        meta: dict[str, object] | None = None,
     ) -> Message:
         message = Message(
             id=uuid.uuid4(),
@@ -47,10 +49,10 @@ class MessageRepository:
             sender_id=sender_id,
             kind=kind,
             content=content,
-            status="active",
+            status=status,
             client_msg_id=client_msg_id,
             reply_to_message_id=reply_to_message_id,
-            meta={},
+            meta=meta or {},
         )
         self._session.add(message)
         await self._session.flush()

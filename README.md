@@ -60,7 +60,7 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | sync | 增量同步、离线补拉（`/sync/state` + `/sync/after`，分页/游标过期全量重建） | ✅ 已完成（M1 服务端） | M1-SYNC |
 | presence | 在线状态、输入中 | ⬜ 待开发（M2） | M2-PRES |
 | bots | Bot CRUD、会话绑定、触发策略 | ⬜ 待开发（M2） | M2-BOT |
-| ai | Provider、上下文、流式运行 | ⬜ 待开发（M2） | M2-AI / M2-RUN |
+| ai | Provider、上下文、流式运行、取消/重试与运行记录 | ✅ 已完成（M2-AI / M2-RUN） | M2-AI / M2-RUN |
 | usage | token 计量（用户/Bot/会话维度）、月度配额与 `QUOTA_EXCEEDED`、设置页用量展示 | ✅ 已完成（管理端跨用户视图待定） | M3-USAGE |
 | files | 文件密文缓存（内容寻址、配额、分享令牌） | ✅ 已完成（M3 文件传输） | M3-FILES |
 | notifications | 未读聚合与 `notification.unread` 事件；桌面通知与角标 | 🚧 主链路完成（托盘角标待做） | M3-NOTIFY |
@@ -82,7 +82,8 @@ M1 的会话/消息服务、会话内权限矩阵、E2EE 密钥分发（公钥�
 | 安全存储 | 敏感数据加密落盘：Tauri 走 Windows DPAPI，Web 走 WebCrypto 仓库；旧版明文自动迁移 | ✅ 已完成（M1-SEC） | M1-SEC |
 | crypto | 客户端 E2EE：ML-KEM / **PolarLAC（真实 WASM）** 可切换 + HKDF + AES-256-GCM 信封 v2；端到端链路 CI 覆盖 | ✅ 已完成核心（UI 接入待做） | M1-E2EE |
 | Bot 管理 / 流式 UI | Bot 配置页、流式草稿气泡、运行错误展示 | ⬜ 待开发（M2） | M2-UI |
-| 设置 / 通知 / 托盘 / 自动更新 | 桌面体验与发布能力 | ⬜ 待开发（M3） | M3-RELEASE / M3-NOTIFY |
+| AI 助手 / AI Run | OpenAI-compatible Provider、Ollama 兜底、上下文裁剪、流式草稿、取消/超时/重试、运行记录 | ✅ M2-AI / M2-RUN 完成（Bot 绑定待 M2-BOT） | M2-AI / M2-RUN |
+| 设置 / 通知 / 托盘 / 自动更新 | 桌面体验与发布能力 | 🚧 通知与设置已完成；托盘角标、自动更新待做 | M3-RELEASE / M3-NOTIFY |
 | shared / api-client / ws-protocol / ui | 共享常量、REST 客户端（领域方法 + 401 自动刷新）、WS 协议、设计系统骨架 | ✅ 骨架完成 | — |
 
 ### 工程与质量
@@ -216,7 +217,25 @@ pnpm dev:desktop               # Tauri 开发窗口（首次会编译 Rust）
 # 或仅前端（浏览器）：pnpm --filter @botchat/desktop dev
 ```
 
-### 4. 构建安装包
+### 4. 配置 AI API
+
+桌面端登录后进入 **AI 助手**，输入服务商提供的 API Key（如 `sk-...`）和可选模型名即可使用。
+SK 只保存在本机安全存储中，每次请求通过 `X-AI-API-Key` 请求头发送给本机 BotChat 服务端；
+BotChat 服务端不保存 SK，也不会把它写入日志或数据库。
+
+服务端默认为 OpenAI，可通过环境变量接入 DeepSeek、Qwen、vLLM 等 OpenAI-compatible 服务：
+
+```dotenv
+AI_API_BASE_URL=https://api.openai.com/v1
+AI_DEFAULT_MODEL=gpt-4o-mini
+AI_REQUEST_TIMEOUT_SECONDS=60
+```
+
+例如 DeepSeek 可设置为 `AI_API_BASE_URL=https://api.deepseek.com/v1` 和
+`AI_DEFAULT_MODEL=deepseek-chat`。生产环境必须通过 HTTPS 暴露 BotChat 服务端，避免 SK 在客户端到服务端之间明文传输。
+详细说明见 [docs/AI.md](docs/AI.md)。
+
+### 5. 构建安装包
 
 ```powershell
 # 未签名安装包
@@ -232,7 +251,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1 -Sign -CertTh
 
 完整构建、签名与发布说明见 [docs/BUILD.md](docs/BUILD.md)。
 
-### 5. 质量检查
+### 6. 质量检查
 
 ```powershell
 pnpm verify                    # lint + typecheck + test + 契约零漂移
@@ -275,7 +294,7 @@ node scripts/smoke.mjs         # 服务端启动后的端到端冒烟（注册/�
 | --- | --- | --- |
 | M0 | 工程底座、认证链路、数据模型、契约流水线、桌面骨架、安装与签名、CI | ✅ 已完成 |
 | M1 | 单聊会话、消息收发（WS）、`seq`/幂等、离线补拉、已读、桌面聊天界面 | 🚧 进行中：服务端 / 客户端内核 / E2E 已完成，桌面 UI 待做（[TODO.md](TODO.md)） |
-| M2 | Bot 管理与会话绑定、OpenAI 兼容 Provider、流式回复、运行记录 | ⬜ 待开发（计划） |
+| M2 | Bot 管理与会话绑定、OpenAI 兼容 Provider、流式回复、运行记录 | 🚧 AI / 运行记录完成，Bot 管理待做 |
 | M3 | 群聊、附件、通知、限流、审计、自动更新 | ⬜ 待开发（计划） |
 | M4 | RAG 知识库、工具调用/MCP、多 Bot 编排、Web/移动端复用 | ⬜ 待开发（长期） |
 

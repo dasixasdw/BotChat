@@ -5,6 +5,108 @@
  * 重新生成：pnpm contracts
  */
 export interface paths {
+    "/api/v1/ai/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** OpenAI-compatible AI 对话（普通 / SSE 流式） */
+        post: operations["chat_api_v1_ai_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取 AI Provider 配置 */
+        get: operations["get_ai_config_api_v1_ai_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询 AI Run */
+        get: operations["get_ai_run_api_v1_ai_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消 AI Run */
+        post: operations["cancel_ai_run_api_v1_ai_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/runs/{run_id}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交客户端加密后的 AI 正文并定稿 */
+        post: operations["finalize_ai_run_api_v1_ai_runs__run_id__finalize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/runs/{run_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重试失败 AI Run */
+        post: operations["retry_ai_run_api_v1_ai_runs__run_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -107,6 +209,24 @@ export interface paths {
         head?: never;
         /** 会话偏好 / 标题 */
         patch: operations["update_conversation_api_v1_conversations__conversation_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversation_id}/ai-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 会话内 AI Run 列表 */
+        get: operations["list_ai_runs_api_v1_conversations__conversation_id__ai_runs_get"];
+        put?: never;
+        /** 创建会话内 AI Run（异步队列执行） */
+        post: operations["start_ai_run_api_v1_conversations__conversation_id__ai_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/conversations/{conversation_id}/members": {
@@ -509,6 +629,189 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AIChatOut
+         * @description 非流式 AI 回复。
+         */
+        AIChatOut: {
+            /** Content */
+            content: string;
+            /** Finish Reason */
+            finish_reason?: string | null;
+            /** Id */
+            id?: string | null;
+            /** Model */
+            model: string;
+            usage?: components["schemas"]["AIUsageOut"] | null;
+        };
+        /**
+         * AIChatRequest
+         * @description AI 对话请求。API Key 通过请求头传递，不进入请求体。
+         */
+        AIChatRequest: {
+            /** Messages */
+            messages: components["schemas"]["AIMessage"][];
+            /** Model */
+            model?: string | null;
+            /**
+             * Stream
+             * @default false
+             */
+            stream: boolean;
+            /** Temperature */
+            temperature?: number | null;
+        };
+        /**
+         * AIConfigOut
+         * @description 前端可展示的非敏感 AI 配置。
+         */
+        AIConfigOut: {
+            /** Base Url */
+            base_url: string;
+            /** Default Model */
+            default_model: string;
+        };
+        /**
+         * AIMessage
+         * @description OpenAI-compatible Chat Completions 消息。
+         */
+        AIMessage: {
+            /**
+             * Content
+             * @description 消息正文
+             */
+            content: string;
+            /**
+             * Role
+             * @description 消息角色
+             * @enum {string}
+             */
+            role: "system" | "user" | "assistant";
+        };
+        /**
+         * AIRunCreateRequest
+         * @description 启动一次会话内 AI 运行。
+         */
+        AIRunCreateRequest: {
+            /** Messages */
+            messages: components["schemas"]["AIRunMessage"][];
+            /** Model */
+            model?: string | null;
+            /** Provider */
+            provider?: ("openai-compatible" | "ollama") | null;
+            /** System Prompt */
+            system_prompt?: string | null;
+            /** Temperature */
+            temperature?: number | null;
+            /** Trigger Message Id */
+            trigger_message_id?: string | null;
+        };
+        /**
+         * AIRunFinalizeRequest
+         * @description 客户端加密后的 AI 正文，用于一次性定稿为正式消息。
+         */
+        AIRunFinalizeRequest: {
+            /** Client Msg Id */
+            client_msg_id: string;
+            content: components["schemas"]["CipherEnvelope"];
+        };
+        /** AIRunListOut */
+        AIRunListOut: {
+            /** Items */
+            items: components["schemas"]["AIRunOut"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * AIRunMessage
+         * @description 客户端从本地解密历史中提供的消息。
+         */
+        AIRunMessage: {
+            /** Content */
+            content: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "system" | "user" | "assistant" | "bot";
+        };
+        /** AIRunOut */
+        AIRunOut: {
+            /** Attempt */
+            attempt: number;
+            /** Context Chars */
+            context_chars: number;
+            /** Context Messages */
+            context_messages: number;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Draft Id */
+            draft_id: string;
+            /** Elapsed Ms */
+            elapsed_ms?: number | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** First Token Ms */
+            first_token_ms?: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Max Attempts */
+            max_attempts: number;
+            /** Message Id */
+            message_id?: string | null;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Status */
+            status: string;
+            /** Tokens In */
+            tokens_in?: number | null;
+            /** Tokens Out */
+            tokens_out?: number | null;
+            /** Trigger Message Id */
+            trigger_message_id?: string | null;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** AIUsageOut */
+        AIUsageOut: {
+            /**
+             * Completion Tokens
+             * @default 0
+             */
+            completion_tokens: number;
+            /**
+             * Prompt Tokens
+             * @default 0
+             */
+            prompt_tokens: number;
+            /**
+             * Total Tokens
+             * @default 0
+             */
+            total_tokens: number;
+        };
         /** AuthResponse */
         AuthResponse: {
             tokens: components["schemas"]["TokenPair"];
@@ -1364,6 +1667,199 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    chat_api_v1_ai_chat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 本次请求使用的 AI API Key；不会写入日志 */
+                "X-AI-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIChatRequest"];
+            };
+        };
+        responses: {
+            /** @description 非流式返回 JSON；stream=true 时返回 text/event-stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIChatOut"];
+                    /** @example data: {"type":"delta","content":"你好"}\n\n */
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_config_api_v1_ai_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigOut"];
+                };
+            };
+        };
+    };
+    get_ai_run_api_v1_ai_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description AI 运行 ID */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_ai_run_api_v1_ai_runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description AI 运行 ID */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finalize_ai_run_api_v1_ai_runs__run_id__finalize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description AI 运行 ID */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIRunFinalizeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_ai_run_api_v1_ai_runs__run_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 本次请求使用的 AI API Key；不会写入日志 */
+                "X-AI-API-Key"?: string | null;
+            };
+            path: {
+                /** @description AI 运行 ID */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -1589,6 +2085,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_runs_api_v1_conversations__conversation_id__ai_runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description 会话 ID */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRunListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_ai_run_api_v1_conversations__conversation_id__ai_runs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 本次请求使用的 AI API Key；不会写入日志 */
+                "X-AI-API-Key"?: string | null;
+            };
+            path: {
+                /** @description 会话 ID */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIRunCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRunOut"];
                 };
             };
             /** @description Validation Error */

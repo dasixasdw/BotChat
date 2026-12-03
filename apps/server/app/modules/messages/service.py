@@ -135,6 +135,89 @@ class MessageService:
         )
         return SendOutcome(message=MessageOut.model_validate(message), duplicate=False)
 
+    async def append_external_message(
+        self,
+        *,
+        user: User,
+        conversation_id: uuid.UUID,
+        sender_type: str,
+        sender_id: uuid.UUID,
+        sender_display_name: str,
+        sender_avatar_url: str | None,
+        client_msg_id: str,
+        content: dict[str, object],
+        status: str = "active",
+        metadata: dict[str, object] | None = None,
+        ai_meta: dict[str, object] | None = None,
+    ) -> MessageOut:
+        """代表 AI/系统主体写入经客户端加密的正式消息。
+
+        E2EE 下服务端无法自行生成密文，因此 AI run 完成后的定稿由触发者提交
+        `CipherEnvelope`。本方法负责成员校验、seq 分配、落库和事件发布。
+        """
+        await self._conversations.require_member(
+            user=user, conversation_id=conversation_id, action="message.send"
+        )
+        existing = await self._repo.find_by_client_msg_id(
+            sender_type=sender_type,
+            sender_id=sender_id,
+            client_msg_id=client_msg_id,
+        )
+        if existing is not None:
+            return MessageOut.model_validate(existing)
+
+        now = datetime.now(UTC)
+        seq = await self._conversations.allocate_seq(conversation_id, at=now)
+        message = await self._repo.create(
+            conversation_id=conversation_id,
+            seq=seq,
+            sender_type=sender_type,
+            sender_id=sender_id,
+            kind="text",
+            content=content,
+            client_msg_id=client_msg_id,
+            reply_to_message_id=None,
+            status=status,
+            meta=metadata,
+        )
+        # 定稿请求来自触发者，说明该客户端已经收到 AI 正文。
+        await self._conversations.mark_own_read(conversation_id, user.id, seq)
+        await self._session.commit()
+
+        recipients = await self._conversations.get_member_ids(conversation_id)
+        unread_by_member = await self._conversations.unread_by_member(conversation_id)
+        await get_event_bus().publish(
+            DomainEvent(
+                event_type=EVENT_MESSAGE_CREATED,
+                payload=MessageCreatedPayload(
+                    message_id=message.id,
+                    conversation_id=conversation_id,
+                    seq=seq,
+                    sender_type=sender_type,
+                    sender_id=sender_id,
+                    sender_display_name=sender_display_name,
+                    sender_avatar_url=sender_avatar_url,
+                    kind=message.kind,
+                    content=message.content,
+                    client_msg_id=client_msg_id,
+                    created_at=message.created_at,
+                    status=status,
+                    ai=ai_meta,
+                    recipient_ids=recipients,
+                    recipient_unread={
+                        str(member_id): unread
+                        for member_id, (unread, _muted) in unread_by_member.items()
+                    },
+                    recipient_muted=[
+                        member_id
+                        for member_id, (_unread, muted) in unread_by_member.items()
+                        if muted
+                    ],
+                ),
+            )
+        )
+        return MessageOut.model_validate(message)
+
     # ----------------------------------------------------------------- 历史
     async def list_page(
         self,

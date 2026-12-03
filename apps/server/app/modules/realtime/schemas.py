@@ -221,6 +221,20 @@ class MessageFailedData(BaseModel):
     draft_id: str | None = None
     conversation_id: uuid.UUID
     error: WSErrorData
+    partial: str | None = None
+    attempt: int = 0
+
+
+class AIFinalizeRequiredData(BaseModel):
+    """服务端已完成生成，等待客户端加密后一次性定稿。"""
+
+    run_id: uuid.UUID
+    conversation_id: uuid.UUID
+    draft_id: str
+    provider: str
+    model: str
+    content: str
+    interrupted: bool = False
 
 
 class ReceiptReadData(BaseModel):
@@ -324,6 +338,11 @@ class MessageFailedServerEvent(WSEnvelope):
     data: MessageFailedData
 
 
+class AIFinalizeRequiredServerEvent(WSEnvelope):
+    type: Literal["ai.finalize_required"] = "ai.finalize_required"
+    data: AIFinalizeRequiredData
+
+
 class ReceiptReadServerEvent(WSEnvelope):
     type: Literal["receipt.read"] = "receipt.read"
     data: ReceiptReadData
@@ -404,6 +423,7 @@ ServerEventV1 = Annotated[
     | MessageDeltaServerEvent
     | MessageCompletedServerEvent
     | MessageFailedServerEvent
+    | AIFinalizeRequiredServerEvent
     | ReceiptReadServerEvent
     | TypingServerEvent
     | PresenceUpdateServerEvent
@@ -434,6 +454,7 @@ AnyEventV1 = Annotated[
     | MessageDeltaServerEvent
     | MessageCompletedServerEvent
     | MessageFailedServerEvent
+    | AIFinalizeRequiredServerEvent
     | ReceiptReadServerEvent
     | TypingServerEvent
     | PresenceUpdateServerEvent
@@ -479,6 +500,7 @@ SERVER_EVENT_MODELS: tuple[type[BaseModel], ...] = (
     MessageDeltaServerEvent,
     MessageCompletedServerEvent,
     MessageFailedServerEvent,
+    AIFinalizeRequiredServerEvent,
     ReceiptReadServerEvent,
     TypingServerEvent,
     PresenceUpdateServerEvent,
@@ -501,6 +523,8 @@ __all__ = [
     "SERVER_EVENT_MODELS",
     "AICancelClientEvent",
     "AICancelData",
+    "AIFinalizeRequiredData",
+    "AIFinalizeRequiredServerEvent",
     "AnyEventV1",
     "AuthClientEvent",
     "AuthData",

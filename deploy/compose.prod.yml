@@ -69,6 +69,13 @@ services:
       FORWARDED_ALLOW_IPS: "*"
       # 首次部署可临时设为 "true" 让入口脚本自动迁移，稳定后建议改回 false
       AUTO_MIGRATE: "false"
+      # OpenAI-compatible AI Provider；SK 由桌面端用户输入，不放在服务端环境变量中
+      AI_API_BASE_URL: ${AI_API_BASE_URL:-https://api.openai.com/v1}
+      AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-gpt-4o-mini}
+      AI_REQUEST_TIMEOUT_SECONDS: ${AI_REQUEST_TIMEOUT_SECONDS:-60}
+      AI_PROVIDER: ${AI_PROVIDER:-openai-compatible}
+      AI_FALLBACK_TO_OLLAMA: ${AI_FALLBACK_TO_OLLAMA:-false}
+      AI_WORKER_ENABLED: ${AI_WORKER_ENABLED:-true}
     volumes:
       - botchat_files_prod:/data
     ports:

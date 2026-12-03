@@ -15,14 +15,22 @@ from app.core.config import Settings
 from app.core.errors import ErrorCode, error_payload
 from app.modules.messages import CipherEnvelope
 from app.modules.realtime.schemas import (
+    AIFinalizeRequiredData,
+    AIFinalizeRequiredServerEvent,
     AuthOkData,
     AuthOkServerEvent,
     ClientEventV1,
     ErrorServerEvent,
     MessageAckData,
     MessageAckServerEvent,
+    MessageCompletedData,
+    MessageCompletedServerEvent,
     MessageCreatedData,
     MessageCreatedServerEvent,
+    MessageDeltaData,
+    MessageDeltaServerEvent,
+    MessageFailedData,
+    MessageFailedServerEvent,
     MessageObject,
     NotificationUnreadData,
     NotificationUnreadServerEvent,
@@ -160,6 +168,93 @@ def message_created_event(message: MessageObject) -> MessageCreatedServerEvent:
     return make_event(MessageCreatedServerEvent, MessageCreatedData(message=message))
 
 
+def message_delta_event(
+    *,
+    run_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    draft_id: str,
+    bot_id: uuid.UUID,
+    index: int,
+    chunk: str,
+) -> MessageDeltaServerEvent:
+    return make_event(
+        MessageDeltaServerEvent,
+        MessageDeltaData(
+            run_id=run_id,
+            conversation_id=conversation_id,
+            draft_id=draft_id,
+            bot_id=bot_id,
+            index=index,
+            chunk=chunk,
+        ),
+    )
+
+
+def message_completed_event(
+    *, run_id: uuid.UUID, draft_id: str, message: MessageObject
+) -> MessageCompletedServerEvent:
+    return make_event(
+        MessageCompletedServerEvent,
+        MessageCompletedData(run_id=run_id, draft_id=draft_id, message=message),
+    )
+
+
+def message_failed_event(
+    *,
+    run_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    draft_id: str | None,
+    code: str,
+    message: str,
+    retryable: bool,
+    retry_after_ms: int | None = None,
+    detail: dict[str, Any] | None = None,
+    partial: str | None = None,
+    attempt: int = 0,
+) -> MessageFailedServerEvent:
+    return make_event(
+        MessageFailedServerEvent,
+        MessageFailedData(
+            run_id=run_id,
+            conversation_id=conversation_id,
+            draft_id=draft_id,
+            error=WSErrorData(
+                code=code,
+                message=message,
+                retryable=retryable,
+                retry_after_ms=retry_after_ms,
+                detail=detail,
+            ),
+            partial=partial,
+            attempt=attempt,
+        ),
+    )
+
+
+def ai_finalize_required_event(
+    *,
+    run_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    draft_id: str,
+    provider: str,
+    model: str,
+    content: str,
+    interrupted: bool = False,
+) -> AIFinalizeRequiredServerEvent:
+    return make_event(
+        AIFinalizeRequiredServerEvent,
+        AIFinalizeRequiredData(
+            run_id=run_id,
+            conversation_id=conversation_id,
+            draft_id=draft_id,
+            provider=provider,
+            model=model,
+            content=content,
+            interrupted=interrupted,
+        ),
+    )
+
+
 def receipt_read_event(
     *, conversation_id: uuid.UUID, user_id: uuid.UUID, last_read_seq: int
 ) -> ReceiptReadServerEvent:
@@ -212,6 +307,8 @@ def build_message_object(
     content: dict[str, Any],
     client_msg_id: str | None = None,
     reply_to_message_id: uuid.UUID | None = None,
+    status: str = "active",
+    ai: dict[str, Any] | None = None,
 ) -> MessageObject:
     """把持久化的消息（密文信封）转成 WS 事件对象；服务端不解密。"""
     return MessageObject(
@@ -229,6 +326,8 @@ def build_message_object(
         client_msg_id=client_msg_id,
         reply_to_message_id=reply_to_message_id,
         created_at=created_at,
+        status=status,
+        ai=ai,
     )
 
 
@@ -238,6 +337,7 @@ __all__ = [
     "WS_CLOSE_PROTOCOL_ERROR",
     "WS_CLOSE_SLOW_CONSUMER",
     "WSProtocolError",
+    "ai_finalize_required_event",
     "auth_ok_event",
     "build_message_object",
     "dump",
@@ -245,7 +345,10 @@ __all__ = [
     "error_payload",
     "make_event",
     "message_ack_event",
+    "message_completed_event",
     "message_created_event",
+    "message_delta_event",
+    "message_failed_event",
     "notification_unread_event",
     "now_ms",
     "parse_client_event",

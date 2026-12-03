@@ -9,8 +9,9 @@ from __future__ import annotations
 import logging
 from functools import lru_cache
 from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
@@ -83,6 +84,38 @@ class Settings(BaseSettings):
     #: 每用户每月可消耗的 AI token 上限（UTC 自然月）；0 表示不限制
     usage_monthly_token_quota: int = Field(default=1_000_000, ge=0)
 
+    # --- AI（OpenAI-compatible Chat Completions） ---
+    #: Provider 根地址；实际请求 `{base}/chat/completions`。
+    #: OpenAI / DeepSeek / Qwen / vLLM 等兼容服务均可通过该配置接入。
+    ai_api_base_url: str = "https://api.openai.com/v1"
+    #: 用户未显式选择模型时使用的默认模型。
+    ai_default_model: str = "gpt-4o-mini"
+    #: 单次模型请求总超时（秒）。
+    ai_request_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
+    #: 单次对话最多携带的消息数（服务端二次保护）。
+    ai_max_messages: int = Field(default=100, ge=1, le=200)
+    #: 默认 Provider；`openai-compatible` 覆盖 OpenAI/DeepSeek/Qwen/vLLM。
+    ai_provider: Literal["openai-compatible", "ollama"] = "openai-compatible"
+    #: Ollama 的 OpenAI-compatible 入口与默认模型。
+    ai_ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    ai_ollama_model: str = "llama3.2"
+    #: 主 Provider 在产生首个 token 前失败时，是否自动尝试本地 Ollama。
+    ai_fallback_to_ollama: bool = False
+    #: AI 运行输入和用户 SK 的临时落库加密密钥；为空时从 JWT_SECRET 派生。
+    ai_run_encryption_key: SecretStr | None = None
+    #: 上下文组装上限（条数与总字符数；token 窗口由 Provider 进一步约束）。
+    ai_context_max_messages: int = Field(default=20, ge=1, le=100)
+    ai_context_max_chars: int = Field(default=32_000, ge=1_000, le=500_000)
+    #: 单次 AI Run 的硬超时、首个 token 超时、流中间空闲超时（秒）。
+    ai_run_timeout_seconds: float = Field(default=90.0, gt=0, le=600)
+    ai_first_token_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    ai_stream_idle_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    #: Provider 自动重试上限（不含人工重试）。
+    ai_run_max_attempts: int = Field(default=3, ge=1, le=10)
+    #: 内联 AI Worker 开关；关闭后 API 仍可创建 queued run，由独立 worker 消费。
+    ai_worker_enabled: bool = True
+    ai_worker_poll_seconds: float = Field(default=0.5, gt=0, le=60)
+
     # --- 实时通信 ---
     ws_handshake_timeout_seconds: float = 5.0
     ws_max_message_bytes: int = 16 * 1024
@@ -148,6 +181,19 @@ class Settings(BaseSettings):
             if normalized in {"", "off", "none", "false", "disabled"}:
                 return None
         return value
+
+    @field_validator("ai_api_base_url", "ai_ollama_base_url")
+    @classmethod
+    def _validate_ai_base_url(cls, value: str) -> str:
+        normalized = value.strip().rstrip("/")
+        parsed = urlparse(normalized)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            msg = "AI Provider 地址必须是有效的 http(s) URL"
+            raise ValueError(msg)
+        if parsed.query or parsed.fragment:
+            msg = "AI Provider 地址不能包含 query 或 fragment"
+            raise ValueError(msg)
+        return normalized
 
     @property
     def log_level_int(self) -> int:

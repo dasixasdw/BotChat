@@ -93,4 +93,5 @@ def test_models_aggregator_registers_all_core_tables() -> None:
         "conversation_members",
         "messages",
         "files",
+        "ai_runs",
     } <= set(Base.metadata.tables)

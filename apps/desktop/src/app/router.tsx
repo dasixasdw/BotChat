@@ -5,6 +5,7 @@ import { Navigate, createHashRouter } from 'react-router-dom';
 import { useAuthStore } from '../features/auth/store';
 import { initializeE2ee, resetE2ee } from '../features/e2ee/e2eeManager';
 import { ChatPage } from '../pages/chat/ChatPage';
+import { AiPage } from '../pages/ai/AiPage';
 import { FilesPage } from '../pages/files/FilesPage';
 import { LoginPage } from '../pages/login/LoginPage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
@@ -52,6 +53,14 @@ export const router = createHashRouter([
     element: (
       <RequireAuth>
         <FilesPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/ai',
+    element: (
+      <RequireAuth>
+        <AiPage />
       </RequireAuth>
     ),
   },

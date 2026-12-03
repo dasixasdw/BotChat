@@ -1,0 +1,547 @@
+"""AI Run 后台 Worker。
+
+Provider 流式阶段不持有数据库事务：只在认领、状态转换和运行统计时使用短事务，
+避免长连接占满数据库连接池，并防止 token 推送阻塞 API 查询。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import structlog
+
+from app.core.config import Settings
+from app.core.db import get_sessionmaker
+from app.core.errors import AppError, ErrorCode
+from app.core.events import DomainEvent, get_event_bus
+from app.core.tasking import TaskQueue
+from app.modules.ai.bridge import AIEventRelay
+from app.modules.ai.control import clear_cancel, is_cancel_requested, request_cancel
+from app.modules.ai.events import (
+    EVENT_AI_DELTA,
+    EVENT_AI_FAILED,
+    EVENT_AI_FINALIZE_REQUIRED,
+    AIDeltaPayload,
+    AIFailedPayload,
+    AIFinalizeRequiredPayload,
+)
+from app.modules.ai.principal import AI_PRINCIPAL_ID
+from app.modules.ai.provider import ProviderRegistry
+from app.modules.ai.repository import AIRunRepository
+from app.modules.ai.schemas import AIChatRequest, AIUsageOut
+from app.modules.ai.secrets import AISecretBox
+from app.modules.conversations import ConversationService
+from app.modules.usage import UsageService
+from app.modules.users import UserService
+
+logger = structlog.get_logger(__name__)
+
+AI_RUN_TASK = "ai.run"
+
+
+class _RunCancelled(Exception):
+    def __init__(self, partial: str = "") -> None:
+        super().__init__("AI run cancelled")
+        self.partial = partial
+
+
+class _RunTimedOut(Exception):
+    def __init__(self, partial: str = "") -> None:
+        super().__init__("AI run timed out")
+        self.partial = partial
+
+
+class _ProviderFallback(Exception):
+    pass
+
+
+class _PartialProviderError(Exception):
+    def __init__(self, error: AppError, partial: str) -> None:
+        super().__init__(error.message)
+        self.error = error
+        self.partial = partial
+
+
+@dataclass(slots=True)
+class _RunState:
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    user_id: uuid.UUID
+    draft_id: str
+    provider: str
+    model: str
+    attempt: int
+    max_attempts: int
+    input_ciphertext: str
+    api_key_ciphertext: str | None
+    recipients: list[uuid.UUID]
+    context_chars: int
+    first_token_ms: int | None = None
+    elapsed_ms: int | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+
+
+@dataclass(slots=True)
+class _StreamResult:
+    content: str
+    provider: str
+    model: str
+    first_token_ms: int | None
+    elapsed_ms: int
+    usage: AIUsageOut | None
+
+
+class AIRunWorker:
+    def __init__(
+        self,
+        settings: Settings,
+        queue: TaskQueue,
+        *,
+        providers: ProviderRegistry | None = None,
+        session_factory: Any | None = None,
+        event_relay: AIEventRelay | None = None,
+    ) -> None:
+        self._settings = settings
+        self._queue = queue
+        self._providers = providers or ProviderRegistry(settings)
+        self._session_factory = session_factory or get_sessionmaker()
+        self._event_relay = event_relay
+        self._secrets = AISecretBox(settings)
+        self._loop_task: asyncio.Task[None] | None = None
+        self._stopping = asyncio.Event()
+        self._register_handler()
+
+    def _register_handler(self) -> None:
+        register = getattr(self._queue, "register", None)
+        if register is None:
+            raise RuntimeError("AI Worker 的 TaskQueue 不支持 register")
+        register(AI_RUN_TASK, self._handle_task)
+
+    async def start(self) -> None:
+        if self._loop_task is not None:
+            return
+        await self._requeue_stale()
+        self._stopping.clear()
+        self._loop_task = asyncio.create_task(self._run_forever(), name="ai-run-dispatcher")
+
+    async def stop(self) -> None:
+        self._stopping.set()
+        if self._loop_task is None:
+            return
+        self._loop_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await self._loop_task
+        self._loop_task = None
+
+    async def _requeue_stale(self) -> None:
+        threshold = datetime.now(UTC) - timedelta(seconds=self._settings.ai_run_timeout_seconds * 2)
+        async with self._session_factory() as session:
+            count = await AIRunRepository(session).requeue_stale_running(older_than=threshold)
+        if count:
+            logger.warning("ai_runs_requeued_after_worker_restart", count=count)
+
+    async def _run_forever(self) -> None:
+        while not self._stopping.is_set():
+            try:
+                async with self._session_factory() as session:
+                    run = await AIRunRepository(session).claim_next()
+                if run is not None:
+                    logger.info("ai_run_claimed", run_id=str(run.id), attempt=run.attempt)
+                    await self._queue.enqueue(AI_RUN_TASK, {"run_id": str(run.id)})
+                    continue
+            except Exception:
+                logger.exception("ai_worker_claim_failed")
+            await asyncio.sleep(self._settings.ai_worker_poll_seconds)
+
+    async def _handle_task(self, payload: dict[str, Any] | Any) -> None:
+        await self.process(uuid.UUID(str(payload["run_id"])))
+
+    async def process(self, run_id: uuid.UUID) -> None:
+        state = await self._load_state(run_id)
+        if state is None:
+            return
+
+        while True:
+            try:
+                result = await self._stream_run(state)
+            except _RunCancelled as exc:
+                await self._terminal(
+                    state,
+                    status="cancelled",
+                    code=ErrorCode.CANCELLED,
+                    message="AI 运行已取消",
+                    partial=exc.partial,
+                    clear_secrets=True,
+                )
+                return
+            except _RunTimedOut as exc:
+                if not exc.partial and await self._schedule_retry(
+                    state, ErrorCode.PROVIDER_ERROR, "AI 运行超时"
+                ):
+                    continue
+                await self._terminal(
+                    state,
+                    status="timed_out",
+                    code=ErrorCode.PROVIDER_ERROR,
+                    message="AI 运行超时",
+                    partial=exc.partial,
+                    clear_secrets=True,
+                )
+                return
+            except _PartialProviderError as exc:
+                await self._terminal(
+                    state,
+                    status="failed",
+                    code=exc.error.code,
+                    message=exc.error.message,
+                    partial=exc.partial,
+                    clear_secrets=False,
+                )
+                return
+            except AppError as exc:
+                if exc.retryable and await self._schedule_retry(state, exc.code, exc.message):
+                    continue
+                await self._terminal(
+                    state,
+                    status="failed",
+                    code=exc.code,
+                    message=exc.message,
+                    partial="",
+                    clear_secrets=False,
+                )
+                return
+            except Exception:
+                logger.exception("ai_run_failed", run_id=str(state.id))
+                if await self._schedule_retry(state, ErrorCode.PROVIDER_ERROR, "AI 运行失败"):
+                    continue
+                await self._terminal(
+                    state,
+                    status="failed",
+                    code=ErrorCode.PROVIDER_ERROR,
+                    message="AI 运行失败",
+                    partial="",
+                    clear_secrets=False,
+                )
+                return
+            else:
+                await self._complete(state, result)
+                return
+
+    async def _load_state(self, run_id: uuid.UUID) -> _RunState | None:
+        async with self._session_factory() as session:
+            run = await AIRunRepository(session).get(run_id)
+            if run is None or run.status != "running" or run.input_ciphertext is None:
+                return None
+            recipients = await ConversationService(session).get_member_ids(run.conversation_id)
+            return _RunState(
+                id=run.id,
+                conversation_id=run.conversation_id,
+                user_id=run.user_id,
+                draft_id=run.draft_id,
+                provider=run.provider,
+                model=run.model,
+                attempt=run.attempt,
+                max_attempts=run.max_attempts,
+                input_ciphertext=run.input_ciphertext,
+                api_key_ciphertext=run.api_key_ciphertext,
+                recipients=recipients,
+                context_chars=run.context_chars,
+            )
+
+    async def _db_cancel_requested(self, run_id: uuid.UUID) -> bool:
+        async with self._session_factory() as session:
+            run = await AIRunRepository(session).get(run_id)
+            if run is not None and run.cancel_requested:
+                request_cancel(run_id)
+                return True
+        return False
+
+    async def _stream_run(self, state: _RunState) -> _StreamResult:
+        if is_cancel_requested(state.id):
+            raise _RunCancelled
+        stored = self._secrets.decrypt_json(state.input_ciphertext)
+        api_key = (
+            self._secrets.decrypt_text(state.api_key_ciphertext)
+            if state.api_key_ciphertext
+            else None
+        )
+        request = AIChatRequest(
+            messages=stored.get("messages", []),
+            model=state.model,
+            temperature=stored.get("temperature"),
+            stream=True,
+        )
+
+        started = time.perf_counter()
+        partial_parts: list[str] = []
+        first_token_ms: int | None = None
+        usage: AIUsageOut | None = None
+        index = 0
+        actual_provider = state.provider
+        actual_model = state.model
+
+        candidates = self._providers.candidates(state.provider)
+        for candidate_index, provider in enumerate(candidates):
+            candidate_request = request
+            if provider.name != state.provider and provider.name == "ollama":
+                candidate_request = request.model_copy(update={"model": None})
+            iterator = provider.stream(candidate_request, api_key)
+            try:
+                async with asyncio.timeout(self._settings.ai_run_timeout_seconds):
+                    while True:
+                        timeout = (
+                            self._settings.ai_first_token_timeout_seconds
+                            if first_token_ms is None
+                            else self._settings.ai_stream_idle_timeout_seconds
+                        )
+                        try:
+                            chunk = await asyncio.wait_for(anext(iterator), timeout=timeout)
+                        except StopAsyncIteration:
+                            break
+                        except TimeoutError as exc:
+                            if first_token_ms is None and candidate_index + 1 < len(candidates):
+                                raise _ProviderFallback from exc
+                            raise _RunTimedOut("".join(partial_parts)) from exc
+
+                        if is_cancel_requested(state.id) or (
+                            index % 8 == 0 and await self._db_cancel_requested(state.id)
+                        ):
+                            raise _RunCancelled("".join(partial_parts))
+                        if chunk.usage is not None:
+                            usage = chunk.usage
+                        if not chunk.content:
+                            continue
+                        if first_token_ms is None:
+                            first_token_ms = int((time.perf_counter() - started) * 1000)
+                            actual_provider = provider.name
+                            actual_model = (
+                                (provider.name == "ollama" and self._settings.ai_ollama_model)
+                                or candidate_request.model
+                                or self._settings.ai_default_model
+                            )
+                        partial_parts.append(chunk.content)
+                        await self._publish(
+                            DomainEvent(
+                                event_type=EVENT_AI_DELTA,
+                                payload=AIDeltaPayload(
+                                    run_id=state.id,
+                                    conversation_id=state.conversation_id,
+                                    draft_id=state.draft_id,
+                                    bot_id=AI_PRINCIPAL_ID,
+                                    index=index,
+                                    chunk=chunk.content,
+                                    recipient_ids=state.recipients,
+                                ),
+                            )
+                        )
+                        index += 1
+            except _ProviderFallback:
+                continue
+            except TimeoutError as exc:
+                partial = "".join(partial_parts)
+                if partial:
+                    raise _RunTimedOut(partial) from exc
+                if candidate_index + 1 < len(candidates):
+                    continue
+                raise _RunTimedOut from exc
+            except AppError as exc:
+                partial = "".join(partial_parts)
+                if partial:
+                    raise _PartialProviderError(exc, partial) from exc
+                if first_token_ms is None and candidate_index + 1 < len(candidates):
+                    continue
+                raise
+            finally:
+                close = getattr(iterator, "aclose", None)
+                if close is not None:
+                    await close()
+            break
+
+        content = "".join(partial_parts)
+        if not content.strip():
+            raise AppError(
+                ErrorCode.PROVIDER_ERROR,
+                "AI 服务返回了空回复",
+                status_code=502,
+                retryable=True,
+                detail={"reason": "empty_content"},
+            )
+        return _StreamResult(
+            content=content,
+            provider=actual_provider,
+            model=actual_model,
+            first_token_ms=first_token_ms,
+            elapsed_ms=int((time.perf_counter() - started) * 1000),
+            usage=usage,
+        )
+
+    async def _schedule_retry(
+        self,
+        state: _RunState,
+        code: str,
+        message: str,
+    ) -> bool:
+        if is_cancel_requested(state.id) or state.attempt >= state.max_attempts:
+            return False
+        state.attempt += 1
+        state.first_token_ms = None
+        state.elapsed_ms = None
+        state.tokens_in = None
+        state.tokens_out = None
+        async with self._session_factory() as session:
+            run = await AIRunRepository(session).get(state.id)
+            if run is None or run.cancel_requested:
+                return False
+            run.status = "running"
+            run.attempt = state.attempt
+            run.first_token_ms = None
+            run.elapsed_ms = None
+            run.tokens_in = None
+            run.tokens_out = None
+            run.error_code = code
+            run.error_message = message
+            await session.commit()
+        logger.info(
+            "ai_run_retry_scheduled",
+            run_id=str(state.id),
+            attempt=state.attempt,
+            max_attempts=state.max_attempts,
+            code=code,
+        )
+        return True
+
+    async def _terminal(
+        self,
+        state: _RunState,
+        *,
+        status: str,
+        code: str,
+        message: str,
+        partial: str,
+        clear_secrets: bool,
+    ) -> None:
+        async with self._session_factory() as session:
+            run = await AIRunRepository(session).get(state.id)
+            if run is None:
+                return
+            run.status = status
+            run.attempt = state.attempt
+            run.error_code = code
+            run.error_message = message
+            run.finished_at = datetime.now(UTC)
+            if clear_secrets:
+                run.input_ciphertext = None
+                run.api_key_ciphertext = None
+            await session.commit()
+        clear_cancel(state.id)
+        logger.info(
+            "ai_run_terminal",
+            run_id=str(state.id),
+            status=status,
+            code=code,
+            attempt=state.attempt,
+        )
+        await self._publish(
+            DomainEvent(
+                event_type=EVENT_AI_FAILED,
+                payload=AIFailedPayload(
+                    run_id=state.id,
+                    conversation_id=state.conversation_id,
+                    draft_id=state.draft_id,
+                    error_code=code,
+                    error_message=message,
+                    retryable=state.attempt >= state.max_attempts,
+                    partial=partial or None,
+                    attempt=state.attempt,
+                    recipient_ids=state.recipients,
+                ),
+            )
+        )
+
+    async def _complete(self, state: _RunState, result: _StreamResult) -> None:
+        async with self._session_factory() as session:
+            run = await AIRunRepository(session).get(state.id)
+            if run is None:
+                return
+            tokens_in = (
+                result.usage.prompt_tokens
+                if result.usage is not None
+                else max(1, state.context_chars // 4)
+            )
+            tokens_out = (
+                result.usage.completion_tokens
+                if result.usage is not None
+                else max(1, len(result.content) // 4)
+            )
+            user = await UserService(session).find_by_id(state.user_id)
+            if user is not None:
+                try:
+                    await UsageService(session, self._settings).record(
+                        user=user,
+                        prompt_tokens=tokens_in,
+                        completion_tokens=tokens_out,
+                        bot_id=AI_PRINCIPAL_ID,
+                        conversation_id=state.conversation_id,
+                        run_id=state.id,
+                        provider=result.provider,
+                        model=result.model,
+                    )
+                except AppError as exc:
+                    await session.rollback()
+                    await self._terminal(
+                        state,
+                        status="failed",
+                        code=exc.code,
+                        message=exc.message,
+                        partial=result.content,
+                        clear_secrets=True,
+                    )
+                    return
+            run.status = "awaiting_finalize"
+            run.attempt = state.attempt
+            run.provider = result.provider
+            run.model = result.model
+            run.first_token_ms = result.first_token_ms
+            run.elapsed_ms = result.elapsed_ms
+            run.tokens_in = tokens_in
+            run.tokens_out = tokens_out
+            run.error_code = None
+            run.error_message = None
+            run.input_ciphertext = None
+            run.api_key_ciphertext = None
+            await session.commit()
+        clear_cancel(state.id)
+        await self._publish(
+            DomainEvent(
+                event_type=EVENT_AI_FINALIZE_REQUIRED,
+                payload=AIFinalizeRequiredPayload(
+                    run_id=state.id,
+                    conversation_id=state.conversation_id,
+                    draft_id=state.draft_id,
+                    provider=result.provider,
+                    model=result.model,
+                    content=result.content,
+                    recipient_ids=state.recipients,
+                ),
+            )
+        )
+        logger.info(
+            "ai_run_awaiting_finalize",
+            run_id=str(state.id),
+            provider=result.provider,
+            model=result.model,
+            first_token_ms=result.first_token_ms,
+            elapsed_ms=result.elapsed_ms,
+        )
+
+    async def _publish(self, event: DomainEvent) -> None:
+        await get_event_bus().publish(event)
+        if self._event_relay is not None:
+            await self._event_relay.publish(event)

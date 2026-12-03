@@ -19,6 +19,18 @@ from __future__ import annotations
 import structlog
 
 from app.core.events import DomainEvent, get_event_bus
+from app.modules.ai import (
+    AI_PRINCIPAL_ID,
+    AI_PRINCIPAL_NAME,
+    EVENT_AI_DELTA,
+    EVENT_AI_FAILED,
+    EVENT_AI_FINALIZE_REQUIRED,
+    EVENT_AI_FINALIZED,
+    AIDeltaPayload,
+    AIFailedPayload,
+    AIFinalizedPayload,
+    AIFinalizeRequiredPayload,
+)
 from app.modules.messages import (
     EVENT_MESSAGE_CREATED,
     EVENT_MESSAGE_READ,
@@ -27,9 +39,13 @@ from app.modules.messages import (
 )
 from app.modules.realtime.manager import get_connection_manager
 from app.modules.realtime.protocol import (
+    ai_finalize_required_event,
     build_message_object,
     dump,
+    message_completed_event,
     message_created_event,
+    message_delta_event,
+    message_failed_event,
     notification_unread_event,
     receipt_read_event,
 )
@@ -59,6 +75,8 @@ async def _on_message_created(event: DomainEvent) -> None:
         content=payload.content,
         client_msg_id=payload.client_msg_id,
         reply_to_message_id=payload.reply_to_message_id,
+        status=payload.status,
+        ai=payload.ai,
     )
     delivered = await get_connection_manager().send_to_users(
         payload.recipient_ids, dump(message_created_event(message))
@@ -107,17 +125,114 @@ async def _on_message_read(event: DomainEvent) -> None:
     )
 
 
+async def _on_ai_delta(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, AIDeltaPayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            message_delta_event(
+                run_id=payload.run_id,
+                conversation_id=payload.conversation_id,
+                draft_id=payload.draft_id,
+                bot_id=payload.bot_id,
+                index=payload.index,
+                chunk=payload.chunk,
+            )
+        ),
+    )
+
+
+async def _on_ai_finalize_required(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, AIFinalizeRequiredPayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            ai_finalize_required_event(
+                run_id=payload.run_id,
+                conversation_id=payload.conversation_id,
+                draft_id=payload.draft_id,
+                provider=payload.provider,
+                model=payload.model,
+                content=payload.content,
+                interrupted=payload.interrupted,
+            )
+        ),
+    )
+
+
+async def _on_ai_failed(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, AIFailedPayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            message_failed_event(
+                run_id=payload.run_id,
+                conversation_id=payload.conversation_id,
+                draft_id=payload.draft_id,
+                code=payload.error_code,
+                message=payload.error_message,
+                retryable=payload.retryable,
+                partial=payload.partial,
+                attempt=payload.attempt,
+            )
+        ),
+    )
+
+
+async def _on_ai_finalized(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, AIFinalizedPayload):
+        return
+    message = build_message_object(
+        message_id=payload.message_id,
+        conversation_id=payload.conversation_id,
+        seq=payload.seq,
+        created_at=payload.created_at,
+        sender_type="system",
+        sender_id=AI_PRINCIPAL_ID,
+        display_name=AI_PRINCIPAL_NAME,
+        avatar_url=None,
+        content=payload.content,
+        status=payload.status,
+        ai=payload.ai,
+    )
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            message_completed_event(
+                run_id=payload.run_id,
+                draft_id=payload.draft_id,
+                message=message,
+            )
+        ),
+    )
+
+
 def register_event_handlers() -> None:
     """应用启动时调用；`create_app` 会先 reset_event_bus，避免重复订阅。"""
     bus = get_event_bus()
     bus.subscribe(EVENT_MESSAGE_CREATED, _on_message_created)
     bus.subscribe(EVENT_MESSAGE_READ, _on_message_read)
+    bus.subscribe(EVENT_AI_DELTA, _on_ai_delta)
+    bus.subscribe(EVENT_AI_FINALIZE_REQUIRED, _on_ai_finalize_required)
+    bus.subscribe(EVENT_AI_FAILED, _on_ai_failed)
+    bus.subscribe(EVENT_AI_FINALIZED, _on_ai_finalized)
 
 
 def unregister_event_handlers() -> None:
     bus = get_event_bus()
     bus.unsubscribe(EVENT_MESSAGE_CREATED, _on_message_created)
     bus.unsubscribe(EVENT_MESSAGE_READ, _on_message_read)
+    bus.unsubscribe(EVENT_AI_DELTA, _on_ai_delta)
+    bus.unsubscribe(EVENT_AI_FINALIZE_REQUIRED, _on_ai_finalize_required)
+    bus.unsubscribe(EVENT_AI_FAILED, _on_ai_failed)
+    bus.unsubscribe(EVENT_AI_FINALIZED, _on_ai_finalized)
 
 
 __all__ = ["register_event_handlers", "unregister_event_handlers"]

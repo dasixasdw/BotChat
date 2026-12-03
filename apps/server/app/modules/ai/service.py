@@ -1,0 +1,299 @@
+"""AI 直连接口与会话内 AI Run 服务。"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.errors import AppError, ConflictError, ErrorCode, ForbiddenError, NotFoundError
+from app.core.events import DomainEvent, get_event_bus
+from app.modules.ai.context import AIContextBuilder
+from app.modules.ai.control import request_cancel
+from app.modules.ai.events import (
+    EVENT_AI_FAILED,
+    EVENT_AI_FINALIZED,
+    AIFailedPayload,
+    AIFinalizedPayload,
+)
+from app.modules.ai.models import AIRun
+from app.modules.ai.principal import AI_PRINCIPAL_ID, AI_PRINCIPAL_NAME
+from app.modules.ai.provider import ProviderRegistry
+from app.modules.ai.repository import AIRunRepository
+from app.modules.ai.schemas import (
+    AIChatOut,
+    AIChatRequest,
+    AIRunCreateRequest,
+    AIRunFinalizeRequest,
+    AIRunListOut,
+    AIRunOut,
+)
+from app.modules.ai.secrets import AISecretBox
+from app.modules.conversations import ConversationService
+from app.modules.messages import MessageService
+from app.modules.users import User
+
+
+class AIChatService:
+    """校验请求边界并调用 Provider；不持久化 API Key 或聊天正文。"""
+
+    def __init__(self, settings: Settings, providers: ProviderRegistry | None = None) -> None:
+        self._settings = settings
+        self._providers = providers or ProviderRegistry(settings)
+
+    def _validate(self, request: AIChatRequest) -> None:
+        if len(request.messages) > self._settings.ai_max_messages:
+            raise AppError(
+                ErrorCode.CONTEXT_TOO_LONG,
+                f"单次对话最多携带 {self._settings.ai_max_messages} 条消息",
+                status_code=422,
+            )
+
+    async def complete(self, request: AIChatRequest, api_key: str | None) -> AIChatOut:
+        self._validate(request)
+        return await self._providers.build(self._settings.ai_provider).complete(request, api_key)
+
+    async def open_stream(
+        self,
+        request: AIChatRequest,
+        api_key: str | None,
+    ) -> AsyncIterator[str]:
+        self._validate(request)
+        provider = self._providers.build(self._settings.ai_provider)
+        return provider.stream_texts(request, api_key)
+
+
+class AIRunService:
+    """创建、查询、取消、重试和定稿 AI Run。"""
+
+    def __init__(self, session: AsyncSession, settings: Settings) -> None:
+        self._session = session
+        self._settings = settings
+        self._repo = AIRunRepository(session)
+        self._conversations = ConversationService(session)
+        self._context = AIContextBuilder(settings)
+        self._providers = ProviderRegistry(settings)
+        self._secrets = AISecretBox(settings)
+
+    async def start(
+        self,
+        *,
+        user: User,
+        conversation_id: uuid.UUID,
+        payload: AIRunCreateRequest,
+        api_key: str | None,
+    ) -> AIRunOut:
+        await self._conversations.require_member(
+            user=user, conversation_id=conversation_id, action="message.send"
+        )
+        provider_name = payload.provider or self._settings.ai_provider
+        self._providers.build(provider_name)  # 验证 provider 名称
+        model = payload.model or (
+            self._settings.ai_ollama_model
+            if provider_name == "ollama"
+            else self._settings.ai_default_model
+        )
+        key = (api_key or "").strip()
+        if provider_name != "ollama" and not key:
+            raise AppError(
+                ErrorCode.PROVIDER_ERROR,
+                "请先输入 AI API Key",
+                status_code=400,
+            )
+
+        request, context_messages, context_chars = self._context.build(payload)
+        encrypted_input = self._secrets.encrypt_json(
+            {
+                "messages": [message.model_dump(mode="json") for message in request.messages],
+                "model": model,
+                "temperature": request.temperature,
+            }
+        )
+        encrypted_key = self._secrets.encrypt_text(key) if key else None
+        run = await self._repo.create(
+            conversation_id=conversation_id,
+            user_id=user.id,
+            trigger_message_id=payload.trigger_message_id,
+            provider=provider_name,
+            model=model,
+            draft_id=uuid.uuid4().hex,
+            max_attempts=self._settings.ai_run_max_attempts,
+            context_messages=context_messages,
+            context_chars=context_chars,
+            input_ciphertext=encrypted_input,
+            api_key_ciphertext=encrypted_key,
+        )
+        await self._session.commit()
+        return AIRunOut.model_validate(run)
+
+    async def get_for_user(self, *, user: User, run_id: uuid.UUID) -> AIRunOut:
+        run = await self._require_run_for_user(user=user, run_id=run_id)
+        return AIRunOut.model_validate(run)
+
+    async def list_for_conversation(
+        self, *, user: User, conversation_id: uuid.UUID, limit: int = 50
+    ) -> AIRunListOut:
+        await self._conversations.require_member(
+            user=user, conversation_id=conversation_id, action="message.read"
+        )
+        items = await self._repo.list_for_conversation(conversation_id, limit=limit)
+        return AIRunListOut(
+            items=[AIRunOut.model_validate(item) for item in items],
+            total=len(items),
+        )
+
+    async def cancel(self, *, user: User, run_id: uuid.UUID) -> AIRunOut:
+        run = await self._repo.get_locked(run_id)
+        if run is None:
+            raise NotFoundError("AI 运行不存在")
+        if run.user_id != user.id:
+            raise ForbiddenError("只能取消自己发起的 AI 运行")
+        await self._conversations.require_member(
+            user=user, conversation_id=run.conversation_id, action="message.read"
+        )
+        if run.status in {"completed", "failed", "cancelled", "timed_out"}:
+            return AIRunOut.model_validate(run)
+        run.cancel_requested = True
+        request_cancel(run.id)
+        cancelled_while_queued = run.status == "queued"
+        if run.status == "queued":
+            run.status = "cancelled"
+            run.error_code = ErrorCode.CANCELLED
+            run.error_message = "AI 运行已取消"
+            run.finished_at = datetime.now(UTC)
+            run.input_ciphertext = None
+            run.api_key_ciphertext = None
+        await self._session.commit()
+        if cancelled_while_queued:
+            recipients = await self._conversations.get_member_ids(run.conversation_id)
+            await get_event_bus().publish(
+                DomainEvent(
+                    event_type=EVENT_AI_FAILED,
+                    payload=AIFailedPayload(
+                        run_id=run.id,
+                        conversation_id=run.conversation_id,
+                        draft_id=run.draft_id,
+                        error_code=ErrorCode.CANCELLED,
+                        error_message="AI 运行已取消",
+                        recipient_ids=recipients,
+                    ),
+                )
+            )
+        return AIRunOut.model_validate(run)
+
+    async def retry(
+        self,
+        *,
+        user: User,
+        run_id: uuid.UUID,
+        api_key: str | None,
+    ) -> AIRunOut:
+        run = await self._repo.get_locked(run_id)
+        if run is None:
+            raise NotFoundError("AI 运行不存在")
+        if run.user_id != user.id:
+            raise ForbiddenError("只能重试自己发起的 AI 运行")
+        if run.status not in {"failed", "timed_out", "cancelled"}:
+            raise ConflictError("只有失败、超时或取消的 AI 运行可以重试")
+        if run.input_ciphertext is None:
+            raise ConflictError("原运行上下文已被清理，请重新发起 AI 运行")
+        if run.provider != "ollama":
+            key = (api_key or "").strip()
+            if not key:
+                raise AppError(
+                    ErrorCode.PROVIDER_ERROR,
+                    "重试需要重新输入 AI API Key",
+                    status_code=400,
+                )
+            run.api_key_ciphertext = self._secrets.encrypt_text(key)
+        run.status = "queued"
+        run.cancel_requested = False
+        run.attempt = 0
+        run.finished_at = None
+        run.error_code = None
+        run.error_message = None
+        await self._session.commit()
+        return AIRunOut.model_validate(run)
+
+    async def finalize(
+        self,
+        *,
+        user: User,
+        run_id: uuid.UUID,
+        payload: AIRunFinalizeRequest,
+    ) -> AIRunOut:
+        run = await self._repo.get_locked(run_id)
+        if run is None:
+            raise NotFoundError("AI 运行不存在")
+        if run.user_id != user.id:
+            raise ForbiddenError("只能定稿自己发起的 AI 运行")
+        if run.message_id is not None:
+            return AIRunOut.model_validate(run)
+        if run.status not in {"awaiting_finalize", "failed", "cancelled", "timed_out"}:
+            raise ConflictError("AI 运行尚未完成，不能定稿")
+
+        prior_status = run.status
+        message_status = "active" if prior_status == "awaiting_finalize" else "interrupted"
+        ai_meta: dict[str, object] = {
+            "run_id": str(run.id),
+            "provider": run.provider,
+            "model": run.model,
+            "tokens_in": run.tokens_in,
+            "tokens_out": run.tokens_out,
+        }
+        message = await MessageService(self._session, self._settings).append_external_message(
+            user=user,
+            conversation_id=run.conversation_id,
+            sender_type="system",
+            sender_id=AI_PRINCIPAL_ID,
+            sender_display_name=AI_PRINCIPAL_NAME,
+            sender_avatar_url=None,
+            client_msg_id=payload.client_msg_id,
+            content=payload.content.model_dump(),
+            status=message_status,
+            metadata={"ai": ai_meta},
+            ai_meta=ai_meta,
+        )
+
+        # MessageService 提交了消息；这里重新锁 run 并记录关联。
+        run = await self._repo.get_locked(run_id)
+        if run is None:  # pragma: no cover - 删除 run 与定稿并发
+            raise NotFoundError("AI 运行不存在")
+        run.message_id = message.id
+        if run.status == "awaiting_finalize":
+            run.status = "completed"
+        run.finished_at = run.finished_at or datetime.now(UTC)
+        run.input_ciphertext = None
+        run.api_key_ciphertext = None
+        await self._session.commit()
+        recipients = await self._conversations.get_member_ids(run.conversation_id)
+        await get_event_bus().publish(
+            DomainEvent(
+                event_type=EVENT_AI_FINALIZED,
+                payload=AIFinalizedPayload(
+                    run_id=run.id,
+                    conversation_id=run.conversation_id,
+                    draft_id=run.draft_id,
+                    message_id=message.id,
+                    seq=message.seq,
+                    content=message.content,
+                    status=message.status,
+                    created_at=message.created_at,
+                    ai=ai_meta,
+                    recipient_ids=recipients,
+                ),
+            )
+        )
+        return AIRunOut.model_validate(run)
+
+    async def _require_run_for_user(self, *, user: User, run_id: uuid.UUID) -> AIRun:
+        run = await self._repo.get(run_id)
+        if run is None:
+            raise NotFoundError("AI 运行不存在")
+        await self._conversations.require_member(
+            user=user, conversation_id=run.conversation_id, action="message.read"
+        )
+        return run

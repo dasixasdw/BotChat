@@ -473,14 +473,14 @@ async def test_typing_rejects_non_member(app: Any, client: AsyncClient) -> None:
 
 
 @pytest.mark.integration
-async def test_ai_cancel_returns_not_implemented(app: Any, client: AsyncClient) -> None:
+async def test_ai_cancel_unknown_run_returns_not_found(app: Any, client: AsyncClient) -> None:
     alice = await _register(client, "alice")
 
     async with WSClient(app, alice["tokens"]["access_token"]) as alice_ws:
         alice_ws.send(_frame("ai.cancel", {"run_id": str(uuid.uuid4())}))
         error = await alice_ws.wait_for("error")
 
-    assert error["data"]["code"] == "NOT_IMPLEMENTED"
+    assert error["data"]["code"] == "NOT_FOUND"
     assert error["reply_to"] is not None
 
 

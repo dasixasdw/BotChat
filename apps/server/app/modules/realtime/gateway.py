@@ -28,11 +28,11 @@ from app.core.db import get_sessionmaker
 from app.core.errors import (
     AppError,
     ErrorCode,
-    NotImplementedError_,
     RateLimitedError,
     ValidationError,
 )
 from app.core.security import TokenError, decode_access_token
+from app.modules.ai import AIRunService
 from app.modules.conversations import ConversationService
 from app.modules.identity import IdentityService
 from app.modules.messages import MessageSendRequest, MessageService
@@ -238,8 +238,10 @@ async def _route(connection: Connection, event: ClientEventV1, settings: Setting
         await _handle_typing(connection, event.data.conversation_id, "stop", settings)
         return
     if isinstance(event, AICancelClientEvent):
-        # M2-AI：取消正在流式生成的 run（需要 ai_runs 才能定位运行记录）
-        raise NotImplementedError_("ai.cancel 将在 M2 随 AI 运行记录实现")
+        async with get_sessionmaker()() as session:
+            user = await UserService(session).get_by_id(connection.user_id)
+            await AIRunService(session, settings).cancel(user=user, run_id=event.data.run_id)
+        return
     if isinstance(event, AuthClientEvent):
         raise ValidationError("连接已完成鉴权，不能重复发送 auth 事件")
     raise ValidationError(f"不支持的事件类型：{event.type}")
