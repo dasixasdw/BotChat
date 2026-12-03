@@ -16,7 +16,6 @@ import {
 } from '../../features/chat/conversations/conversationMappers';
 import { resolveDirectPeerTitle } from '../../features/chat/conversations/peerTitle';
 import { NewConversationDialog } from '../../features/chat/conversations/NewConversationDialog';
-import { sortConversations } from '../../features/chat/conversations/conversationSort';
 import type { ConversationLoadStatus } from '../../features/chat/conversations/mockConversations';
 import type { ConversationSummary } from '../../features/chat/conversations/types';
 import { MemberListDialog } from '../../features/chat/members/MemberListDialog';
@@ -201,25 +200,12 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
         if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
         if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
         setConversationStatus('success'); // 缓存已恢复，先展示缓存内容
-        // 立即选中第一个会话，让缓存消息也随缓存一起展示
-        const summaries = snapshotToUiState(engine.snapshot()).conversations;
-        setSelectedConversationId((prev) => {
-          const stillValid = prev !== null && summaries.some((c) => c.id === prev);
-          if (stillValid) return prev;
-          return sortConversations(summaries)[0]?.id ?? null;
-        });
       },
     })
       .then(() => {
         if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
         if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
         setConversationStatus('success');
-        const summaries = snapshotToUiState(engine.snapshot()).conversations;
-        setSelectedConversationId((prev) => {
-          const stillValid = prev !== null && summaries.some((c) => c.id === prev);
-          if (stillValid) return prev;
-          return sortConversations(summaries)[0]?.id ?? null;
-        });
       })
       .catch(() => {
         if (seq !== syncSeqRef.current) return; // 忽略过期同步结果
@@ -412,14 +398,23 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     const conv = conversationsRef.current.find((c) => c.id === conversationId);
     if (conv == null || conv.unread <= 0) return;
     const lastSeq = conv.last_seq;
+    const gen = sessionGenerationRef.current;
+    const engine = getSyncEngine(userId);
     // 本地乐观清零
     setConversations((prev) =>
       prev.map((c) => (c.id === conversationId ? { ...c, unread: 0 } : c)),
     );
-    // 后台标记已读（幂等，只前进）
-    void apiClient.markRead(conversationId, lastSeq).catch(() => {
-      // 标记失败忽略：下次选中会重试
-    });
+    // 后台标记已读（幂等，只前进）；成功后把服务端已读游标同步回 SyncEngine，
+    // 使缓存持久化最新已读状态（否则重新登录会恢复旧的 last_read_seq / unread）。
+    void apiClient.markRead(conversationId, lastSeq)
+      .then((result) => {
+        if (gen !== sessionGenerationRef.current) return; // 会话代次已变化
+        if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+        void engine.markRead(conversationId, result.last_read_seq);
+      })
+      .catch(() => {
+        // 标记失败忽略：下次选中会重试
+      });
   }, [selectedConversationId, user?.id]);
 
   const loadOlderMessages = useCallback(async () => {

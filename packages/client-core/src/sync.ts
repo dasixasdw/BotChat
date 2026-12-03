@@ -218,6 +218,28 @@ export class SyncEngine {
     });
   }
 
+  /**
+   * 本地应用已读游标（markRead 成功后调用），使缓存持久化最新已读状态。
+   *
+   * 服务端只前进游标，这里同样只前进 `last_read_seq`，并据此重算 `unread`；
+   * 不改变 `last_seq`（可能比服务端滞后，由下一次 sync 收敛）。
+   */
+  markRead(conversationId: string, lastReadSeq: number): Promise<void> {
+    return this.exclusive(() => {
+      const state = this.conversations.get(conversationId);
+      if (state === undefined) return;
+      state.conversation.last_read_seq = Math.max(
+        state.conversation.last_read_seq ?? 0,
+        Math.max(0, lastReadSeq),
+      );
+      state.conversation.unread = Math.max(
+        0,
+        state.conversation.last_seq - state.conversation.last_read_seq,
+      );
+      this.notifyChange();
+    });
+  }
+
   private applyStateNow(state: SyncStateResponse, committed: SyncMessage[]): void {
     const next = new Map<string, ConversationState>();
     for (const raw of state.conversations) {

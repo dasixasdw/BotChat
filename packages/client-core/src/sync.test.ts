@@ -123,6 +123,46 @@ describe('SyncEngine', () => {
     expect(engine.currentCursor).toBe('cursor-1');
   });
 
+  it('markRead advances last_read_seq and recomputes unread (persisted read state)', async () => {
+    const engine = new SyncEngine();
+    await engine.applyState({
+      server_time: '2026-12-02T00:00:00Z',
+      cursor: 'cursor-0',
+      conversations: [
+        { id: 'conversation-1', last_seq: 10, last_read_seq: 0, unread: 10 },
+      ],
+      total: 1,
+    });
+
+    await engine.markRead('conversation-1', 10);
+
+    const conversation = engine.snapshot().conversations[0]?.conversation;
+    expect(conversation?.last_read_seq).toBe(10);
+    expect(conversation?.unread).toBe(0);
+  });
+
+  it('markRead only advances (never rewinds) and clamps unread at zero', async () => {
+    const engine = new SyncEngine();
+    await engine.applyState({
+      server_time: '2026-12-02T00:00:00Z',
+      cursor: 'cursor-0',
+      conversations: [
+        { id: 'conversation-1', last_seq: 10, last_read_seq: 8, unread: 2 },
+      ],
+      total: 1,
+    });
+
+    // 早于现有游标的标记不倒退
+    await engine.markRead('conversation-1', 5);
+    expect(engine.snapshot().conversations[0]?.conversation.last_read_seq).toBe(8);
+    expect(engine.snapshot().conversations[0]?.conversation.unread).toBe(2);
+
+    // 游标允许超过本地 last_seq（多端已读可能领先，不 clamp），unread 被 clamp 到 0 不为负
+    await engine.markRead('conversation-1', 999);
+    expect(engine.snapshot().conversations[0]?.conversation.last_read_seq).toBe(999);
+    expect(engine.snapshot().conversations[0]?.conversation.unread).toBe(0);
+  });
+
   it('rebuilds the baseline when the cursor expires', async () => {
     const state: SyncStateResponse = {
       server_time: '2026-12-02T00:00:00Z',
