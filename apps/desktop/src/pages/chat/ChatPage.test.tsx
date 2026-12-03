@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatPage } from './ChatPage';
@@ -196,14 +196,19 @@ describe('ChatPage 连接状态徽标', () => {
 });
 
 describe('ChatPage 缓存冷启动', () => {
-  it('启动时先展示缓存会话与消息（远程同步 pending 时已显示）', async () => {
+  it('启动时先展示缓存会话，点击会话后显示缓存消息', async () => {
     hoisted.storageMap.set(CACHE_KEY, cachedClientState());
     render(<ChatPage />);
 
     // 缓存中的 direct 会话标题（type=direct → 单聊）
     expect(await screen.findByText('单聊')).toBeTruthy();
-    // 缓存中的消息（未解密 → 加密占位）
-    expect(screen.getByText('[加密消息]')).toBeTruthy();
+    // 未自动选中：消息列表为空
+    expect(screen.queryByText('[加密消息]')).toBeNull();
+
+    // 点击会话选中，消息显示（未解密 → 加密占位）
+    fireEvent.click(screen.getByText('单聊'));
+    expect(await screen.findByText('[加密消息]')).toBeTruthy();
+
     // 远程同步已发起，但尚未完成（cursor 非空 → 走增量 after）
     await vi.waitFor(() => {
       expect(hoisted.syncAfter).toHaveBeenCalled();
@@ -273,7 +278,11 @@ describe('ChatPage 并发安全', () => {
     hoisted.decryptMessageContent.mockImplementation(() => d.promise);
     const { rerender } = render(<ChatPage />);
 
-    // 缓存消息以「待解密」占位展示，且已发起解密
+    // 缓存会话显示，但未自动选中
+    expect(await screen.findByText('单聊')).toBeTruthy();
+
+    // 点击会话选中 → 消息显示 + 解密发起
+    fireEvent.click(screen.getByText('单聊'));
     expect(await screen.findByText('[加密消息]')).toBeTruthy();
     expect(hoisted.decryptMessageContent).toHaveBeenCalled();
 
