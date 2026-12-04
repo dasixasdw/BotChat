@@ -74,16 +74,21 @@ chmod 600 deploy/.env.prod
 # 强密码（去掉 URL 特殊字符，避免 DATABASE_URL 转义问题）
 POSTGRES_PASSWORD="$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | cut -c1-32)"
 JWT_SECRET="$(openssl rand -base64 48 | tr -d '\n')"
+# AI run 输入/SK 的独立加密密钥（生产必填，不要复用 JWT_SECRET）
+AI_RUN_ENCRYPTION_KEY="$(openssl rand -base64 48 | tr -d '\n')"
 
 sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${POSTGRES_PASSWORD}|" deploy/.env.prod
 sed -i "s|^JWT_SECRET=.*|JWT_SECRET=${JWT_SECRET}|" deploy/.env.prod
+sed -i "s|^AI_RUN_ENCRYPTION_KEY=.*|AI_RUN_ENCRYPTION_KEY=${AI_RUN_ENCRYPTION_KEY}|" deploy/.env.prod
 
-grep -E '^(POSTGRES_PASSWORD|JWT_SECRET)=' deploy/.env.prod | sed 's/=.*/=<已设置>/'
+grep -E '^(POSTGRES_PASSWORD|JWT_SECRET|AI_RUN_ENCRYPTION_KEY)=' deploy/.env.prod | sed 's/=.*/=<已设置>/'
 ```
 
 关键点：
 
 - `JWT_SECRET` 至少 32 位；生产环境使用默认值会**启动失败**（配置层强制校验）。
+- `AI_RUN_ENCRYPTION_KEY` **生产必填**（≥32 位、不要复用 JWT_SECRET）；未配置会启动失败，
+  且它用于加密历史 AI run 的输入/SK，**一旦变更旧的 AI run 输入将无法解密**，请妥善备份。
 - `deploy/.env.prod` 已被 `.gitignore` 忽略，不要提交、不要丢；丢失会导致所有人重新登录。
 - 数据库密码只允许字母数字（脚本已处理），避免 `@ : /` 破坏 `DATABASE_URL`。
 
@@ -195,6 +200,9 @@ cd /srv/botchat
 # 1) 先备份（见 §7）
 # 2) 更新代码到目标版本
 git fetch --tags && git checkout -f v0.1.x      # 或 git pull --ff-only
+# 2.5) 新版本的生产必填变量：缺失会导致新镜像启动失败
+grep -q '^AI_RUN_ENCRYPTION_KEY=..*' deploy/.env.prod || \
+  printf 'AI_RUN_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 48 | tr -d '\n')" >> deploy/.env.prod
 # 3) 用新代码构建镜像（或先 docker pull 预构建镜像）
 docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod build server
 # 4) 用新镜像执行迁移，不启动新服务
