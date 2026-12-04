@@ -697,3 +697,16 @@ ruff / mypy / contracts:check 全通过。
 > 风险排查详情见 2026-12-04 的审查记录（限流绕过、上传/WS DoS、SQLite 迁移、CSP、
 > 依赖漏洞、配额竞态等）；对应任务已落在 M2-AI-7、M3-FILES-5、M3-OPS-5、M3-RELEASE-5、
 > X-CI-3/4、X-SQLITE-1、X-DEP-1、X-SEC-2。
+
+---
+
+## 实现记录 · 2026-12-05（M2-AI-7 + M3-OPS-5 收尾）
+
+- **M2-AI-7**
+  - Provider 地址校验：远端必须 HTTPS，仅 `127.0.0.1/localhost/::1` 允许 HTTP；
+  - 生产环境（staging/prod）必须显式配置 `AI_RUN_ENCRYPTION_KEY`，否则启动失败；
+  - AI Run 创建前做配额预检（`UsageService.precheck_quota`），已用完直接 413。
+- **M3-OPS-5**
+  - WS 单用户连接上限 `ws_max_connections_per_user`（默认 5），超出返回错误并关闭；
+  - WS 入站事件频率限制 `ws_max_events_per_second`（默认 30/s，滑动窗口），超限返回 `RATE_LIMITED`；
+  - WS 发送超时 `ws_send_timeout_seconds`（默认 5s），慢消费者被断开，避免阻塞广播。

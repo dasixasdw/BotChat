@@ -150,8 +150,24 @@ async def handle_connection(websocket: WebSocket, settings: Settings) -> None:
         await _close(websocket, WS_CLOSE_AUTH_FAILED, "auth failed")
         return
 
-    connection = Connection(websocket=websocket, user_id=user.id)
-    manager.register(connection)
+    connection = Connection(
+        websocket=websocket,
+        user_id=user.id,
+        send_timeout_seconds=settings.ws_send_timeout_seconds,
+    )
+    if not manager.register(connection):
+        await _safe_send(
+            websocket,
+            dump(
+                error_event(
+                    ErrorCode.RATE_LIMITED,
+                    "连接数超过上限，请关闭其他设备后重试",
+                    retryable=True,
+                )
+            ),
+        )
+        await _close(websocket, 1013, "too many connections")
+        return
 
     # ---------------- 3. 事件循环 ----------------
     try:
@@ -180,6 +196,19 @@ async def _dispatch(connection: Connection, raw: object, settings: Settings) -> 
         event = parse_client_event(raw)
     except WSProtocolError as exc:
         await connection.send_json(dump(error_event(exc.code, exc.message)))
+        return
+
+    if not connection.allow_event(limit_per_second=settings.ws_max_events_per_second):
+        await connection.send_json(
+            dump(
+                error_event(
+                    ErrorCode.RATE_LIMITED,
+                    "操作过于频繁，请稍后重试",
+                    retryable=True,
+                    reply_to=event.id,
+                )
+            )
+        )
         return
 
     try:

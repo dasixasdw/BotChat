@@ -36,6 +36,7 @@ from app.modules.ai.schemas import (
 from app.modules.ai.secrets import AISecretBox
 from app.modules.conversations import ConversationService
 from app.modules.messages import MessageService
+from app.modules.usage import UsageService
 from app.modules.users import User
 
 
@@ -105,6 +106,9 @@ class AIRunService:
                 "请先输入 AI API Key",
                 status_code=400,
             )
+
+        # 配额预检：已用完直接 413，不再排队执行（M2-AI-7）
+        await UsageService(self._session, self._settings).precheck_quota(user)
 
         request, context_messages, context_chars = self._context.build(payload)
         encrypted_input = self._secrets.encrypt_json(
