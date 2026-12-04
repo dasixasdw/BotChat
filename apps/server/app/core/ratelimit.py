@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import time
 from collections import defaultdict, deque
 from collections.abc import Callable
@@ -138,11 +137,12 @@ def policy_for(path: str, settings: Settings) -> tuple[str, int, int]:
 
 
 def client_key(request: Request) -> str:
-    """限流标识：token 哈希（不解析 JWT）优先，否则客户端 IP。"""
-    authorization = request.headers.get("authorization")
-    if authorization:
-        digest = hashlib.sha256(authorization.encode("utf-8")).hexdigest()[:16]
-        return f"token:{digest}"
+    """限流标识：**统一按客户端 IP**。
+
+    之前按任意 `Authorization` 头做哈希，攻击者旋转一个伪造 token 就能落进新桶，
+    等于绕过限流（M3-OPS-5）。改为 IP 后无法用请求头绕过；代价是同一 NAT 后的
+    用户共享额度——这对本项目的部署形态（自建/小规模）是可接受的取舍。
+    """
     host = request.client.host if request.client is not None else "unknown"
     return f"ip:{host}"
 
@@ -167,9 +167,40 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def limiter(self) -> RateLimiter:
         return self._get_limiter()
 
+    def _oversize_response(self, request: Request) -> JSONResponse | None:
+        """按 Content-Length 前置拒绝超大请求（不读 body，避免占用内存/带宽）。"""
+        raw = request.headers.get("content-length")
+        if raw is None:
+            return None
+        try:
+            length = int(raw)
+        except ValueError:
+            return None
+        path = request.url.path
+        limit = (
+            self._settings.files_max_bytes + 4096
+            if path.startswith("/api/v1/files")
+            else self._settings.http_max_body_bytes
+        )
+        if limit <= 0 or length <= limit:
+            return None
+        return JSONResponse(
+            status_code=413,
+            content=error_payload(
+                ErrorCode.PAYLOAD_TOO_LARGE,
+                "请求体超过上限",
+                retryable=False,
+                detail={"limit_bytes": limit, "content_length": length},
+            ),
+        )
+
     async def dispatch(self, request: Request, call_next):  # type: ignore[no-untyped-def]
         if self._disabled or is_exempt(request.url.path):
             return await call_next(request)
+
+        oversize = self._oversize_response(request)
+        if oversize is not None:
+            return oversize
 
         name, limit, window = policy_for(request.url.path, self._settings)
         if limit <= 0:

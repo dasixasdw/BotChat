@@ -302,7 +302,7 @@
 - [x] M3-FILES-2 上传/下载 REST + 配额与大小限制 + 分享令牌（轮换即失效）
 - [x] M3-FILES-3 客户端加密（AES-256-GCM）与桌面端上传 UI（拖入 / 选文件 / 地址输入）
 - [x] M3-FILES-4 测试：越权下载、大小/配额限制、令牌轮换、缓存引用计数回收
-- [ ] M3-FILES-5 配额原子性与磁盘水位：上传 body 前置限制、并发配额原子扣减、全局磁盘保护/清理策略
+- [~] M3-FILES-5 配额原子性与磁盘水位：上传 body 前置限制、并发配额原子扣减已完成；全局磁盘水位/清理待做
 
 ### M3-FILES-CHAT · 会话内文件传输（🚧 主链路完成，客户端仍有缺口）
 
@@ -393,9 +393,11 @@
       REST 已完成（Redis/内存、认证接口更严格、429 + Retry-After + X-RateLimit-*）；
       **WS 连接/消息限流未实现**；`client_key` 用任意 `Authorization` 头可绕过，见 M3-OPS-5
 - [ ] M3-OPS-2 审计日志（登录、Bot 配置、消息撤回等敏感操作）
-- [ ] M3-OPS-3 outbox/事件可靠性：投递失败重试与死信记录
+- [x] M3-OPS-3 outbox/事件可靠性：投递失败重试与死信记录
+      `EventBus` 单 handler 失败自动重试一次并记入有界死信队列（结构化日志 + `dead_letters()`）；
+      持久化死信表待引入 admin 角色后补
 - [~] M3-OPS-4 测试：限流边界已覆盖；审计字段完整性待 OPS-2
-- [ ] M3-OPS-5 限流与滥用防护加固：认证前按 IP 限流、WS 连接/消息限流、
+- [~] M3-OPS-5 限流与滥用防护加固：请求体上限 + 按 IP 限流已完成；WS 连接/消息限流、
       上传 body 上限、限制慢消费者、收紧 `FORWARDED_ALLOW_IPS`
 
 ### M3-RELEASE · 自动更新与发布（🚧）
@@ -758,3 +760,16 @@ ruff / mypy / contracts:check 全通过。
   否则 Tauri ACL 会静默拒绝 `setFocus()`。
 
 验证：后端全量 pytest、ruff（check/format）、mypy、`contracts:check`、`pnpm typecheck:web`、`eslint` 全通过。
+
+---
+
+## 实现记录 · 2026-12-05（服务端可运维性：事件重试/死信、请求体上限、配额并发）
+
+- **M3-OPS-3**：`EventBus` 对单个 handler 失败自动重试一次（50ms 退避），仍失败则写入有界死信队列，
+  并输出 `event_handler_failed` 结构化日志；不影响其它订阅者，也不阻塞消息主链路。
+- **M3-OPS-5（部分）**：
+  - 限流标识改为**按客户端 IP**——之前按任意 `Authorization` 头哈希，旋转伪造 token 即可绕过；
+  - `RateLimitMiddleware` 在读取 body 之前按 `Content-Length` 拒绝超大请求（413）：
+    文件接口用 `files_max_bytes`，其它接口用新增的 `http_max_body_bytes`（默认 1 MiB）。
+- **M3-FILES-5（部分）**：上传配额检查前锁上传者行（`SELECT users.id … FOR UPDATE`），
+  避免并发上传同时通过配额检查；全局磁盘水位/清理策略仍待做。

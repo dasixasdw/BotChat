@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.files.models import FileObject
+from app.modules.users import User
 
 
 class FileRepository:
@@ -59,6 +60,10 @@ class FileRepository:
             .limit(limit)
         )
         return list((await self._session.execute(statement)).scalars().all())
+
+    async def lock_owner(self, owner_id: uuid.UUID) -> None:
+        """串行化同一上传者的配额检查（M3-FILES-5）。"""
+        await self._session.execute(select(User.id).where(User.id == owner_id).with_for_update())
 
     async def sum_active_bytes(self, owner_id: uuid.UUID) -> int:
         """当前用户占用的密文总字节数（配额计算）。"""
