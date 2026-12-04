@@ -353,6 +353,14 @@ class ConversationService:
         await self._repo.flush()
         return conversation.last_seq
 
+    async def has_shared_conversation(self, user_a: uuid.UUID, user_b: uuid.UUID) -> bool:
+        """两人是否在同一个未退出的会话里。"""
+        return await self._repo.has_shared_conversation(user_a, user_b)
+
+    async def peer_user_ids(self, user_id: uuid.UUID) -> list[uuid.UUID]:
+        """与该用户有共同会话的活跃用户 ID。"""
+        return await self._repo.peer_user_ids(user_id)
+
     async def require_active(self, conversation_id: uuid.UUID) -> Conversation:
         """校验会话存在且未删除（Bot 运行不需要用户成员校验）。"""
         conversation = await self._repo.get_active(conversation_id)

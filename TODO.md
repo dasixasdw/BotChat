@@ -213,10 +213,14 @@
 
 - **路径**：`apps/server/app/modules/presence/`（新建）
 - **任务**：
-  - [ ] M2-PRES-1 在线状态存储（Redis 优先，降级内存）与 TTL 心跳续期
-  - [ ] M2-PRES-2 `presence.update` 事件广播（仅会话相关成员）
-  - [ ] M2-PRES-3 查询接口：`GET /users/{id}/presence`、会话成员在线状态
-  - [ ] M2-PRES-4 测试：多实例下状态一致性（Redis）、断线后过期
+  - [x] M2-PRES-1 在线状态存储（Redis 优先，降级内存）与 TTL 心跳续期
+      `presence:online:<uid>` SETEX + 心跳续期；无 Redis 用内存实现（有 MAX_ENTRIES 上限）
+  - [x] M2-PRES-2 `presence.update` 事件广播（仅会话相关成员）
+      `ConversationService.peer_user_ids()` 计算广播范围；只有状态**变化**才广播，心跳不刷屏
+  - [x] M2-PRES-3 查询接口：`GET /users/{id}/presence`、会话成员在线状态
+      `GET /conversations/{id}/presence`；非共同会话的用户返回 403
+  - [~] M2-PRES-4 测试：多实例下状态一致性（Redis）、断线后过期
+      断线/TTL 过期、广播范围、接口鉴权已覆盖（11 例）；多实例 Redis 一致性待 Redis CI
 - **验收**：在线/离线状态准确，输入中状态实时但可限流。
 
 ### M2-BOT · bots 模块（⬜）
@@ -458,7 +462,8 @@
 - [x] X-CI-2 E2E smoke 纳入 CI（SQLite 服务端 + `scripts/smoke.mjs`）
 - [ ] X-CI-3 `main` 分支保护：要求 CI 通过、禁止 force push、至少 1 个 review
 - [ ] X-CI-4 PR 阶段对 `apps/desktop/src-tauri/**` 变更执行 `cargo check`（当前仅 main/手动触发）
-- [ ] X-SQLITE-1 SQLite Alembic 兼容：`files_chat` 迁移改用 `batch_alter_table`，补 SQLite 迁移 CI
+- [~] X-SQLITE-1 SQLite Alembic 兼容：`files_chat` 迁移改用 `batch_alter_table`，补 SQLite 迁移 CI
+      修复在 PR #15（feature/ai-bot-runs）中，待合并；本地 SQLite 已可 upgrade/downgrade
 - [ ] X-DEP-1 依赖/供应链审计：`pnpm audit`、`pip-audit`、`cargo audit`、Dependabot、Actions SHA 固定
 - [ ] X-SEC-2 Tauri 安全加固：启用 CSP、收紧 capabilities、发布强制代码签名
 
@@ -715,3 +720,22 @@ ruff / mypy / contracts:check 全通过。
   而是重置 `left_at = NULL` 并刷新 `joined_at`；重新邀请后成员可正常收发消息。
 - **M3-USAGE-5**：`UsageService.record` 在求和前执行 `SELECT users.id … FOR UPDATE`，
   同一用户的并发 AI run 在配额检查上串行化（PostgreSQL 行锁；SQLite 由写事务串行化）。
+
+---
+
+## 实现记录 · 2026-12-04（M2-PRES 在线状态）
+
+**服务端模块** `apps/server/app/modules/presence/`
+- `store.py`：`PresenceStore` 协议 + `MemoryPresenceStore`（进程内、TTL、容量上限）
+  + `RedisPresenceStore`（`SETEX` 续期、`presence:seen:<uid>` 保留最后在线、`MGET` 批量查询）
+- `service.py`：`set_online` / `set_offline`（仅在状态变化时广播）、`touch`（心跳续期不广播）、
+  `get` / `get_many`；广播范围由 `ConversationService.peer_user_ids()` 计算
+- `events.py`：`presence.update` 领域事件（`PresenceUpdatePayload`）
+- `router.py`：`GET /users/{user_id}/presence`（自己或有共同会话）、
+  `GET /conversations/{conversation_id}/presence`（会话成员）
+- `realtime`：网关连接建立 → 上线、断开 → 离线、任意一帧 → 心跳续期；dispatcher 推送
+  `presence.update` 给相关成员
+- 配置：`presence_enabled` / `presence_ttl_seconds` / `presence_last_seen_ttl_seconds`
+
+**测试**：`tests/unit/test_presence_store.py`（5）+ `tests/integration/test_presence_api.py`（6）
+覆盖 TTL 过期、状态变化去重、上线/离线广播、陌生人隔离、心跳续期、接口鉴权。

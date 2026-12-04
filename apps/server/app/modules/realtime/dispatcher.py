@@ -35,6 +35,7 @@ from app.modules.messages import (
     MessageCreatedPayload,
     MessageReadPayload,
 )
+from app.modules.presence import EVENT_PRESENCE_UPDATE, PresenceUpdatePayload
 from app.modules.realtime.manager import get_connection_manager
 from app.modules.realtime.protocol import (
     ai_finalize_required_event,
@@ -45,6 +46,7 @@ from app.modules.realtime.protocol import (
     message_delta_event,
     message_failed_event,
     notification_unread_event,
+    presence_update_event,
     receipt_read_event,
 )
 
@@ -216,6 +218,22 @@ async def _on_ai_finalized(event: DomainEvent) -> None:
     )
 
 
+async def _on_presence_update(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, PresenceUpdatePayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            presence_update_event(
+                user_id=payload.user_id,
+                online=payload.online,
+                last_seen_at=payload.last_seen_at,
+            )
+        ),
+    )
+
+
 def register_event_handlers() -> None:
     """应用启动时调用；`create_app` 会先 reset_event_bus，避免重复订阅。"""
     bus = get_event_bus()
@@ -225,6 +243,7 @@ def register_event_handlers() -> None:
     bus.subscribe(EVENT_AI_FINALIZE_REQUIRED, _on_ai_finalize_required)
     bus.subscribe(EVENT_AI_FAILED, _on_ai_failed)
     bus.subscribe(EVENT_AI_FINALIZED, _on_ai_finalized)
+    bus.subscribe(EVENT_PRESENCE_UPDATE, _on_presence_update)
 
 
 def unregister_event_handlers() -> None:
@@ -235,6 +254,7 @@ def unregister_event_handlers() -> None:
     bus.unsubscribe(EVENT_AI_FINALIZE_REQUIRED, _on_ai_finalize_required)
     bus.unsubscribe(EVENT_AI_FAILED, _on_ai_failed)
     bus.unsubscribe(EVENT_AI_FINALIZED, _on_ai_finalized)
+    bus.unsubscribe(EVENT_PRESENCE_UPDATE, _on_presence_update)
 
 
 __all__ = ["register_event_handlers", "unregister_event_handlers"]
