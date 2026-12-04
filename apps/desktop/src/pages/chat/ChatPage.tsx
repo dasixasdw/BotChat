@@ -152,6 +152,13 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   const [conversationStatus, setConversationStatus] = useState<ConversationLoadStatus>('loading');
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showNewConversation, setShowNewConversation] = useState(false);
+  // 窗口是否在前台：未聚焦时收到的消息不算「看过」（未读语义见下方标记已读的 effect）
+  const [windowFocused, setWindowFocused] = useState(
+    () =>
+      typeof document === 'undefined' ||
+      typeof document.hasFocus !== 'function' ||
+      document.hasFocus(),
+  );
   const [memberDialog, setMemberDialog] = useState<ConversationOut | null>(null);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const runtimeStatus = useRuntimeStore((state) => state.status);
@@ -411,13 +418,34 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     void ensureNotificationPermission();
   }, [notificationsEnabled]);
 
-  // 选中会话时标记已读：把该会话未读数清零（点进对话后收到的消息才算未读）。
+  // 窗口失焦/重新聚焦 → 更新 windowFocused；回到前台后由下面的 effect 补一次已读
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFocus = () => {
+      const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+      setWindowFocused(
+        visible && (typeof document.hasFocus !== 'function' || document.hasFocus()),
+      );
+    };
+    window.addEventListener('focus', syncFocus);
+    window.addEventListener('blur', syncFocus);
+    document.addEventListener('visibilitychange', syncFocus);
+    return () => {
+      window.removeEventListener('focus', syncFocus);
+      window.removeEventListener('blur', syncFocus);
+      document.removeEventListener('visibilitychange', syncFocus);
+    };
+  }, []);
+
+  // 未读语义：只有「窗口打开且在前台看到」才算已读。
+  // 选中会话、当前会话有新消息（conversations 变化）、窗口重新聚焦都会触发这里；
+  // 后台时收到的消息保持未读，等用户回到窗口再清零。
   useEffect(() => {
     const conversationId = selectedConversationId;
     const userId = user?.id;
-    if (conversationId == null || userId == null) return;
-    const conv = conversationsRef.current.find((c) => c.id === conversationId);
-    if (conv == null || conv.unread <= 0) return;
+    if (conversationId == null || userId == null || !windowFocused) return;
+    const conv = conversations.find((c) => c.id === conversationId);
+    if (conv == null || conv.unread <= 0 || conv.last_seq <= 0) return;
     const lastSeq = conv.last_seq;
     const gen = sessionGenerationRef.current;
     const engine = getSyncEngine(userId);
@@ -434,9 +462,9 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
         void engine.markRead(conversationId, result.last_read_seq);
       })
       .catch(() => {
-        // 标记失败忽略：下次选中会重试
+        // 标记失败忽略：下次进入/聚焦会重试
       });
-  }, [selectedConversationId, user?.id]);
+  }, [selectedConversationId, user?.id, conversations, windowFocused]);
 
   const loadOlderMessages = useCallback(async () => {
     const userId = user?.id;
