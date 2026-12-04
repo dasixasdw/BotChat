@@ -131,6 +131,8 @@ class FileService:
         if not hmac.compare_digest(actual_sha256, declared_sha256.lower()):
             raise ValidationError("密文 sha256 与声明的值不一致")
 
+        # 先锁上传者行再求和，避免并发上传同时通过配额检查（M3-FILES-5）
+        await self._repo.lock_owner(user.id)
         used = await self._repo.sum_active_bytes(user.id)
         quota = self._settings.files_user_quota_bytes
         if used + size > quota:

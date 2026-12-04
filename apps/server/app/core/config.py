@@ -139,6 +139,8 @@ class Settings(BaseSettings):
     rate_limit_requests: int = Field(default=300, ge=0)
     #: 认证类接口（登录/注册/刷新）更严格的阈值
     rate_limit_auth_requests: int = Field(default=20, ge=0)
+    #: 非文件上传接口的请求体上限（字节）；文件上传按 files_max_bytes 单独判断
+    http_max_body_bytes: int = Field(default=1024 * 1024, ge=0)
 
     # --- 日志 ---
     log_level: str = "INFO"

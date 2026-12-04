@@ -85,21 +85,17 @@ async def test_auth_endpoints_have_stricter_limit(limited_client: AsyncClient) -
 
 
 @pytest.mark.integration
-async def test_token_keys_are_isolated(limited_client: AsyncClient) -> None:
-    headers_a = {"Authorization": "Bearer token-a"}
-    headers_b = {"Authorization": "Bearer token-b"}
-
-    for _ in range(3):
-        assert (
-            await limited_client.get(f"{API}/not-a-real-endpoint", headers=headers_a)
-        ).status_code == 404
-    assert (
-        await limited_client.get(f"{API}/not-a-real-endpoint", headers=headers_a)
-    ).status_code == 429
-    # 另一个 token 有自己的额度
-    assert (
-        await limited_client.get(f"{API}/not-a-real-endpoint", headers=headers_b)
-    ).status_code == 404
+async def test_rotating_tokens_cannot_bypass_limit(limited_client: AsyncClient) -> None:
+    for index in range(3):
+        response = await limited_client.get(
+            f"{API}/not-a-real-endpoint",
+            headers={"Authorization": f"Bearer fake-{index}"},
+        )
+        assert response.status_code == 404
+    blocked = await limited_client.get(
+        f"{API}/not-a-real-endpoint", headers={"Authorization": "Bearer fake-new"}
+    )
+    assert blocked.status_code == 429, "限流按 IP 计数，换 token 不能绕过"
 
 
 @pytest.mark.integration
