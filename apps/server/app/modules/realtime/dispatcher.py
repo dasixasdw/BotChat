@@ -20,8 +20,6 @@ import structlog
 
 from app.core.events import DomainEvent, get_event_bus
 from app.modules.ai import (
-    AI_PRINCIPAL_ID,
-    AI_PRINCIPAL_NAME,
     EVENT_AI_DELTA,
     EVENT_AI_FAILED,
     EVENT_AI_FINALIZE_REQUIRED,
@@ -159,6 +157,10 @@ async def _on_ai_finalize_required(event: DomainEvent) -> None:
                 model=payload.model,
                 content=payload.content,
                 interrupted=payload.interrupted,
+                actor_type=payload.actor_type,
+                bot_id=payload.bot_id,
+                bot_name=payload.bot_name,
+                can_auto_finalize=payload.can_auto_finalize,
             )
         ),
     )
@@ -194,9 +196,9 @@ async def _on_ai_finalized(event: DomainEvent) -> None:
         conversation_id=payload.conversation_id,
         seq=payload.seq,
         created_at=payload.created_at,
-        sender_type="system",
-        sender_id=AI_PRINCIPAL_ID,
-        display_name=AI_PRINCIPAL_NAME,
+        sender_type=payload.sender_type,
+        sender_id=payload.sender_id,
+        display_name=payload.sender_display_name,
         avatar_url=None,
         content=payload.content,
         status=payload.status,

@@ -135,10 +135,9 @@ class MessageService:
         )
         return SendOutcome(message=MessageOut.model_validate(message), duplicate=False)
 
-    async def append_external_message(
+    async def append_principal_message(
         self,
         *,
-        user: User,
         conversation_id: uuid.UUID,
         sender_type: str,
         sender_id: uuid.UUID,
@@ -149,15 +148,14 @@ class MessageService:
         status: str = "active",
         metadata: dict[str, object] | None = None,
         ai_meta: dict[str, object] | None = None,
+        read_by_user_id: uuid.UUID | None = None,
     ) -> MessageOut:
-        """代表 AI/系统主体写入经客户端加密的正式消息。
+        """代表任意主体（system / bot）写入消息。
 
-        E2EE 下服务端无法自行生成密文，因此 AI run 完成后的定稿由触发者提交
-        `CipherEnvelope`。本方法负责成员校验、seq 分配、落库和事件发布。
+        **内部接口**：调用方必须已完成授权（用户定稿已校验成员；Bot Run 由
+        `AIRunService` 校验会话与运行归属），本方法不再做用户成员校验。
+        `read_by_user_id` 用于把该用户的已读游标推进到本条（Bot 运行可能没有用户）。
         """
-        await self._conversations.require_member(
-            user=user, conversation_id=conversation_id, action="message.send"
-        )
         existing = await self._repo.find_by_client_msg_id(
             sender_type=sender_type,
             sender_id=sender_id,
@@ -180,8 +178,8 @@ class MessageService:
             status=status,
             meta=metadata,
         )
-        # 定稿请求来自触发者，说明该客户端已经收到 AI 正文。
-        await self._conversations.mark_own_read(conversation_id, user.id, seq)
+        if read_by_user_id is not None:
+            await self._conversations.mark_own_read(conversation_id, read_by_user_id, seq)
         await self._session.commit()
 
         recipients = await self._conversations.get_member_ids(conversation_id)
@@ -217,6 +215,55 @@ class MessageService:
             )
         )
         return MessageOut.model_validate(message)
+
+    async def append_external_message(
+        self,
+        *,
+        user: User,
+        conversation_id: uuid.UUID,
+        sender_type: str,
+        sender_id: uuid.UUID,
+        sender_display_name: str,
+        sender_avatar_url: str | None,
+        client_msg_id: str,
+        content: dict[str, object],
+        status: str = "active",
+        metadata: dict[str, object] | None = None,
+        ai_meta: dict[str, object] | None = None,
+    ) -> MessageOut:
+        """代表 AI/系统主体写入经客户端加密的正式消息（用户定稿路径）。
+
+        E2EE 下服务端无法自行生成密文，因此用户 AI run 的定稿由触发者提交
+        `CipherEnvelope`；本方法负责成员校验、seq 分配、落库和事件发布。
+        """
+        await self._conversations.require_member(
+            user=user, conversation_id=conversation_id, action="message.send"
+        )
+        return await self.append_principal_message(
+            conversation_id=conversation_id,
+            sender_type=sender_type,
+            sender_id=sender_id,
+            sender_display_name=sender_display_name,
+            sender_avatar_url=sender_avatar_url,
+            client_msg_id=client_msg_id,
+            content=content,
+            status=status,
+            metadata=metadata,
+            ai_meta=ai_meta,
+            read_by_user_id=user.id,
+        )
+
+    async def list_recent_for_bot(
+        self, *, conversation_id: uuid.UUID, limit: int = 20
+    ) -> list[MessageOut]:
+        """Bot 上下文解密用：返回最近 `limit` 条消息（按 seq 升序）。
+
+        **内部接口**：只给 AI Worker 的 Bot 加密适配器使用；普通 HTTP 接口
+        必须走带成员校验的 `list_page`。
+        """
+        count = max(1, min(limit, MAX_LIMIT))
+        rows = await self._repo.list_before(conversation_id, None, count)
+        return [MessageOut.model_validate(row) for row in rows]
 
     # ----------------------------------------------------------------- 历史
     async def list_page(

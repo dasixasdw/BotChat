@@ -235,6 +235,10 @@ class AIFinalizeRequiredData(BaseModel):
     model: str
     content: str
     interrupted: bool = False
+    actor_type: str = "user"
+    bot_id: uuid.UUID | None = None
+    bot_name: str | None = None
+    can_auto_finalize: bool = False
 
 
 class ReceiptReadData(BaseModel):

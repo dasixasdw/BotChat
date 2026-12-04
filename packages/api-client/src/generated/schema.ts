@@ -5,6 +5,23 @@
  * 重新生成：pnpm contracts
  */
 export interface paths {
+    "/api/v1/ai/bots/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建 Bot 运行（内部入口；M2-BOT 调用，不依赖真实 User） */
+        post: operations["start_bot_run_api_v1_ai_bots_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/chat": {
         parameters: {
             query?: never;
@@ -737,8 +754,17 @@ export interface components {
         };
         /** AIRunOut */
         AIRunOut: {
+            /**
+             * Actor Type
+             * @default user
+             */
+            actor_type: string;
             /** Attempt */
             attempt: number;
+            /** Bot Id */
+            bot_id?: string | null;
+            /** Bot Name */
+            bot_name?: string | null;
             /** Context Chars */
             context_chars: number;
             /** Context Messages */
@@ -788,11 +814,8 @@ export interface components {
             tokens_out?: number | null;
             /** Trigger Message Id */
             trigger_message_id?: string | null;
-            /**
-             * User Id
-             * Format: uuid
-             */
-            user_id: string;
+            /** User Id */
+            user_id?: string | null;
         };
         /** AIUsageOut */
         AIUsageOut: {
@@ -824,6 +847,47 @@ export interface components {
              * @description 已读到的 seq
              */
             seq: number;
+        };
+        /**
+         * BotRunCreateRequest
+         * @description Bot 专用 Run 创建请求（内部入口；不依赖真实 User / 用户 SK）。
+         */
+        BotRunCreateRequest: {
+            /**
+             * Bot Id
+             * Format: uuid
+             */
+            bot_id: string;
+            /**
+             * Bot Name
+             * @default Bot
+             */
+            bot_name: string;
+            /**
+             * Context Limit
+             * @default 20
+             */
+            context_limit: number;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Messages
+             * @description 可选：调用方已解密的上下文；不传则由 Bot 加密适配器解密会话密文
+             */
+            messages?: components["schemas"]["AIRunMessage"][] | null;
+            /** Model */
+            model?: string | null;
+            /** Provider */
+            provider?: ("openai-compatible" | "ollama") | null;
+            /** System Prompt */
+            system_prompt?: string | null;
+            /** Temperature */
+            temperature?: number | null;
+            /** Trigger Message Id */
+            trigger_message_id?: string | null;
         };
         /**
          * BotUsageOut
@@ -1667,6 +1731,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    start_bot_run_api_v1_ai_bots_runs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Bot 内部令牌；由服务端配置 AI_BOT_INTERNAL_TOKEN 下发 */
+                "X-Bot-Internal-Token"?: string | null;
+                /** @description 本次请求使用的 AI API Key；不会写入日志 */
+                "X-AI-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotRunCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     chat_api_v1_ai_chat_post: {
         parameters: {
             query?: never;

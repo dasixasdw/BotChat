@@ -155,6 +155,64 @@ POST /api/v1/ai/runs/{run_id}/retry
 自动重试只针对首个 token 前或 Provider 判定为可重试的错误，最多
 `AI_RUN_MAX_ATTEMPTS` 次。
 
+
+## Bot 运行（M2-AI 为 M2-BOT 提供的接入能力）
+
+用户运行与 Bot 运行共用同一套队列、Provider 抽象、状态机与重试逻辑，
+区别只在「**主体**」与「**上下文/定稿来源**」：
+
+| 维度 | 用户运行 | Bot 运行 |
+| --- | --- | --- |
+| `actor_type` | `user` | `bot` |
+| `user_id` | 触发用户 | 可空（不依赖真实 User） |
+| Provider 凭证 | 用户请求头 `X-AI-API-Key` | `BotSpec.api_key`（服务端 Bot 配置） |
+| 上下文 | 客户端解密后传入 `messages` | 传入 `messages`，或由 Bot 加密适配器解密会话密文 |
+| 定稿 | 客户端加密后 `POST /ai/runs/{id}/finalize` | 同上；有适配器时 Worker **服务端自动定稿** |
+| 消息 sender | `system` + 内置 AI 主体 | `bot` + 真实 `bot_id` / `bot_name` |
+
+### 创建 Bot 运行（内部入口）
+
+```http
+POST /api/v1/ai/bots/runs
+X-Bot-Internal-Token: <AI_BOT_INTERNAL_TOKEN>
+X-AI-API-Key: <Bot 的 provider 凭证，可省略（ollama）>
+Content-Type: application/json
+
+{
+  "conversation_id": "…",
+  "bot_id": "…",
+  "bot_name": "客服小助手",
+  "model": "deepseek-chat",
+  "system_prompt": "你是群里的客服助手",
+  "context_limit": 20
+}
+```
+
+- 未配置 `AI_BOT_INTERNAL_TOKEN` 时该入口返回 404（fail-closed），令牌错误返回 403；
+- 不传 `messages` 时，Worker 用 Bot 加密适配器从会话密文解出上下文；
+- M2-BOT 也可以直接调用 `AIRunService.start_bot(bot=BotSpec(...))`，避免凭证经过 HTTP。
+
+### 服务端 E2EE 适配（`app/modules/ai/bot_crypto.py`）
+
+```python
+class BotCryptoPort(Protocol):
+    async def decrypt_context(self, *, bot_id, conversation_id, items) -> list[AIRunMessage] | None: ...
+    async def encrypt_reply(self, *, bot_id, conversation_id, plaintext) -> CipherEnvelope | None: ...
+```
+
+- 默认 `NullBotCrypto`：两个方法都返回 `None`，运行停在 `awaiting_finalize`，
+  **完全走现有客户端定稿流程**；
+- M2-BOT 用 `set_bot_crypto(CallbackBotCrypto(...))` 注入自己的密钥实现；
+- 返回 `None`（含解密失败）时：上下文路径以 `BOT_CONTEXT_UNAVAILABLE` 结束运行，
+  回复路径回退客户端定稿——服务端不会把密文当明文喂给模型，也不会伪造密文。
+
+### 事件
+
+- `message.delta`：`bot_id` 为真实 Bot（用户运行仍为内置 AI 主体）；
+- `ai.finalize_required`：新增 `actor_type` / `bot_id` / `bot_name` / `can_auto_finalize`；
+- `ai.finalized`：新增 `sender_type` / `sender_id` / `sender_display_name`，
+  客户端据此渲染「Bot 发的消息」而不是「系统消息」。
+
 ## Worker
 
 默认在 API 进程内运行。设置 `AI_WORKER_ENABLED=false` 后可独立启动：
@@ -167,3 +225,7 @@ Worker 从 `ai_runs` 表原子认领 `queued` 运行。运行上下文和用户 
 AES-256-GCM 临时加密，成功、取消或超时进入终态后清空；失败记录保留加密输入以支持人工重试。
 独立 Worker 通过 Redis Pub/Sub 把 `message.delta`、`ai.finalize_required` 和失败事件转回
 API 进程的实时总线；未配置 Redis 时应使用默认内联 Worker。
+
+Bot 运行在流式结束后会尝试服务端自动定稿：`get_bot_crypto().encrypt_reply()` 返回
+信封时直接写消息并发布 `ai.finalized`（可用 `AI_BOT_AUTO_FINALIZE=false` 关闭），
+否则回退到 `ai.finalize_required` + 客户端定稿。

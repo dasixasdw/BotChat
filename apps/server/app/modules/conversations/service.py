@@ -343,6 +343,13 @@ class ConversationService:
         await self._repo.flush()
         return conversation.last_seq
 
+    async def require_active(self, conversation_id: uuid.UUID) -> Conversation:
+        """校验会话存在且未删除（Bot 运行不需要用户成员校验）。"""
+        conversation = await self._repo.get_active(conversation_id)
+        if conversation is None:
+            raise NotFoundError("会话不存在")
+        return conversation
+
     async def get_member_ids(self, conversation_id: uuid.UUID) -> list[uuid.UUID]:
         """会话内未退出成员的用户 ID（供 realtime 决定推送对象）。"""
         members = await self._repo.list_members(conversation_id)

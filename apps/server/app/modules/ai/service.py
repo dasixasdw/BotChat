@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import AppError, ConflictError, ErrorCode, ForbiddenError, NotFoundError
 from app.core.events import DomainEvent, get_event_bus
+from app.modules.ai.bot import BotSpec
 from app.modules.ai.context import AIContextBuilder
 from app.modules.ai.control import request_cancel
 from app.modules.ai.events import (
@@ -30,6 +31,7 @@ from app.modules.ai.schemas import (
     AIRunFinalizeRequest,
     AIRunListOut,
     AIRunOut,
+    BotRunCreateRequest,
 )
 from app.modules.ai.secrets import AISecretBox
 from app.modules.conversations import ConversationService
@@ -129,6 +131,89 @@ class AIRunService:
         await self._session.commit()
         return AIRunOut.model_validate(run)
 
+    async def start_bot(
+        self,
+        *,
+        bot: BotSpec,
+        conversation_id: uuid.UUID,
+        payload: BotRunCreateRequest,
+        trigger_user_id: uuid.UUID | None = None,
+    ) -> AIRunOut:
+        """创建 Bot 运行：不依赖真实 User，也不需要用户 API Key。
+
+        上下文有两种来源：
+        - 调用方已解密：`payload.messages` 直接给出明文；
+        - 服务端解密：不传 `messages`，由 Worker 借助 Bot 加密适配器
+          （`bot_crypto.get_bot_crypto()`）从会话密文解密。
+        """
+        await self._conversations.require_active(conversation_id)
+        provider_name = bot.provider or payload.provider or self._settings.ai_provider
+        self._providers.build(provider_name)  # 验证 provider 名称
+        model = (
+            payload.model
+            or bot.model
+            or (
+                self._settings.ai_ollama_model
+                if provider_name == "ollama"
+                else self._settings.ai_default_model
+            )
+        )
+        key = (bot.api_key or "").strip()
+        if provider_name != "ollama" and not key:
+            raise AppError(
+                ErrorCode.PROVIDER_ERROR,
+                "Bot 未配置 AI API Key",
+                status_code=400,
+            )
+
+        if payload.messages is not None:
+            request_payload = AIRunCreateRequest(
+                messages=payload.messages,
+                system_prompt=payload.system_prompt or bot.system_prompt,
+                model=model,
+                temperature=payload.temperature,
+                trigger_message_id=payload.trigger_message_id,
+            )
+            request, context_messages, context_chars = self._context.build(request_payload)
+            stored: dict[str, object] = {
+                "messages": [message.model_dump(mode="json") for message in request.messages],
+                "model": model,
+                "temperature": request.temperature,
+                "context_source": "request",
+            }
+        else:
+            context_messages = 0
+            context_chars = 0
+            stored = {
+                "messages": [],
+                "model": model,
+                "temperature": payload.temperature,
+                "context_source": "bot_crypto",
+                "system_prompt": payload.system_prompt or bot.system_prompt,
+                "context_limit": payload.context_limit,
+            }
+
+        encrypted_input = self._secrets.encrypt_json(stored)
+        encrypted_key = self._secrets.encrypt_text(key) if key else None
+        run = await self._repo.create(
+            conversation_id=conversation_id,
+            user_id=trigger_user_id,
+            trigger_message_id=payload.trigger_message_id,
+            actor_type="bot",
+            bot_id=bot.bot_id,
+            bot_name=bot.display_name,
+            provider=provider_name,
+            model=model,
+            draft_id=uuid.uuid4().hex,
+            max_attempts=self._settings.ai_run_max_attempts,
+            context_messages=context_messages,
+            context_chars=context_chars,
+            input_ciphertext=encrypted_input,
+            api_key_ciphertext=encrypted_key,
+        )
+        await self._session.commit()
+        return AIRunOut.model_validate(run)
+
     async def get_for_user(self, *, user: User, run_id: uuid.UUID) -> AIRunOut:
         run = await self._require_run_for_user(user=user, run_id=run_id)
         return AIRunOut.model_validate(run)
@@ -149,7 +234,11 @@ class AIRunService:
         run = await self._repo.get_locked(run_id)
         if run is None:
             raise NotFoundError("AI 运行不存在")
-        if run.user_id != user.id:
+        if run.actor_type == "bot":
+            await self._conversations.require_member(
+                user=user, conversation_id=run.conversation_id, action="message.read"
+            )
+        elif run.user_id != user.id:
             raise ForbiddenError("只能取消自己发起的 AI 运行")
         await self._conversations.require_member(
             user=user, conversation_id=run.conversation_id, action="message.read"
@@ -194,7 +283,11 @@ class AIRunService:
         run = await self._repo.get_locked(run_id)
         if run is None:
             raise NotFoundError("AI 运行不存在")
-        if run.user_id != user.id:
+        if run.actor_type == "bot":
+            await self._conversations.require_member(
+                user=user, conversation_id=run.conversation_id, action="message.send"
+            )
+        elif run.user_id != user.id:
             raise ForbiddenError("只能重试自己发起的 AI 运行")
         if run.status not in {"failed", "timed_out", "cancelled"}:
             raise ConflictError("只有失败、超时或取消的 AI 运行可以重试")
@@ -228,8 +321,27 @@ class AIRunService:
         run = await self._repo.get_locked(run_id)
         if run is None:
             raise NotFoundError("AI 运行不存在")
-        if run.user_id != user.id:
+        if run.actor_type == "bot":
+            # Bot 运行没有触发用户：会话成员可代为定稿（例如 Bot 无服务端密钥时）
+            await self._conversations.require_member(
+                user=user, conversation_id=run.conversation_id, action="message.send"
+            )
+        elif run.user_id != user.id:
             raise ForbiddenError("只能定稿自己发起的 AI 运行")
+        return await self._finalize_locked(run, payload)
+
+    async def finalize_as_bot(
+        self, *, run_id: uuid.UUID, payload: AIRunFinalizeRequest
+    ) -> AIRunOut:
+        """服务端 Bot 自动定稿：Worker 拿到 Bot 加密适配器产出的信封后调用。"""
+        run = await self._repo.get_locked(run_id)
+        if run is None:
+            raise NotFoundError("AI 运行不存在")
+        if run.actor_type != "bot" or run.bot_id is None:
+            raise ConflictError("该运行不是 Bot 运行，不能服务端定稿")
+        return await self._finalize_locked(run, payload)
+
+    async def _finalize_locked(self, run: AIRun, payload: AIRunFinalizeRequest) -> AIRunOut:
         if run.message_id is not None:
             return AIRunOut.model_validate(run)
         if run.status not in {"awaiting_finalize", "failed", "cancelled", "timed_out"}:
@@ -237,6 +349,7 @@ class AIRunService:
 
         prior_status = run.status
         message_status = "active" if prior_status == "awaiting_finalize" else "interrupted"
+        sender_type, sender_id, sender_name = self._sender_for_run(run)
         ai_meta: dict[str, object] = {
             "run_id": str(run.id),
             "provider": run.provider,
@@ -244,24 +357,29 @@ class AIRunService:
             "tokens_in": run.tokens_in,
             "tokens_out": run.tokens_out,
         }
-        message = await MessageService(self._session, self._settings).append_external_message(
-            user=user,
+        if run.bot_id is not None:
+            ai_meta["actor_type"] = run.actor_type
+            ai_meta["bot_id"] = str(run.bot_id)
+
+        message = await MessageService(self._session, self._settings).append_principal_message(
             conversation_id=run.conversation_id,
-            sender_type="system",
-            sender_id=AI_PRINCIPAL_ID,
-            sender_display_name=AI_PRINCIPAL_NAME,
+            sender_type=sender_type,
+            sender_id=sender_id,
+            sender_display_name=sender_name,
             sender_avatar_url=None,
             client_msg_id=payload.client_msg_id,
             content=payload.content.model_dump(),
             status=message_status,
             metadata={"ai": ai_meta},
             ai_meta=ai_meta,
+            read_by_user_id=run.user_id,
         )
 
         # MessageService 提交了消息；这里重新锁 run 并记录关联。
-        run = await self._repo.get_locked(run_id)
-        if run is None:  # pragma: no cover - 删除 run 与定稿并发
+        reloaded = await self._repo.get_locked(run.id)
+        if reloaded is None:  # pragma: no cover - 删除 run 与定稿并发
             raise NotFoundError("AI 运行不存在")
+        run = reloaded
         run.message_id = message.id
         if run.status == "awaiting_finalize":
             run.status = "completed"
@@ -283,11 +401,21 @@ class AIRunService:
                     status=message.status,
                     created_at=message.created_at,
                     ai=ai_meta,
+                    sender_type=sender_type,
+                    sender_id=sender_id,
+                    sender_display_name=sender_name,
                     recipient_ids=recipients,
                 ),
             )
         )
         return AIRunOut.model_validate(run)
+
+    @staticmethod
+    def _sender_for_run(run: AIRun) -> tuple[str, uuid.UUID, str]:
+        """消息/事件的发送主体：用户运行沿用 system AI 主体，Bot 运行用真实 Bot。"""
+        if run.actor_type == "bot" and run.bot_id is not None:
+            return "bot", run.bot_id, run.bot_name or "Bot"
+        return "system", AI_PRINCIPAL_ID, AI_PRINCIPAL_NAME
 
     async def _require_run_for_user(self, *, user: User, run_id: uuid.UUID) -> AIRun:
         run = await self._repo.get(run_id)

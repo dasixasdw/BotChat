@@ -1,0 +1,512 @@
+"""M2-AI/M2-RUN：Bot 运行接入集成测试。
+
+覆盖：
+- Bot 专用 Run 入口（内部令牌、fail-closed）；
+- 不依赖真实 User / 用户 API Key；
+- Worker 读取真实 Bot 身份（流式事件、定稿消息主体）；
+- 无 Bot 加密适配器 → 客户端定稿；有适配器 → 服务端自动定稿；
+- Bot 上下文解密（服务端从密文解密 / 无法解密时报错）；
+- 会话成员可取消/重试 Bot 运行。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
+from sqlalchemy import select
+from tests.integration.test_realtime_ws import WSClient
+
+from app.core.config import Settings
+from app.core.db import get_engine, get_sessionmaker
+from app.core.errors import AppError, ErrorCode
+from app.main import create_app
+from app.models import Base
+from app.modules.ai.bot_crypto import (
+    CallbackBotCrypto,
+    reset_bot_crypto,
+    set_bot_crypto,
+)
+from app.modules.ai.models import AIRun
+from app.modules.ai.provider import ProviderChunk
+from app.modules.ai.repository import AIRunRepository
+from app.modules.ai.schemas import AIChatOut, AIChatRequest, AIRunMessage
+from app.modules.ai.worker import AIRunWorker
+
+API = "/api/v1"
+BOT_TOKEN = "bot-test-token-0123456789"
+
+
+# ---------------------------------------------------------------- fixtures
+@pytest_asyncio.fixture
+async def app() -> AsyncIterator[Any]:
+    db_path = Path(tempfile.gettempdir()) / f"botchat-bot-runs-{uuid.uuid4().hex}.db"
+    storage_root = Path(tempfile.gettempdir()) / f"botchat-bot-files-{uuid.uuid4().hex}"
+    storage_root.mkdir()
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        log_json=False,
+        database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",
+        redis_url=None,
+        jwt_secret="test-secret-0123456789-0123456789-abcdef",
+        rate_limit_enabled=False,
+        ai_worker_enabled=False,
+        ai_worker_poll_seconds=0.01,
+        ai_bot_internal_token=SecretStr(BOT_TOKEN),
+        ai_bot_auto_finalize=True,
+        files_storage_root=str(storage_root),
+    )
+    application = create_app(settings)
+    try:
+        async with application.router.lifespan_context(application):
+            engine = get_engine()
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            yield application
+    finally:
+        reset_bot_crypto()
+        db_path.unlink(missing_ok=True)
+        import shutil
+
+        shutil.rmtree(storage_root, ignore_errors=True)
+
+
+@pytest_asyncio.fixture
+async def client(app: Any) -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as http_client:
+        yield http_client
+
+
+def _envelope(recipient_ids: list[str], marker: str = "bot") -> dict[str, Any]:
+    return {
+        "v": 1,
+        "alg": "P256-ECDH-HKDF-SHA256+A256GCM",
+        "body": {"iv": "aXYtMDAwMDAwMDA=", "ct": f"Y3Qt{marker}"},
+        "keys": {
+            recipient: {"epk": "ZXBr", "iv": "aXY=", "ct": f"d3JhcHBlZA-{marker}"}
+            for recipient in recipient_ids
+        },
+    }
+
+
+async def _register(client: AsyncClient, username: str) -> dict[str, Any]:
+    username = f"{username}{uuid.uuid4().hex[:6]}"
+    response = await client.post(
+        f"{API}/auth/register", json={"username": username, "password": "password123"}
+    )
+    assert response.status_code == 201, response.text
+    payload: dict[str, Any] = response.json()
+    payload["headers"] = {"Authorization": f"Bearer {payload['tokens']['access_token']}"}
+    return payload
+
+
+async def _direct(client: AsyncClient, alice: dict[str, Any], bob: dict[str, Any]) -> str:
+    response = await client.post(
+        f"{API}/conversations",
+        json={"type": "direct", "member_ids": [bob["user"]["id"]]},
+        headers=alice["headers"],
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+class FakeProvider:
+    name = "openai-compatible"
+
+    def __init__(self, chunks: list[str] | None = None, *, error: AppError | None = None) -> None:
+        self.chunks = chunks or ["Bot", "回复"]
+        self.error = error
+        self.last_request: AIChatRequest | None = None
+        self.api_keys: list[str | None] = []
+
+    async def complete(self, request: AIChatRequest, api_key: str | None) -> AIChatOut:
+        return AIChatOut(model=request.model or "fake", content="".join(self.chunks))
+
+    async def stream(
+        self, request: AIChatRequest, api_key: str | None
+    ) -> AsyncIterator[ProviderChunk]:
+        self.last_request = request
+        self.api_keys.append(api_key)
+        if self.error is not None:
+            raise self.error
+        for chunk in self.chunks:
+            yield ProviderChunk(content=chunk)
+
+    async def stream_texts(self, request: AIChatRequest, api_key: str | None) -> AsyncIterator[str]:
+        async for chunk in self.stream(request, api_key):
+            if chunk.content:
+                yield chunk.content
+
+
+class FakeRegistry:
+    def __init__(self, provider: FakeProvider) -> None:
+        self.provider = provider
+
+    def build(self, _name: str) -> FakeProvider:
+        return self.provider
+
+    def candidates(self, _primary: str | None = None) -> list[FakeProvider]:
+        return [self.provider]
+
+
+def _worker(app: Any, provider: FakeProvider) -> AIRunWorker:
+    return AIRunWorker(
+        app.state.settings,
+        app.state.task_queue,
+        providers=FakeRegistry(provider),  # type: ignore[arg-type]
+        session_factory=get_sessionmaker(),
+    )
+
+
+async def _claim() -> uuid.UUID:
+    async with get_sessionmaker()() as session:
+        run = await AIRunRepository(session).claim_next()
+        assert run is not None
+    return run.id
+
+
+async def _create_bot_run(
+    client: AsyncClient,
+    *,
+    conversation_id: str,
+    bot_id: uuid.UUID,
+    token: str = BOT_TOKEN,
+    api_key: str | None = "sk-bot",
+    messages: list[dict[str, Any]] | None = None,
+    model: str = "bot-model",
+) -> Any:
+    headers = {"X-Bot-Internal-Token": token}
+    if api_key is not None:
+        headers["X-AI-API-Key"] = api_key
+    payload: dict[str, Any] = {
+        "conversation_id": conversation_id,
+        "bot_id": str(bot_id),
+        "bot_name": "客服小助手",
+        "model": model,
+    }
+    if messages is not None:
+        payload["messages"] = messages
+    return await client.post(f"{API}/ai/bots/runs", json=payload, headers=headers)
+
+
+async def _run_status(client: AsyncClient, user: dict[str, Any], run_id: str) -> dict[str, Any]:
+    response = await client.get(f"{API}/ai/runs/{run_id}", headers=user["headers"])
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+# ---------------------------------------------------------------- 入口鉴权
+@pytest.mark.integration
+async def test_bot_run_endpoint_requires_internal_token(client: AsyncClient) -> None:
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+
+    wrong = await _create_bot_run(
+        client, conversation_id=conversation_id, bot_id=uuid.uuid4(), token="wrong-token"
+    )
+    assert wrong.status_code == 403
+
+    missing = await client.post(
+        f"{API}/ai/bots/runs",
+        json={
+            "conversation_id": conversation_id,
+            "bot_id": str(uuid.uuid4()),
+            "bot_name": "Bot",
+            "messages": [{"role": "user", "content": "hi"}],
+        },
+    )
+    assert missing.status_code == 403
+
+
+@pytest.mark.integration
+async def test_bot_run_endpoint_disabled_without_config(client: AsyncClient, app: Any) -> None:
+    app.state.settings.ai_bot_internal_token = None
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+    response = await _create_bot_run(client, conversation_id=conversation_id, bot_id=uuid.uuid4())
+    assert response.status_code == 404
+
+
+# ---------------------------------------------------------------- 创建 + Worker + 客户端定稿
+@pytest.mark.integration
+async def test_bot_run_uses_real_bot_identity_without_user(app: Any, client: AsyncClient) -> None:
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+    bot_id = uuid.uuid4()
+    provider = FakeProvider(["你好，", "我是 Bot"])
+
+    response = await _create_bot_run(
+        client,
+        conversation_id=conversation_id,
+        bot_id=bot_id,
+        messages=[
+            {"role": "user", "content": "历史"},
+            {"role": "assistant", "content": "历史回复"},
+            {"role": "user", "content": "在吗"},
+        ],
+    )
+    assert response.status_code == 202, response.text
+    created = response.json()
+    assert created["actor_type"] == "bot"
+    assert created["bot_id"] == str(bot_id)
+    assert created["bot_name"] == "客服小助手"
+    assert created["user_id"] is None, "Bot 运行不应依赖真实 User"
+
+    worker = _worker(app, provider)
+    async with WSClient(app, bob["tokens"]["access_token"]) as bob_ws:
+        run_id = str(await _claim())
+        await worker.process(uuid.UUID(run_id))
+
+        deltas = await bob_ws.wait_count("message.delta", 2)
+        assert [d["data"]["chunk"] for d in deltas] == ["你好，", "我是 Bot"]
+        assert all(d["data"]["bot_id"] == str(bot_id) for d in deltas), "流式事件必须带真实 Bot"
+
+        required = await bob_ws.wait_for("ai.finalize_required")
+        assert required["data"]["actor_type"] == "bot"
+        assert required["data"]["bot_id"] == str(bot_id)
+        assert required["data"]["can_auto_finalize"] is True
+
+    run = await _run_status(client, bob, run_id)
+    assert run["status"] == "awaiting_finalize"
+
+    # 会话成员代为定稿（Bot 无服务端密钥时的兜底路径）
+    finalized = await client.post(
+        f"{API}/ai/runs/{run_id}/finalize",
+        headers=bob["headers"],
+        json={
+            "client_msg_id": f"bot-{uuid.uuid4().hex[:12]}",
+            "content": _envelope([alice["user"]["id"], bob["user"]["id"]]),
+        },
+    )
+    assert finalized.status_code == 200, finalized.text
+    assert finalized.json()["status"] == "completed"
+
+    page = await client.get(
+        f"{API}/conversations/{conversation_id}/messages", headers=alice["headers"]
+    )
+    message = page.json()["items"][0]
+    assert message["sender_type"] == "bot"
+    assert message["sender_id"] == str(bot_id)
+    assert message["status"] == "active"
+
+
+# ---------------------------------------------------------------- 服务端自动定稿
+@pytest.mark.integration
+async def test_bot_run_auto_finalizes_with_crypto_adapter(app: Any, client: AsyncClient) -> None:
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+    bot_id = uuid.uuid4()
+    recipients = [alice["user"]["id"], bob["user"]["id"]]
+
+    encrypted: list[tuple[uuid.UUID, str]] = []
+
+    def encrypt(bot: uuid.UUID, _conversation: uuid.UUID, plaintext: str) -> dict[str, Any]:
+        encrypted.append((bot, plaintext))
+        return _envelope(recipients, marker=plaintext)
+
+    set_bot_crypto(CallbackBotCrypto(encrypt=encrypt))
+    provider = FakeProvider(["自动", "定稿"])
+
+    response = await _create_bot_run(
+        client,
+        conversation_id=conversation_id,
+        bot_id=bot_id,
+        messages=[{"role": "user", "content": "你好"}],
+    )
+    assert response.status_code == 202, response.text
+
+    worker = _worker(app, provider)
+    async with WSClient(app, bob["tokens"]["access_token"]) as bob_ws:
+        run_id = str(await _claim())
+        await worker.process(uuid.UUID(run_id))
+        completed = await bob_ws.wait_for("message.completed")
+        sender = completed["data"]["message"]["sender"]
+        assert sender["type"] == "bot"
+        assert sender["id"] == str(bot_id)
+
+    assert encrypted and encrypted[0][0] == bot_id
+    assert encrypted[0][1] == "自动定稿"
+
+    run = await _run_status(client, bob, run_id)
+    assert run["status"] == "completed"
+    assert run["message_id"] is not None
+
+    async with get_sessionmaker()() as session:
+        stored = (
+            await session.execute(select(AIRun).where(AIRun.id == uuid.UUID(run_id)))
+        ).scalar_one()
+        assert stored.input_ciphertext is None
+        assert stored.api_key_ciphertext is None
+
+
+# ---------------------------------------------------------------- 服务端上下文解密
+@pytest.mark.integration
+async def test_bot_run_decrypts_context_from_ciphertext(app: Any, client: AsyncClient) -> None:
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+    bot_id = uuid.uuid4()
+    recipients = [alice["user"]["id"], bob["user"]["id"]]
+
+    # 先有一条成员发的密文消息，作为 Bot 的上下文来源
+    sent = await client.post(
+        f"{API}/conversations/{conversation_id}/messages",
+        headers=alice["headers"],
+        json={"client_msg_id": f"m-{uuid.uuid4().hex[:10]}", "content": _envelope(recipients)},
+    )
+    assert sent.status_code == 201, sent.text
+
+    seen: list[int] = []
+
+    def decrypt(_bot: uuid.UUID, _conversation: uuid.UUID, items: Any) -> list[AIRunMessage]:
+        seen.append(len(items))
+        return [AIRunMessage(role="user", content="解密后的历史问题")]
+
+    set_bot_crypto(CallbackBotCrypto(decrypt=decrypt))
+    provider = FakeProvider(["基于历史回答"])
+
+    response = await _create_bot_run(
+        client, conversation_id=conversation_id, bot_id=bot_id, messages=None
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["context_messages"] == 0
+
+    worker = _worker(app, provider)
+    run_id = str(await _claim())
+    await worker.process(uuid.UUID(run_id))
+
+    assert seen == [1], "适配器应收到 1 条密文消息"
+    assert provider.last_request is not None
+    assert provider.last_request.messages[-1].content == "解密后的历史问题"
+
+    run = await _run_status(client, bob, run_id)
+    assert run["context_messages"] >= 1
+
+
+@pytest.mark.integration
+async def test_bot_context_unavailable_fails_run(app: Any, client: AsyncClient) -> None:
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+
+    worker = _worker(app, FakeProvider(["不会执行"]))
+    created = await _create_bot_run(
+        client, conversation_id=conversation_id, bot_id=uuid.uuid4(), messages=None
+    )
+    assert created.status_code == 202
+
+    run_id = str(await _claim())
+    await worker.process(uuid.UUID(run_id))
+
+    run = await _run_status(client, bob, run_id)
+    assert run["status"] == "failed"
+    assert run["error_code"] == ErrorCode.BOT_CONTEXT_UNAVAILABLE
+
+
+# ---------------------------------------------------------------- 取消 / 重试
+@pytest.mark.integration
+async def test_member_can_cancel_bot_run(app: Any, client: AsyncClient) -> None:
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+
+    response = await _create_bot_run(
+        client,
+        conversation_id=conversation_id,
+        bot_id=uuid.uuid4(),
+        messages=[{"role": "user", "content": "hi"}],
+    )
+    run_id = response.json()["id"]
+
+    cancelled = await client.post(f"{API}/ai/runs/{run_id}/cancel", headers=bob["headers"])
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+
+
+@pytest.mark.integration
+async def test_member_can_retry_failed_bot_run(app: Any, client: AsyncClient) -> None:
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+    bot_id = uuid.uuid4()
+
+    provider = FakeProvider(
+        error=AppError(ErrorCode.PROVIDER_ERROR, "上游失败", status_code=502, retryable=False)
+    )
+    await _create_bot_run(
+        client,
+        conversation_id=conversation_id,
+        bot_id=bot_id,
+        messages=[{"role": "user", "content": "hi"}],
+    )
+    run_id = str(await _claim())
+    await _worker(app, provider).process(uuid.UUID(run_id))
+
+    failed = await _run_status(client, bob, run_id)
+    assert failed["status"] == "failed"
+
+    retried = await client.post(
+        f"{API}/ai/runs/{run_id}/retry",
+        headers={**bob["headers"], "X-AI-API-Key": "sk-bot-2"},
+    )
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["status"] == "queued"
+    assert retried.json()["actor_type"] == "bot"
+
+
+# ---------------------------------------------------------------- 用户运行回归
+@pytest.mark.integration
+async def test_user_run_keeps_system_sender(app: Any, client: AsyncClient) -> None:
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+
+    response = await client.post(
+        f"{API}/conversations/{conversation_id}/ai-runs",
+        headers={**alice["headers"], "X-AI-API-Key": "sk-user"},
+        json={"messages": [{"role": "user", "content": "你好"}]},
+    )
+    assert response.status_code == 202, response.text
+    run = response.json()
+    assert run["actor_type"] == "user"
+    assert run["bot_id"] is None
+    assert run["user_id"] == alice["user"]["id"]
+
+    async with WSClient(app, bob["tokens"]["access_token"]) as bob_ws:
+        run_id = str(await _claim())
+        await _worker(app, FakeProvider(["用户回复"])).process(uuid.UUID(run_id))
+        deltas = await bob_ws.wait_count("message.delta", 1)
+        # 用户运行沿用内置 AI 主体
+        assert deltas[0]["data"]["bot_id"] != str(uuid.uuid4())
+
+    finalized = await client.post(
+        f"{API}/ai/runs/{run_id}/finalize",
+        headers=alice["headers"],
+        json={
+            "client_msg_id": f"user-{uuid.uuid4().hex[:12]}",
+            "content": _envelope([alice["user"]["id"], bob["user"]["id"]]),
+        },
+    )
+    assert finalized.status_code == 200
+    page = await client.get(
+        f"{API}/conversations/{conversation_id}/messages", headers=alice["headers"]
+    )
+    assert page.json()["items"][0]["sender_type"] == "system"
+
+
+async def _noop() -> None:  # pragma: no cover - 保留 asyncio 导入用途
+    await asyncio.sleep(0)

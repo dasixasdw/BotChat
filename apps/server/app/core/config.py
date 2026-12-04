@@ -115,6 +115,11 @@ class Settings(BaseSettings):
     #: 内联 AI Worker 开关；关闭后 API 仍可创建 queued run，由独立 worker 消费。
     ai_worker_enabled: bool = True
     ai_worker_poll_seconds: float = Field(default=0.5, gt=0, le=60)
+    # --- Bot 运行（M2-AI 为 M2-BOT 提供的接入能力）---
+    #: Bot 专用 Run 入口的内部令牌；为空表示该入口关闭（fail-closed）
+    ai_bot_internal_token: SecretStr | None = None
+    #: 注册了 Bot 加密适配器时，流式结束后是否由服务端直接定稿
+    ai_bot_auto_finalize: bool = True
 
     # --- 实时通信 ---
     ws_handshake_timeout_seconds: float = 5.0
