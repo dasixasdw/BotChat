@@ -495,8 +495,6 @@ async def test_user_run_keeps_system_sender(app: Any, client: AsyncClient) -> No
     assert page.json()["items"][0]["sender_type"] == "system"
 
 
-
-
 @pytest.mark.integration
 async def test_bot_run_without_crypto_adapter_fails_explicitly(
     app: Any, client: AsyncClient
@@ -545,9 +543,7 @@ async def test_bot_run_without_crypto_adapter_fails_explicitly(
 
 
 @pytest.mark.integration
-async def test_bot_run_encrypt_reply_exception_fails_run(
-    app: Any, client: AsyncClient
-) -> None:
+async def test_bot_run_encrypt_reply_exception_fails_run(app: Any, client: AsyncClient) -> None:
     """加密适配器抛出异常（而非返回 None）时，任务同样明确失败。"""
     alice = await _register(client, "alice")
     bob = await _register(client, "bob")
@@ -599,5 +595,7 @@ async def test_user_run_requires_client_finalize(app: Any, client: AsyncClient) 
 
     run = await _run_status(client, bob, run_id)
     assert run["status"] == "awaiting_finalize"
+
+
 async def _noop() -> None:  # pragma: no cover - 保留 asyncio 导入用途
     await asyncio.sleep(0)

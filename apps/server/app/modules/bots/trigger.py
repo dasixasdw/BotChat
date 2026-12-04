@@ -59,8 +59,7 @@ def should_trigger(
 def _mentioned(bot_id: uuid.UUID, mentions: list[Mention], *, kind: str) -> bool:
     """该 Bot 是否被某个 `kind`（mention / command）的提及命中。"""
     return any(
-        m.principal_type == "bot" and m.principal_id == bot_id and m.kind == kind
-        for m in mentions
+        m.principal_type == "bot" and m.principal_id == bot_id and m.kind == kind for m in mentions
     )
 
 

@@ -101,4 +101,3 @@ class BotCryptoAdapter:
 
 
 __all__ = ["BotCryptoAdapter"]
-

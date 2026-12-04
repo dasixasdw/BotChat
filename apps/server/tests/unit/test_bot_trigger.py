@@ -18,9 +18,7 @@ def _mention(principal_id: uuid.UUID, kind: str = "mention") -> Mention:
 
 def test_mention_strategy() -> None:
     # 普通 mention 命中 → 触发
-    assert should_trigger(
-        "mention", bot_id=_BOT, sender_type="user", mentions=[_mention(_BOT)]
-    )
+    assert should_trigger("mention", bot_id=_BOT, sender_type="user", mentions=[_mention(_BOT)])
     # 提及的是别的 Bot → 不触发
     assert not should_trigger(
         "mention", bot_id=_BOT, sender_type="user", mentions=[_mention(_OTHER_BOT)]
@@ -39,9 +37,7 @@ def test_command_strategy() -> None:
         "command", bot_id=_BOT, sender_type="user", mentions=[_mention(_BOT, kind="command")]
     )
     # 普通 mention 不触发 command 策略
-    assert not should_trigger(
-        "command", bot_id=_BOT, sender_type="user", mentions=[_mention(_BOT)]
-    )
+    assert not should_trigger("command", bot_id=_BOT, sender_type="user", mentions=[_mention(_BOT)])
     # 无提及 → 不触发
     assert not should_trigger("command", bot_id=_BOT, sender_type="user", mentions=[])
 
@@ -65,9 +61,7 @@ def test_bot_sender_never_triggers_any_strategy() -> None:
 
 
 def test_unknown_strategy_never_triggers() -> None:
-    assert not should_trigger(
-        "unknown", bot_id=_BOT, sender_type="user", mentions=[_mention(_BOT)]
-    )
+    assert not should_trigger("unknown", bot_id=_BOT, sender_type="user", mentions=[_mention(_BOT)])
 
 
 def test_mention_without_kind_defaults_to_mention() -> None:
