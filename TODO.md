@@ -358,6 +358,15 @@
       **未做**：系统托盘图标角标（需要 tauri `tray-icon` 特性 + 图标资源 + Rust 侧代码）；
       通知插件的 Rust 侧已由维护者补跑 `cargo check` 验证通过
 
+#### M3-NOTIFY 体验增强（2026-12-04）
+
+- [x] 通知正文带发送者与消息摘要：群聊显示「张三：今晚开会」，单聊直接显示摘要；
+      文件消息显示 `[文件] 文件名`；解密失败/内容为空回退「收到一条新消息」，
+      解密绝不阻塞或吞掉通知（`features/notifications/content.ts`）
+- [x] 同会话连续消息合并：800ms 防抖窗口内只弹一条，多条时正文改为「收到 N 条新消息」，
+      避免群聊连发把通知中心刷屏（`features/notifications/coalesce.ts`）
+- [x] 点击通知时把窗口拉到前台（Tauri `getCurrentWindow().setFocus()`；Web 端 `window.focus()` 尽力而为）
+
 ### M3-USAGE · 用量与配额（🚧 主链路完成；管理端待做）
 
 - [x] M3-USAGE-1 token 计量（按 Bot/用户/会话维度）与 `usage` 表
