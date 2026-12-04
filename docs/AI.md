@@ -165,7 +165,7 @@ POST /api/v1/ai/runs/{run_id}/retry
 | --- | --- | --- |
 | `actor_type` | `user` | `bot` |
 | `user_id` | 触发用户 | 可空（不依赖真实 User） |
-| Provider 凭证 | 用户请求头 `X-AI-API-Key` | `BotSpec.api_key`（服务端 Bot 配置） |
+| Provider 凭证 | 用户请求头 `X-AI-API-Key` | `BotSpec.api_key`（服务端 Bot 配置）；HTTP 内部入口可从 `X-AI-API-Key` 传入 |
 | 上下文 | 客户端解密后传入 `messages` | 传入 `messages`，或由 Bot 加密适配器解密会话密文 |
 | 定稿 | 客户端加密后 `POST /ai/runs/{id}/finalize` | 同上；有适配器时 Worker **服务端自动定稿** |
 | 消息 sender | `system` + 内置 AI 主体 | `bot` + 真实 `bot_id` / `bot_name` |
@@ -189,6 +189,9 @@ Content-Type: application/json
 ```
 
 - 未配置 `AI_BOT_INTERNAL_TOKEN` 时该入口返回 404（fail-closed），令牌错误返回 403；
+- 默认要求 **Bot 是该会话的活跃成员**（`principal_type="bot"` 的成员行，由 M2-BOT 绑定）；
+  否则返回 403——单靠内部令牌不足以阻止对任意会话发起 Bot 运行。
+  仅在明确可信的部署里才可把 `AI_BOT_REQUIRE_CONVERSATION_MEMBERSHIP` 设为 false；
 - 不传 `messages` 时，Worker 用 Bot 加密适配器从会话密文解出上下文；
 - M2-BOT 也可以直接调用 `AIRunService.start_bot(bot=BotSpec(...))`，避免凭证经过 HTTP。
 
@@ -209,7 +212,8 @@ class BotCryptoPort(Protocol):
 ### 事件
 
 - `message.delta`：`bot_id` 为真实 Bot（用户运行仍为内置 AI 主体）；
-- `ai.finalize_required`：新增 `actor_type` / `bot_id` / `bot_name` / `can_auto_finalize`；
+- `ai.finalize_required`：新增 `actor_type` / `bot_id` / `bot_name`；该事件只在服务端
+  **没有**完成定稿时发出，收到即表示客户端（或 M2-BOT）必须自行加密定稿；
 - `ai.finalized`：新增 `sender_type` / `sender_id` / `sender_display_name`，
   客户端据此渲染「Bot 发的消息」而不是「系统消息」。
 

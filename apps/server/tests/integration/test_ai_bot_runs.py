@@ -40,6 +40,7 @@ from app.modules.ai.provider import ProviderChunk
 from app.modules.ai.repository import AIRunRepository
 from app.modules.ai.schemas import AIChatOut, AIChatRequest, AIRunMessage
 from app.modules.ai.worker import AIRunWorker
+from app.modules.conversations.models import ConversationMember
 
 API = "/api/v1"
 BOT_TOKEN = "bot-test-token-0123456789"
@@ -120,6 +121,27 @@ async def _direct(client: AsyncClient, alice: dict[str, Any], bob: dict[str, Any
     return str(response.json()["id"])
 
 
+async def _bind_bot(conversation_id: str, bot_id: uuid.UUID) -> None:
+    """把 Bot 写为该会话成员（模拟 M2-BOT 的会话绑定，M2-BOT 落地前由测试代劳）。"""
+    async with get_sessionmaker()() as session:
+        statement = select(ConversationMember).where(
+            ConversationMember.conversation_id == uuid.UUID(conversation_id),
+            ConversationMember.principal_type == "bot",
+            ConversationMember.principal_id == bot_id,
+        )
+        if (await session.execute(statement)).scalar_one_or_none() is not None:
+            return
+        session.add(
+            ConversationMember(
+                conversation_id=uuid.UUID(conversation_id),
+                principal_type="bot",
+                principal_id=bot_id,
+                role="member",
+            )
+        )
+        await session.commit()
+
+
 class FakeProvider:
     name = "openai-compatible"
 
@@ -184,7 +206,10 @@ async def _create_bot_run(
     api_key: str | None = "sk-bot",
     messages: list[dict[str, Any]] | None = None,
     model: str = "bot-model",
+    bind: bool = True,
 ) -> Any:
+    if bind:
+        await _bind_bot(conversation_id, bot_id)
     headers = {"X-Bot-Internal-Token": token}
     if api_key is not None:
         headers["X-AI-API-Key"] = api_key
@@ -239,6 +264,32 @@ async def test_bot_run_endpoint_disabled_without_config(client: AsyncClient, app
     assert response.status_code == 404
 
 
+@pytest.mark.integration
+async def test_bot_run_requires_bot_conversation_membership(client: AsyncClient) -> None:
+    """只有令牌还不够：Bot 必须是该会话的成员，否则可对任意会话发言。"""
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+
+    denied = await _create_bot_run(
+        client,
+        conversation_id=conversation_id,
+        bot_id=uuid.uuid4(),
+        messages=[{"role": "user", "content": "hi"}],
+        bind=False,
+    )
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["code"] == ErrorCode.FORBIDDEN
+
+    allowed = await _create_bot_run(
+        client,
+        conversation_id=conversation_id,
+        bot_id=uuid.uuid4(),
+        messages=[{"role": "user", "content": "hi"}],
+    )
+    assert allowed.status_code == 202, allowed.text
+
+
 # ---------------------------------------------------------------- 创建 + Worker + 客户端定稿
 @pytest.mark.integration
 async def test_bot_run_uses_real_bot_identity_without_user(app: Any, client: AsyncClient) -> None:
@@ -277,7 +328,9 @@ async def test_bot_run_uses_real_bot_identity_without_user(app: Any, client: Asy
         required = await bob_ws.wait_for("ai.finalize_required")
         assert required["data"]["actor_type"] == "bot"
         assert required["data"]["bot_id"] == str(bot_id)
-        assert required["data"]["can_auto_finalize"] is True
+        # 该事件只在服务端**未**定稿时发出，客户端必须自行定稿；
+        # 早期版本曾带 can_auto_finalize=True，会让客户端误以为可以跳过。
+        assert "can_auto_finalize" not in required["data"]
 
     run = await _run_status(client, bob, run_id)
     assert run["status"] == "awaiting_finalize"
