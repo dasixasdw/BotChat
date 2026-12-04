@@ -3,6 +3,6 @@
   "identifier": "default",
   "description": "BotChat 主窗口默认权限（最小授权）",
   "windows": ["main"],
-  "permissions": ["core:default", "notification:default"]
+  "permissions": ["core:default", "notification:default", "core:window:allow-set-focus"]
 }
 

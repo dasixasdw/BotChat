@@ -209,7 +209,7 @@
 
 目标：会话内可添加 Bot，发送消息即刻触发 AI 流式回复，取消/失败行为明确。
 
-### M2-PRES · presence 在线状态（⬜）
+### M2-PRES · presence 在线状态（🚧）
 
 - **路径**：`apps/server/app/modules/presence/`（新建）
 - **任务**：
@@ -289,8 +289,8 @@
       设/撤管理员、退群已完成；**改群名/公告/头像编辑未实现**
 - [~] M3-GROUP-C3 成员事件：已订阅 `conversation.member.*` / `conversation.updated` 并刷新会话/成员面板；
       **被移出/退群后尚未禁用输入、未清空当前会话；公告仅在成员面板打开时刷新**
-- [x] M3-GROUP-C4 退出后重新邀请：服务端 `add_members` 现在会重新激活 `left_at` 非空的成员，
-      邀请会“成功但成员不恢复”；需服务端重新激活或 UI 明确提示
+- [x] M3-GROUP-C4 退出后重新邀请：`add_members` 会重新激活 `left_at` 非空的成员并刷新 `joined_at`，
+      重新邀请后成员可正常收发消息（`test_group_reinvite_api.py` 覆盖）
 - [ ] M3-GROUP-C5 群资料编辑 UI：群名/公告/头像编辑（服务端 `PATCH /conversations/{id}` 已支持）
 - [ ] M3-GROUP-C6 被移出/主动退群后的客户端处理：禁用输入、清理当前会话、提示失去访问
 - **验收现状**：可建群、拉人、发群消息且全员可解密；被移除者失去服务端访问；
@@ -462,8 +462,8 @@
 - [x] X-CI-2 E2E smoke 纳入 CI（SQLite 服务端 + `scripts/smoke.mjs`）
 - [ ] X-CI-3 `main` 分支保护：要求 CI 通过、禁止 force push、至少 1 个 review
 - [ ] X-CI-4 PR 阶段对 `apps/desktop/src-tauri/**` 变更执行 `cargo check`（当前仅 main/手动触发）
-- [~] X-SQLITE-1 SQLite Alembic 兼容：`files_chat` 迁移改用 `batch_alter_table`，补 SQLite 迁移 CI
-      修复在 PR #15（feature/ai-bot-runs）中，待合并；本地 SQLite 已可 upgrade/downgrade
+- [~] X-SQLITE-1 SQLite Alembic 兼容：`files_chat` 迁移已改用 `batch_alter_table`（PR #15 已合并，
+      本地 SQLite 可 upgrade/downgrade）；**缺 SQLite 迁移 CI**，仅 PG 有 `upgrade → check → downgrade`
 - [ ] X-DEP-1 依赖/供应链审计：`pnpm audit`、`pip-audit`、`cargo audit`、Dependabot、Actions SHA 固定
 - [ ] X-SEC-2 Tauri 安全加固：启用 CSP、收紧 capabilities、发布强制代码签名
 
@@ -697,9 +697,8 @@ ruff / mypy / contracts:check 全通过。
 - 契约：`contracts:check` 无漂移。
 
 **仍未完成 / 已知缺口**
-- M2：presence、bots、Bot 管理与会话内 Run UI。
-- M3-GROUP：群名/公告/头像编辑 UI；被移出/退群后的输入禁用与会话清理；
-  退出后重新邀请不会重新激活服务端成员。
+- M2：bots、Bot 管理与会话内 Run UI；presence 的多实例 Redis 一致性未测。
+- M3-GROUP：群名/公告/头像编辑 UI；被移出/退群后的输入禁用与会话清理。
 - M3-FILES-CHAT：`message_id` 未回填、发送者自下载无效、同步后 `file` 元数据丢失、
   进度/取消/失败重试缺失、会话文件 share 入口语义不一致。
 - M3-OPS：WS 限流/连接上限缺失；`client_key` 可被任意 Authorization 头绕过；
@@ -739,3 +738,23 @@ ruff / mypy / contracts:check 全通过。
 
 **测试**：`tests/unit/test_presence_store.py`（5）+ `tests/integration/test_presence_api.py`（6）
 覆盖 TTL 过期、状态变化去重、上线/离线广播、陌生人隔离、心跳续期、接口鉴权。
+
+---
+
+## 实现记录 · 2026-12-04（合并后加固：#15/#16/#17/#18 审查遗留）
+
+四个 PR 合并进 main 后，按审查结论修掉 5 个阻断项（分支 `fix/post-merge-hardening`）：
+
+- **`ai.finalize_required` 语义**：移除 `can_auto_finalize` 字段。该事件只在服务端**未**定稿时发出，
+  旧字段在 Bot 运行且开关打开时恒为 true，客户端若据此跳过定稿会把运行永久卡在
+  `awaiting_finalize`。契约（`ws-events.v1.json` / `ws-protocol` 生成物）已重新生成。
+- **Bot 运行入口授权**：新增 `ConversationService.require_bot_member`，默认要求 Bot 是目标会话的
+  活跃成员（`AI_BOT_REQUIRE_CONVERSATION_MEMBERSHIP=true`），避免单个内部令牌被用于任意会话；
+  测试用 `_bind_bot` 模拟 M2-BOT 的会话绑定。
+- **多设备在线状态**：网关只在「该用户最后一条连接断开」时置离线（`_mark_offline_if_last_connection`）；
+  `touch` 在 TTL 过期后由心跳拉回在线时补发 `presence.update`。
+- **重复邀请**：`add_members` 对同一请求内重复的 `member_ids` 去重，修掉复合主键冲突导致的 500。
+- **通知聚焦**：`capabilities/default.json` 增加 `core:window:allow-set-focus`，
+  否则 Tauri ACL 会静默拒绝 `setFocus()`。
+
+验证：后端全量 pytest、ruff（check/format）、mypy、`contracts:check`、`pnpm typecheck:web`、`eslint` 全通过。

@@ -112,3 +112,27 @@ async def test_reinvite_keeps_limit_and_idempotent_for_active_member(
         f"{API}/conversations/{conversation_id}/members", headers=alice["headers"]
     )
     assert len(members.json()) == 2
+
+
+@pytest.mark.integration
+async def test_duplicate_member_ids_in_one_request(client: AsyncClient) -> None:
+    """同一请求里重复的 ID 只应加一次；旧实现会在复合主键上抛 IntegrityError（500）。"""
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    carol = await _register(client, "carol")
+    conversation_id = await _group(client, alice, [bob])
+
+    carol_id = carol["user"]["id"]
+    response = await client.post(
+        f"{API}/conversations/{conversation_id}/members",
+        json={"member_ids": [carol_id, carol_id]},
+        headers=alice["headers"],
+    )
+    assert response.status_code == 200, response.text
+
+    members = await client.get(
+        f"{API}/conversations/{conversation_id}/members", headers=alice["headers"]
+    )
+    carol_rows = [m for m in members.json() if m["principal_id"] == carol_id]
+    assert len(carol_rows) == 1
+    assert carol_rows[0]["left_at"] is None

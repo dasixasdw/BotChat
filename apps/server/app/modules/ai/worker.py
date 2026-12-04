@@ -549,9 +549,6 @@ class AIRunWorker:
                     actor_type=state.actor_type,
                     bot_id=state.bot_id,
                     bot_name=state.bot_name,
-                    can_auto_finalize=(
-                        state.actor_type == "bot" and self._settings.ai_bot_auto_finalize
-                    ),
                     recipient_ids=state.recipients,
                 ),
             )

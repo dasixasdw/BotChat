@@ -35,8 +35,12 @@ class PresenceService:
 
     # ----------------------------------------------------------------- 状态变更
     async def touch(self, user_id: uuid.UUID) -> None:
-        """心跳续期（不广播）。"""
-        await self._store.touch(user_id, ttl_seconds=self._settings.presence_ttl_seconds)
+        """心跳续期（不广播）；TTL 已过期、由本帧重新拉回在线时补发一次上线事件。"""
+        became_online = await self._store.touch(
+            user_id, ttl_seconds=self._settings.presence_ttl_seconds
+        )
+        if became_online:
+            await self._publish(await self._store.get(user_id))
 
     async def set_online(self, user_id: uuid.UUID) -> PresenceRecord:
         became_online = await self._store.touch(

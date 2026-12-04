@@ -245,7 +245,6 @@ def ai_finalize_required_event(
     actor_type: str = "user",
     bot_id: uuid.UUID | None = None,
     bot_name: str | None = None,
-    can_auto_finalize: bool = False,
 ) -> AIFinalizeRequiredServerEvent:
     return make_event(
         AIFinalizeRequiredServerEvent,
@@ -260,7 +259,6 @@ def ai_finalize_required_event(
             actor_type=actor_type,
             bot_id=bot_id,
             bot_name=bot_name,
-            can_auto_finalize=can_auto_finalize,
         ),
     )
 
