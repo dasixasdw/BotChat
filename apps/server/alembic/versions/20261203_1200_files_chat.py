@@ -19,40 +19,36 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "files",
-        sa.Column("conversation_id", sa.Uuid(as_uuid=True), nullable=True),
-    )
-    op.add_column(
-        "files",
-        sa.Column("message_id", sa.Uuid(as_uuid=True), nullable=True),
-    )
-    op.create_foreign_key(
-        "fk_files_conversation_id_conversations",
-        "files",
-        "conversations",
-        ["conversation_id"],
-        ["id"],
-        ondelete="SET NULL",
-    )
-    op.create_foreign_key(
-        "fk_files_message_id_messages",
-        "files",
-        "messages",
-        ["message_id"],
-        ["id"],
-        ondelete="SET NULL",
-    )
-    op.create_index(
-        "ix_files_conversation_id_created_at", "files", ["conversation_id", "created_at"]
-    )
-    op.create_index("ix_files_message_id", "files", ["message_id"])
+    with op.batch_alter_table("files") as batch:
+        batch.add_column(
+            sa.Column("conversation_id", sa.Uuid(as_uuid=True), nullable=True)
+        )
+        batch.add_column(sa.Column("message_id", sa.Uuid(as_uuid=True), nullable=True))
+        batch.create_foreign_key(
+            "fk_files_conversation_id_conversations",
+            "conversations",
+            ["conversation_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
+        batch.create_foreign_key(
+            "fk_files_message_id_messages",
+            "messages",
+            ["message_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
+        batch.create_index(
+            "ix_files_conversation_id_created_at", ["conversation_id", "created_at"]
+        )
+        batch.create_index("ix_files_message_id", ["message_id"])
 
 
 def downgrade() -> None:
-    op.drop_index("ix_files_message_id", table_name="files")
-    op.drop_index("ix_files_conversation_id_created_at", table_name="files")
-    op.drop_constraint("fk_files_message_id_messages", "files", type_="foreignkey")
-    op.drop_constraint("fk_files_conversation_id_conversations", "files", type_="foreignkey")
-    op.drop_column("files", "message_id")
-    op.drop_column("files", "conversation_id")
+    with op.batch_alter_table("files") as batch:
+        batch.drop_index("ix_files_message_id")
+        batch.drop_index("ix_files_conversation_id_created_at")
+        batch.drop_constraint("fk_files_message_id_messages", type_="foreignkey")
+        batch.drop_constraint("fk_files_conversation_id_conversations", type_="foreignkey")
+        batch.drop_column("message_id")
+        batch.drop_column("conversation_id")

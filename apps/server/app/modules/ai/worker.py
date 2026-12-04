@@ -21,7 +21,9 @@ from app.core.db import get_sessionmaker
 from app.core.errors import AppError, ErrorCode
 from app.core.events import DomainEvent, get_event_bus
 from app.core.tasking import TaskQueue
+from app.modules.ai.bot_crypto import BotContextItem, get_bot_crypto
 from app.modules.ai.bridge import AIEventRelay
+from app.modules.ai.context import AIContextBuilder
 from app.modules.ai.control import clear_cancel, is_cancel_requested, request_cancel
 from app.modules.ai.events import (
     EVENT_AI_DELTA,
@@ -34,9 +36,10 @@ from app.modules.ai.events import (
 from app.modules.ai.principal import AI_PRINCIPAL_ID
 from app.modules.ai.provider import ProviderRegistry
 from app.modules.ai.repository import AIRunRepository
-from app.modules.ai.schemas import AIChatRequest, AIUsageOut
+from app.modules.ai.schemas import AIChatRequest, AIRunCreateRequest, AIUsageOut
 from app.modules.ai.secrets import AISecretBox
 from app.modules.conversations import ConversationService
+from app.modules.messages import MessageService
 from app.modules.usage import UsageService
 from app.modules.users import UserService
 
@@ -72,7 +75,10 @@ class _PartialProviderError(Exception):
 class _RunState:
     id: uuid.UUID
     conversation_id: uuid.UUID
-    user_id: uuid.UUID
+    user_id: uuid.UUID | None
+    actor_type: str
+    bot_id: uuid.UUID | None
+    bot_name: str | None
     draft_id: str
     provider: str
     model: str
@@ -244,6 +250,9 @@ class AIRunWorker:
                 id=run.id,
                 conversation_id=run.conversation_id,
                 user_id=run.user_id,
+                actor_type=run.actor_type,
+                bot_id=run.bot_id,
+                bot_name=run.bot_name,
                 draft_id=run.draft_id,
                 provider=run.provider,
                 model=run.model,
@@ -267,13 +276,16 @@ class AIRunWorker:
         if is_cancel_requested(state.id):
             raise _RunCancelled
         stored = self._secrets.decrypt_json(state.input_ciphertext)
+        raw_messages = stored.get("messages") or []
+        if stored.get("context_source") == "bot_crypto":
+            raw_messages = await self._load_bot_context(state, stored)
         api_key = (
             self._secrets.decrypt_text(state.api_key_ciphertext)
             if state.api_key_ciphertext
             else None
         )
         request = AIChatRequest(
-            messages=stored.get("messages", []),
+            messages=raw_messages,
             model=state.model,
             temperature=stored.get("temperature"),
             stream=True,
@@ -334,7 +346,7 @@ class AIRunWorker:
                                     run_id=state.id,
                                     conversation_id=state.conversation_id,
                                     draft_id=state.draft_id,
-                                    bot_id=AI_PRINCIPAL_ID,
+                                    bot_id=state.bot_id or AI_PRINCIPAL_ID,
                                     index=index,
                                     chunk=chunk.content,
                                     recipient_ids=state.recipients,
@@ -480,14 +492,18 @@ class AIRunWorker:
                 if result.usage is not None
                 else max(1, len(result.content) // 4)
             )
-            user = await UserService(session).find_by_id(state.user_id)
+            user = (
+                await UserService(session).find_by_id(state.user_id)
+                if state.user_id is not None
+                else None
+            )
             if user is not None:
                 try:
                     await UsageService(session, self._settings).record(
                         user=user,
                         prompt_tokens=tokens_in,
                         completion_tokens=tokens_out,
-                        bot_id=AI_PRINCIPAL_ID,
+                        bot_id=state.bot_id or AI_PRINCIPAL_ID,
                         conversation_id=state.conversation_id,
                         run_id=state.id,
                         provider=result.provider,
@@ -518,6 +534,8 @@ class AIRunWorker:
             run.api_key_ciphertext = None
             await session.commit()
         clear_cancel(state.id)
+        if await self._try_auto_finalize(state, result):
+            return
         await self._publish(
             DomainEvent(
                 event_type=EVENT_AI_FINALIZE_REQUIRED,
@@ -528,6 +546,12 @@ class AIRunWorker:
                     provider=result.provider,
                     model=result.model,
                     content=result.content,
+                    actor_type=state.actor_type,
+                    bot_id=state.bot_id,
+                    bot_name=state.bot_name,
+                    can_auto_finalize=(
+                        state.actor_type == "bot" and self._settings.ai_bot_auto_finalize
+                    ),
                     recipient_ids=state.recipients,
                 ),
             )
@@ -540,6 +564,97 @@ class AIRunWorker:
             first_token_ms=result.first_token_ms,
             elapsed_ms=result.elapsed_ms,
         )
+
+    async def _load_bot_context(
+        self, state: _RunState, stored: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Bot 运行未自带明文上下文时，用 Bot 加密适配器解密会话密文。"""
+        if state.bot_id is None:
+            raise AppError(
+                ErrorCode.BOT_CONTEXT_UNAVAILABLE,
+                "Bot 运行缺少 bot_id，无法解密上下文",
+                status_code=409,
+            )
+        limit = int(stored.get("context_limit") or self._settings.ai_context_max_messages)
+        async with self._session_factory() as session:
+            recent = await MessageService(session, self._settings).list_recent_for_bot(
+                conversation_id=state.conversation_id, limit=limit
+            )
+        items = [
+            BotContextItem(
+                message_id=message.id,
+                sender_type=message.sender_type,
+                sender_id=message.sender_id,
+                kind=message.kind,
+                envelope=message.content,
+                created_at=message.created_at,
+            )
+            for message in recent
+            if message.id is not None
+        ]
+        messages = await get_bot_crypto().decrypt_context(
+            bot_id=state.bot_id,
+            conversation_id=state.conversation_id,
+            items=items,
+        )
+        if not messages:
+            raise AppError(
+                ErrorCode.BOT_CONTEXT_UNAVAILABLE,
+                "Bot 无法解密会话上下文（未配置 Bot 密钥或格式不支持）",
+                status_code=409,
+            )
+        request_payload = AIRunCreateRequest(
+            messages=messages,
+            system_prompt=stored.get("system_prompt"),
+            model=state.model,
+            temperature=stored.get("temperature"),
+        )
+        request, context_messages, context_chars = AIContextBuilder(self._settings).build(
+            request_payload
+        )
+        state.context_chars = context_chars
+        async with self._session_factory() as session:
+            run = await AIRunRepository(session).get(state.id)
+            if run is not None:
+                run.context_messages = context_messages
+                run.context_chars = context_chars
+                await session.commit()
+        return [message.model_dump(mode="json") for message in request.messages]
+
+    async def _try_auto_finalize(self, state: _RunState, result: _StreamResult) -> bool:
+        """Bot 运行：拿到加密信封后直接服务端定稿（失败则回退客户端定稿）。"""
+        if state.actor_type != "bot" or state.bot_id is None:
+            return False
+        if not self._settings.ai_bot_auto_finalize:
+            return False
+        try:
+            envelope = await get_bot_crypto().encrypt_reply(
+                bot_id=state.bot_id,
+                conversation_id=state.conversation_id,
+                plaintext=result.content,
+            )
+        except Exception:
+            logger.exception("ai_bot_encrypt_reply_failed", run_id=str(state.id))
+            return False
+        if envelope is None:
+            return False
+        try:
+            from app.modules.ai.schemas import AIRunFinalizeRequest
+            from app.modules.ai.service import AIRunService
+
+            async with self._session_factory() as session:
+                await AIRunService(session, self._settings).finalize_as_bot(
+                    run_id=state.id,
+                    payload=AIRunFinalizeRequest(
+                        client_msg_id=f"bot-{state.id.hex[:16]}",
+                        content=envelope,
+                    ),
+                )
+        except Exception:
+            logger.exception("ai_bot_auto_finalize_failed", run_id=str(state.id))
+            return False
+        logger.info("ai_bot_auto_finalized", run_id=str(state.id), bot_id=str(state.bot_id))
+        return True
 
     async def _publish(self, event: DomainEvent) -> None:
         await get_event_bus().publish(event)

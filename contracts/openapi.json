@@ -303,9 +303,37 @@
       },
       "AIRunOut": {
         "properties": {
+          "actor_type": {
+            "default": "user",
+            "title": "Actor Type",
+            "type": "string"
+          },
           "attempt": {
             "title": "Attempt",
             "type": "integer"
+          },
+          "bot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Id"
+          },
+          "bot_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Name"
           },
           "context_chars": {
             "title": "Context Chars",
@@ -465,15 +493,21 @@
             "title": "Trigger Message Id"
           },
           "user_id": {
-            "format": "uuid",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           }
         },
         "required": [
           "id",
           "conversation_id",
-          "user_id",
           "provider",
           "model",
           "status",
@@ -537,6 +571,121 @@
           "seq"
         ],
         "title": "Body_mark_read_api_v1_conversations__conversation_id__read_post",
+        "type": "object"
+      },
+      "BotRunCreateRequest": {
+        "description": "Bot 专用 Run 创建请求（内部入口；不依赖真实 User / 用户 SK）。",
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "title": "Bot Id",
+            "type": "string"
+          },
+          "bot_name": {
+            "default": "Bot",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Bot Name",
+            "type": "string"
+          },
+          "context_limit": {
+            "default": 20,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Context Limit",
+            "type": "integer"
+          },
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AIRunMessage"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "可选：调用方已解密的上下文；不传则由 Bot 加密适配器解密会话密文",
+            "title": "Messages"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "enum": [
+                  "openai-compatible",
+                  "ollama"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "maxLength": 16000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "trigger_message_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Message Id"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "bot_id"
+        ],
+        "title": "BotRunCreateRequest",
         "type": "object"
       },
       "BotUsageOut": {
@@ -2140,6 +2289,87 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/ai/bots/runs": {
+      "post": {
+        "operationId": "start_bot_run_api_v1_ai_bots_runs_post",
+        "parameters": [
+          {
+            "description": "Bot 内部令牌；由服务端配置 AI_BOT_INTERNAL_TOKEN 下发",
+            "in": "header",
+            "name": "X-Bot-Internal-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bot 内部令牌；由服务端配置 AI_BOT_INTERNAL_TOKEN 下发",
+              "title": "X-Bot-Internal-Token"
+            }
+          },
+          {
+            "description": "本次请求使用的 AI API Key；不会写入日志",
+            "in": "header",
+            "name": "X-AI-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "本次请求使用的 AI API Key；不会写入日志",
+              "title": "X-Ai-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotRunCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "创建 Bot 运行（内部入口；M2-BOT 调用，不依赖真实 User）",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/ai/chat": {
       "post": {
         "operationId": "chat_api_v1_ai_chat_post",

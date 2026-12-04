@@ -69,6 +69,41 @@
     "AIFinalizeRequiredData": {
       "description": "服务端已完成生成，等待客户端加密后一次性定稿。",
       "properties": {
+        "actor_type": {
+          "default": "user",
+          "title": "Actor Type",
+          "type": "string"
+        },
+        "bot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bot Id"
+        },
+        "bot_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bot Name"
+        },
+        "can_auto_finalize": {
+          "default": false,
+          "title": "Can Auto Finalize",
+          "type": "boolean"
+        },
         "content": {
           "title": "Content",
           "type": "string"

@@ -42,6 +42,8 @@ class ErrorCode:
     QUOTA_EXCEEDED = "QUOTA_EXCEEDED"
     CONTEXT_TOO_LONG = "CONTEXT_TOO_LONG"
     CANCELLED = "CANCELLED"
+    #: Bot 无法解密会话上下文（没有 Bot 密钥 / 格式不支持）
+    BOT_CONTEXT_UNAVAILABLE = "BOT_CONTEXT_UNAVAILABLE"
 
 
 _HTTP_STATUS_TO_CODE: dict[int, str] = {

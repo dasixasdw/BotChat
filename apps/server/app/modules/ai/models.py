@@ -21,6 +21,7 @@ class AIRun(Base):
         Index("ix_ai_runs_conversation_id_created_at", "conversation_id", "created_at"),
         Index("ix_ai_runs_user_id_created_at", "user_id", "created_at"),
         Index("ix_ai_runs_status_created_at", "status", "created_at"),
+        Index("ix_ai_runs_bot_id_created_at", "bot_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -33,11 +34,20 @@ class AIRun(Base):
         ),
         nullable=False,
     )
-    user_id: Mapped[uuid.UUID] = mapped_column(
+    #: 触发者（Bot 运行可以为空：不依赖真实 User）
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE", name="fk_ai_runs_user_id_users"),
-        nullable=False,
+        nullable=True,
     )
+    #: 运行主体类型：user（现有用户 AI）或 bot（M2-BOT 接入）
+    actor_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="user", server_default="user"
+    )
+    #: Bot 主体 ID（M2-BOT 落表后为其主键；当前为逻辑引用）
+    bot_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    #: Bot 展示名快照（会话被删除/改名后仍能正确渲染历史消息）
+    bot_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     trigger_message_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey(
