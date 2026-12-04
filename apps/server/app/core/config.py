@@ -134,6 +134,12 @@ class Settings(BaseSettings):
     # --- 实时通信 ---
     ws_handshake_timeout_seconds: float = 5.0
     ws_max_message_bytes: int = 16 * 1024
+    #: 单用户最大并发 WS 连接数（超出直接拒绝新连接）
+    ws_max_connections_per_user: int = Field(default=5, ge=1, le=100)
+    #: 单连接每秒最大入站事件数（超出返回 RATE_LIMITED，不处理该帧）
+    ws_max_events_per_second: int = Field(default=30, ge=1, le=1000)
+    #: 单条 WS 发送超时（慢消费者会被断开，避免拖垮广播）
+    ws_send_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     #: typing.start 的最小间隔（毫秒）：与 docs/protocol.md「节流 ≥1s」一致
     ws_typing_min_interval_ms: int = 1000
 
@@ -210,6 +216,12 @@ class Settings(BaseSettings):
         if parsed.query or parsed.fragment:
             msg = "AI Provider 地址不能包含 query 或 fragment"
             raise ValueError(msg)
+        # 远端 Provider 必须 HTTPS；仅 loopback 允许 HTTP（本地 Ollama 等）
+        host = (parsed.hostname or "").lower()
+        loopback = {"127.0.0.1", "localhost", "::1"}
+        if parsed.scheme == "http" and host not in loopback:
+            msg = "远端 AI Provider 必须使用 HTTPS（仅 loopback 允许 HTTP）"
+            raise ValueError(msg)
         return normalized
 
     @property
@@ -226,6 +238,9 @@ class Settings(BaseSettings):
             and self.jwt_secret == "dev-insecure-secret-change-me-0123456789abcdef"
         ):
             msg = "JWT_SECRET 必须在生产环境显式配置"
+            raise ValueError(msg)
+        if self.is_production and self.ai_run_encryption_key is None:
+            msg = "生产环境必须显式配置 AI_RUN_ENCRYPTION_KEY（不要复用 JWT_SECRET）"
             raise ValueError(msg)
         if self.is_production and self.auto_create_tables:
             msg = "AUTO_CREATE_TABLES 仅允许开发/测试环境使用（生产必须走 Alembic）"

@@ -52,6 +52,25 @@ class UsageService:
         self._settings = settings
         self._repo = UsageRepository(session)
 
+    # ----------------------------------------------------------------- 预检
+    async def precheck_quota(self, user: User) -> None:
+        """run 创建前的快速预检（M2-AI-7）。
+
+        配额已用完时直接拒绝，避免用户等待完整流式生成后才收到 413。
+        """
+        quota = self._settings.usage_monthly_token_quota
+        if quota <= 0:
+            return
+        start, _end = month_period()
+        used = await self._repo.sum_tokens_since(user.id, start)
+        if used >= quota:
+            raise AppError(
+                ErrorCode.QUOTA_EXCEEDED,
+                "本月 AI token 配额已用完",
+                status_code=413,
+                detail={"quota_tokens": quota, "used_tokens": used},
+            )
+
     # ----------------------------------------------------------------- 写入
     async def record(
         self,

@@ -91,6 +91,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if ai_event_bridge is not None:
             await ai_event_bridge.start()
         app.state.ai_event_bridge = ai_event_bridge
+        get_connection_manager().configure(
+            max_connections_per_user=app_settings.ws_max_connections_per_user
+        )
         app.state.connection_manager = get_connection_manager()
         app.state.event_bus = get_event_bus()
 

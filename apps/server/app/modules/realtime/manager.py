@@ -7,7 +7,9 @@ M1+：接入 Redis 后，跨实例投递通过 pub/sub 完成，本接口保持�
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
+from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -25,19 +27,49 @@ class Connection:
     connection_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     #: 各会话最近一次 typing.start 的时间戳（monotonic），用于限流；不落库
     typing_marks: dict[uuid.UUID, float] = field(default_factory=dict, repr=False)
+    #: 入站事件时间戳（monotonic），用于 WS 频率限流（M3-OPS-5）
+    event_marks: deque[float] = field(default_factory=lambda: deque(maxlen=256), repr=False)
+    #: 单条发送超时；超时的慢消费者会被断开，避免阻塞广播
+    send_timeout_seconds: float = 5.0
     _send_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     async def send_json(self, payload: dict[str, Any]) -> None:
         """串行化同一连接的写操作（WebSocket 不支持并发写）。"""
         async with self._send_lock:
-            await self.websocket.send_json(payload)
+            await asyncio.wait_for(
+                self.websocket.send_json(payload), timeout=self.send_timeout_seconds
+            )
+
+    def allow_event(self, *, limit_per_second: int, now: float | None = None) -> bool:
+        """滑动窗口入站限流：返回 False 表示本帧应被拒绝。"""
+        current = time.monotonic() if now is None else now
+        while self.event_marks and current - self.event_marks[0] >= 1.0:
+            self.event_marks.popleft()
+        if len(self.event_marks) >= limit_per_second:
+            return False
+        self.event_marks.append(current)
+        return True
 
 
 class ConnectionManager:
     def __init__(self) -> None:
         self._connections: dict[uuid.UUID, set[Connection]] = {}
+        self._max_per_user = 5
 
-    def register(self, connection: Connection) -> None:
+    def configure(self, *, max_connections_per_user: int) -> None:
+        """应用启动时设置单用户连接上限（M3-OPS-5）。"""
+        self._max_per_user = max(1, max_connections_per_user)
+
+    def register(self, connection: Connection) -> bool:
+        """注册连接；超过单用户上限时返回 False（调用方负责关闭）。"""
+        existing = self._connections.get(connection.user_id)
+        if existing is not None and len(existing) >= self._max_per_user:
+            logger.warning(
+                "ws_connection_limit_exceeded",
+                user_id=str(connection.user_id),
+                limit=self._max_per_user,
+            )
+            return False
         self._connections.setdefault(connection.user_id, set()).add(connection)
         logger.info(
             "ws_connected",
@@ -45,6 +77,7 @@ class ConnectionManager:
             connection_id=connection.connection_id,
             online_users=len(self._connections),
         )
+        return True
 
     def unregister(self, connection: Connection) -> None:
         connections = self._connections.get(connection.user_id)

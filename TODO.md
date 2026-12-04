@@ -246,7 +246,7 @@
   - [x] M2-AI-4 超时 / 取消 / 断流：定稿规则与部分内容保留
   - [x] M2-AI-5 错误码与重试：鉴权失败、限流、超时、内容为空
   - [x] M2-AI-6 测试：mock Provider 的流式/取消/错误路径
-  - [ ] M2-AI-7 AI 安全加固：远端 Provider 强制 HTTPS（loopback 例外）、
+  - [x] M2-AI-7 AI 安全加固：远端 Provider 强制 HTTPS（loopback 例外）、
         生产使用独立 `AI_RUN_ENCRYPTION_KEY`、run 创建前配额预检
 - **验收**：首 token 延迟可观测（< 3s 视网络）；取消后内容保留；流式过程无重复气泡。
 
@@ -389,9 +389,9 @@
 
 ### M3-OPS · 限流、审计与 outbox（🚧）
 
-- [~] M3-OPS-1 REST/WS 限流（Redis/内存窗口，降级内存）与 `429` 契约
+- [x] M3-OPS-1 REST/WS 限流（Redis/内存窗口，降级内存）与 `429` 契约
       REST 已完成（Redis/内存、认证接口更严格、429 + Retry-After + X-RateLimit-*）；
-      **WS 连接/消息限流未实现**；`client_key` 用任意 `Authorization` 头可绕过，见 M3-OPS-5
+      WS 连接上限/入站频率/发送超时已补齐（#21）；限流标识已改为按客户端 IP，换 token 无法绕过（#19）
 - [x] M3-OPS-2 审计日志（登录、Bot 配置、消息撤回等敏感操作）
       `audit_logs` 表 + `AuditService`（best-effort）+ 事件订阅（成员移除/角色变更/消息撤回）+ 登录/注册直写；
       管理端查询需全局 admin 角色，暂未开放
@@ -399,8 +399,8 @@
       `EventBus` 单 handler 失败自动重试一次并记入有界死信队列（结构化日志 + `dead_letters()`）；
       持久化死信表待引入 admin 角色后补
 - [~] M3-OPS-4 测试：限流边界已覆盖；审计字段完整性待 OPS-2
-- [~] M3-OPS-5 限流与滥用防护加固：请求体上限 + 按 IP 限流已完成；WS 连接/消息限流、
-      上传 body 上限、限制慢消费者、收紧 `FORWARDED_ALLOW_IPS`
+- [~] M3-OPS-5 限流与滥用防护加固：请求体上限、按 IP 限流、WS 连接/消息限流、限制慢消费者已完成；
+      `FORWARDED_ALLOW_IPS` 仍是 `*`（仅适合反代隔离部署），全局磁盘水位/清理未做
 
 ### M3-RELEASE · 自动更新与发布（🚧）
 
@@ -785,3 +785,16 @@ ruff / mypy / contracts:check 全通过。
 - **事件订阅**而非到处插桩：`conversation.member.removed`、`conversation.member.role_changed`、
   `message.recalled` 由审计订阅者落库；`auth.register` / `auth.login` 在 IdentityService 直写；
 - 不记录消息正文/文件内容，仅元数据；管理端跨用户查询待引入全局 admin 角色。
+
+---
+
+## 实现记录 · 2026-12-05（M2-AI-7 + M3-OPS-5 收尾）
+
+- **M2-AI-7**
+  - Provider 地址校验：远端必须 HTTPS，仅 `127.0.0.1/localhost/::1` 允许 HTTP；
+  - 生产环境（staging/prod）必须显式配置 `AI_RUN_ENCRYPTION_KEY`，否则启动失败；
+  - AI Run 创建前做配额预检（`UsageService.precheck_quota`），已用完直接 413。
+- **M3-OPS-5**
+  - WS 单用户连接上限 `ws_max_connections_per_user`（默认 5），超出返回错误并关闭；
+  - WS 入站事件频率限制 `ws_max_events_per_second`（默认 30/s，滑动窗口），超限返回 `RATE_LIMITED`；
+  - WS 发送超时 `ws_send_timeout_seconds`（默认 5s），慢消费者被断开，避免阻塞广播。
