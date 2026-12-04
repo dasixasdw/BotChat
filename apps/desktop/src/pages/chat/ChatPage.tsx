@@ -67,9 +67,11 @@ import {
 } from '../../features/files/chatFile';
 import {
   ensureNotificationPermission,
+  focusAppWindow,
   setUnreadBadge,
-  showIncomingNotification,
 } from '../../features/notifications/notifier';
+import { notificationCoalescer } from '../../features/notifications/coalesce';
+import { buildNotificationBody } from '../../features/notifications/content';
 import { shouldNotify, useNotificationSettings } from '../../features/notifications/settings';
 import { getPlatform } from '../../shared/platform';
 
@@ -660,12 +662,23 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
       // 新消息 → 非当前会话且不是自己发的 → 系统通知（偏好/免打扰/焦点在 shouldNotify 里判断）
       if (eventType === 'message.created') {
         const message = (
-          event.data as { message?: { conversation_id?: string; sender_id?: string } } | undefined
+          event.data as
+            | {
+                message?: {
+                  conversation_id?: string;
+                  sender_id?: string;
+                  sender?: { display_name?: string };
+                  content?: unknown;
+                };
+              }
+            | undefined
         )?.message;
         const conversationId = message?.conversation_id;
         const senderId = message?.sender_id;
         const selfId = useAuthStore.getState().user?.id;
-        if (typeof conversationId !== 'string' || senderId === selfId) return;
+        if (typeof conversationId !== 'string' || selfId === undefined || senderId === selfId) {
+          return;
+        }
         if (conversationId === selectedConversationIdRef.current) return;
         const conversation = conversationsRef.current.find((item) => item.id === conversationId);
         const prefs = useNotificationSettings.getState();
@@ -678,12 +691,29 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           windowFocused: typeof document !== 'undefined' && document.hasFocus(),
         });
         if (!allowed) return;
-        void showIncomingNotification({
-          title: conversation?.title ?? 'BotChat',
-          body: '收到一条新消息',
-          conversationId,
-          onClick: (id) => setSelectedConversationId(id),
-        });
+
+        // 解密只为生成摘要；失败/超时都回退通用文案，绝不影响通知本身。
+        // 同会话连发由 coalescer 合并成一条，避免群聊刷屏。
+        void (async () => {
+          const ciphertext = message?.content;
+          const plaintext =
+            ciphertext == null
+              ? null
+              : await decryptMessageContent(ciphertext, selfId).catch(() => null);
+          notificationCoalescer.push({
+            title: conversation?.title ?? 'BotChat',
+            body: buildNotificationBody({
+              plaintext,
+              senderName: message?.sender?.display_name ?? '',
+              isGroup: conversation?.type === 'group',
+            }),
+            conversationId,
+            onClick: (id) => {
+              setSelectedConversationId(id);
+              focusAppWindow();
+            },
+          });
+        })();
         return;
       }
 

@@ -131,6 +131,22 @@ export async function showIncomingNotification(
 
 const BASE_TITLE = 'BotChat';
 
+/**
+ * 把应用窗口拉到前台（通知点击后调用）。
+ *
+ * Web 端 `window.focus()` 可能被浏览器忽略（无用户手势时），属正常降级；
+ * Tauri 端用 `getCurrentWindow().setFocus()`，能真正把窗口提到最前。
+ */
+export function focusAppWindow(): void {
+  if (getPlatform().kind === 'tauri') {
+    void import('@tauri-apps/api/window')
+      .then(({ getCurrentWindow }) => getCurrentWindow().setFocus())
+      .catch(() => undefined);
+    return;
+  }
+  if (typeof window !== 'undefined') window.focus();
+}
+
 /** 未读角标：更新窗口标题（`(3) BotChat`）；0 时还原。 */
 export function setUnreadBadge(totalUnread: number): void {
   if (typeof document === 'undefined') return;
