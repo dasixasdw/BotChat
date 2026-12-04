@@ -8,7 +8,8 @@
 
 ## 使用方式
 
-- **状态图例**：`- [ ]` 未开始 · `- [x]` 已完成；模块标题的 🚧 / ⬜ 表示「进行中 / 未开始」。
+- **状态图例**：`- [ ]` 未开始 · `- [~]` 部分完成/有已知缺口 · `- [x]` 已完成；模块标题的 🚧 / ⬜ 表示「进行中 / 未开始」。
+- **核对日期**：2026-12-04（对照 `main` 代码与 CI 实际实现，见文末「状态核对记录」）。
 - **任务编号**：`<里程碑>-<模块缩写>-<序号>`，例如 `M1-CONV-2`。
 - **认领**：在 Issue/PR 中注明任务编号；高冲突区（契约、迁移、`realtime`、`client-core`）建议先沟通再动手。
 - **完成标准**：默认遵循 [Definition of Done](docs/collaboration.md#9-definition-of-donepr-合并前)（测试、契约、迁移、文档齐备）。
@@ -17,18 +18,18 @@
 
 | 里程碑 | 模块 | 状态 |
 | --- | --- | --- |
-| M1 | conversations ✅ · messages ✅ · realtime ✅ · sync ✅ · client-core ✅ · 聊天界面 / e2e | 🚧 UI 与 E2E 进行中 |
-| M2 | presence · bots · ai（流式）· 运行记录 · Bot 管理 UI | 🚧 AI / 运行记录完成；Bot 待做 |
-| M3 | 群聊 · 附件 · 通知 · usage · 限流/审计 · 自动更新/发布 | ⬜ 计划 |
+| M1 | conversations ✅ · messages ✅ · realtime ✅ · sync ✅ · client-core ✅ · 聊天界面 / e2e ✅ | ✅ 已完成（服务端 + 桌面 + E2E） |
+| M2 | presence · bots · ai（流式）· 运行记录 · Bot 管理 UI | 🚧 AI / 运行记录完成；presence · bots · Bot UI 待做 |
+| M3 | 群聊 · 附件 · 通知 · usage · 限流/审计 · 自动更新/发布 | 🚧 群聊/文件/通知/usage/限流主体完成；审计 · 自动更新 · WS 限流 · 发布加固待做 |
 | M4 | 内容安全 · RAG · 工具调用/MCP · 多 Bot 编排 · Web/移动复用 | ⬜ 长期 |
 
 ---
 
-## M1 · IM 主链路可跑通（🚧 进行中：服务端完成，WS/同步/桌面待做）
+## M1 · IM 主链路可跑通（✅ 已完成：服务端 + WS/同步 + 桌面 UI + E2E）
 
 目标：两个账号可以创建单聊、实时收发文本消息、断线重连后增量补拉不丢不重，桌面端可用。
 
-### M1-CONV · conversations 会话模块（🚧）
+### M1-CONV · conversations 会话模块（✅）
 
 - **路径**：`apps/server/app/modules/conversations/`（M0 已有模型）
 - **职责**：会话与成员管理、单聊去重、会话列表（置顶/未读/排序）
@@ -46,7 +47,7 @@
   集成测试见 `tests/integration/test_conversations_api.py`（4 个用例）。
   （M1-CONV-4 / M1-CONV-5 的遗留项已在后续提交补齐，见下方「补充记录」。）
 
-### M1-MSG · messages 消息模块（🚧）
+### M1-MSG · messages 消息模块（✅）
 
 - **路径**：`apps/server/app/modules/messages/`（M0 已有模型）
 - **职责**：消息写入、`seq` 分配、幂等、历史分页、已读游标
@@ -124,40 +125,32 @@
         auth store 与文件密钥环的迁移用例
 - **验收**：敏感数据不再明文落盘；升级用户自动迁移且不丢登录态/文件密钥；非 Windows/Web 自动降级。
 
-### M1-UI · 桌面聊天界面（🚧 待开发）
+### M1-UI · 桌面聊天界面（✅ 已完成）
 
 - **路径**：`apps/desktop/src/`（`pages/chat`、`features/*`）
 - **职责**：会话列表、消息流、输入框、发送状态、本地缓存、断线重连、E2EE 交互
-- **依赖**：
-  - ✅ 已完成：M1-CONV/MSG/RT/SYNC 契约、M1-CC 同步内核、M1-E2EE 客户端加密（ML-KEM + PolarLAC WASM）、算法切换/服务端双接收、**用户资料/搜索 API**、`api-client` 领域方法、**401 自动刷新**、桌面组件测试脚手架
-  - 🚧 仍需做：UI 页面与联调本身（M1-UI-1 ~ M1-UI-9）
+- **依赖**：M1-CONV/MSG/RT/SYNC 契约、M1-CC 同步内核、M1-E2EE 客户端加密（ML-KEM + PolarLAC WASM）、
+  `api-client` 领域方法、401 自动刷新、桌面组件测试脚手架（均已就绪）。
 - **任务**：
-  - [x] M1-UI-0 前置补齐（✅ 已完成）：
+  - [x] M1-UI-0 前置补齐：
     - [x] `api-client` 会话/成员/消息/同步/用户搜索/公钥运行时方法 + 401 refresh 单飞与重放（含测试）
     - [x] 用户资料/搜索接口：`GET /users/{id}`、`GET /users/search`、`POST /users/batch`（含测试）
     - [x] 401 自动刷新：`ApiClient` 单飞 refresh + 原请求重放；桌面 auth store 接入（`setTokens`）
-    - [x] 组件测试脚手架：`@testing-library/react` + jsdom + vitest setup；登录页/ auth store 测试通过
-  - [ ] M1-UI-1 会话列表：置顶、未读数、最后一条消息、选中态；空状态与错误重试；新建会话入口
-  - [ ] M1-UI-2 消息流：历史分页加载（`after_seq`）、按 `seq` 排序去重、自动滚底、消息状态（发送中/失败重试）；
-    用 `E2eeClient.decrypt` 解密历史与实时消息
-  - [ ] M1-UI-3 输入框：Enter 发送 / Shift+Enter 换行、字数限制；发送前 `E2eeClient.encrypt`
-    （自动带上自己与成员公钥包），失败重试并接入 outbox
-  - [ ] M1-UI-4 本地缓存：注入 `client-core` 缓存实现（localStorage/IndexedDB 抽象），
-    冷启动先渲染本地历史，再走 `/sync/state` + `/sync/after` 增量
-  - [x] M1-UI-5 401 自动刷新：access token 过期时用 refresh token 静默续期并重放请求（基础设施已完成，UI 错误提示待接）
-  - [ ] M1-UI-6 连接状态：基于 `client-core` runtime 显示在线/离线/重连中提示；
-    断线期间发送进 outbox，恢复后按序补发
-  - [ ] M1-UI-7 联系人/新建会话：用户搜索（依赖 M1-UI-0 接口）→ 创建单聊；
-    用户搜索接口就绪前临时支持输入用户 ID
-  - [ ] M1-UI-8 加密设置 / 算法切换：首次启动生成多算法密钥并上报公钥包（`algorithm=MULTI`）、
-    拉取成员公钥；设置页展示可用算法（ML-KEM / PolarLAC），切换发送算法；
-    PolarLAC 真实 WASM 已随 `@botchat/crypto` 提供（`loadPolarLacProviders()`），无需额外构建
-  - [ ] M1-UI-9 组件测试（vitest + testing-library）：消息去重、发送状态、缓存读写、
-    加解密信封（真实 ML-KEM/PolarLAC）、算法切换
+    - [x] 组件测试脚手架：`@testing-library/react` + jsdom + vitest setup
+  - [x] M1-UI-1 会话列表：置顶、未读数、最后一条消息、选中态、空状态/错误重试、新建会话入口
+  - [x] M1-UI-2 消息流：历史分页、按 `seq` 排序去重、自动滚底、发送中/失败重试；实时/历史 E2EE 解密
+  - [x] M1-UI-3 输入框：Enter 发送 / Shift+Enter 换行、字数限制；发送前加密并接入 outbox
+  - [x] M1-UI-4 本地缓存：`client-core` 缓存 + 冷启动先渲染本地历史，再 `/sync/state` + `/sync/after` 增量
+  - [x] M1-UI-5 401 自动刷新：access token 过期时静默续期并重放请求（含登录失效提示）
+  - [x] M1-UI-6 连接状态：在线/离线/重连中提示；断线发送进 outbox，恢复后按序补发
+  - [x] M1-UI-7 联系人/新建会话：用户搜索 → 创建单聊；支持输入用户 ID 兜底
+  - [x] M1-UI-8 加密设置 / 算法切换：密钥初始化、公钥上报、成员公钥拉取、ML-KEM/PolarLAC 切换
+  - [x] M1-UI-9 组件测试（vitest + testing-library）：消息去重、发送状态、缓存、真实 ML-KEM/PolarLAC、算法切换
 - **验收**：两账号可实时聊天（服务端只见密文）；冷启动先显示本地历史再增量同步；断线重连不丢消息；
   可在设置中切换 ML-KEM / PolarLAC 并正常收发。
-- **建议顺序**：M1-UI-0 → M1-UI-5 → M1-UI-8（密钥/公钥/算法）→ M1-UI-1/7 → M1-UI-2/3 → M1-UI-4/6 → M1-UI-9
-- **备注**：PolarLAC 真实 WASM 已接入（详见 `packages/crypto/wasm/README.md`）；UI 只负责算法选择与状态展示。
+- **现状**：`apps/desktop` 共 **39 个测试文件 / 307 个用例**（2026-12-04 实测）；真实 Tauri 窗口的
+  Playwright/Tauri driver E2E 尚未纳入 CI。
+- **备注**：PolarLAC 为实验性算法，生产建议 ML-KEM；UI 只负责算法选择与状态展示。
 
 ### M1-CC · client-core 同步内核（✅）
 
@@ -174,7 +167,7 @@
   `outbox.ts` 以 `client_msg_id` 去重、保序发送并区分可重试/永久失败；`cache.ts` 注入 JSON
   存储或异步 IndexedDB 实现；`runtime.ts` 在进入 connected 后先同步再冲刷 outbox。
 
-### M1-E2EE · 客户端加密内核（✅ 核心完成）
+### M1-E2EE · 客户端加密内核（✅ 已完成）
 
 - **路径**：`packages/crypto/`（服务端兼容 v2 信封）
 - **职责**：客户端端到端加密：KEM + HKDF + AES-256-GCM 信封
@@ -191,7 +184,7 @@
     + 真实服务端 E2E（注册→密钥分发→密文存储→历史/WS/sync 解密→PolarLAC 切换），CI `e2ee-e2e` job 覆盖
   - [x] M1-E2EE-9 PolarLAC 真实 WASM：PQCP 源码 + 最小 openHiTLS shim + Emscripten；
     产物 `packages/crypto/wasm/polarlac_kem.js`；与原生 provider 互操作验证通过
-  - [ ] M1-E2EE-10 桌面 UI 接入（与 M1-UI 一起：密钥初始化、公钥上报、算法选择、收发加解密）
+  - [x] M1-E2EE-10 桌面 UI 接入：密钥初始化、公钥上报、算法选择、收发加解密（`e2eeManager` + 设置页）
 - **验收**：客户端可生成/解密 ML-KEM 与 PolarLAC 信封；服务端只存密文；CI 覆盖往返与篡改检测。
 - **说明**：PolarLAC 已编译为单文件 WASM（约 57KB，产物入库）并接入客户端；PQCP 仍标注实验性，
   生产环境建议 ML-KEM / 标准算法并完成安全审计。
@@ -212,7 +205,7 @@
 
 ---
 
-## M2 · Bot/AI 流式接入（🚧 AI 直连接口已开始）
+## M2 · Bot/AI 流式接入（🚧 AI / 运行记录完成；Bot、presence、Bot UI 待做）
 
 目标：会话内可添加 Bot，发送消息即刻触发 AI 流式回复，取消/失败行为明确。
 
@@ -249,11 +242,13 @@
   - [x] M2-AI-4 超时 / 取消 / 断流：定稿规则与部分内容保留
   - [x] M2-AI-5 错误码与重试：鉴权失败、限流、超时、内容为空
   - [x] M2-AI-6 测试：mock Provider 的流式/取消/错误路径
+  - [ ] M2-AI-7 AI 安全加固：远端 Provider 强制 HTTPS（loopback 例外）、
+        生产使用独立 `AI_RUN_ENCRYPTION_KEY`、run 创建前配额预检
 - **验收**：首 token 延迟可观测（< 3s 视网络）；取消后内容保留；流式过程无重复气泡。
 
 ### M2-RUN · 运行记录与任务队列（✅ 已完成）
 
-- **路径**：`apps/server/app/modules/ai/`（`ai_runs` 表）+ `core/queue` worker
+- **路径**：`apps/server/app/modules/ai/`（`ai_runs` 表）+ `core/tasking.py` worker
 - **任务**：
   - [x] M2-RUN-1 `ai_runs` 模型与迁移：run_id、provider/model、耗时、token 用量、错误码、状态
   - [x] M2-RUN-2 TaskQueue 接口 + 内联实现 + 独立 worker 入口（关闭 worker 时 API 不阻塞）
@@ -261,39 +256,41 @@
   - [x] M2-RUN-4 查询接口：`GET /ai/runs/{id}`、会话内运行记录
 - **验收**：每次回复有运行记录；失败前端可重试且可定位 run_id。
 
-### M2-UI · Bot 管理 / 流式 UI（⬜）
+### M2-UI · Bot 管理 / 流式 UI（🚧 独立 AI 助手页完成；Bot/会话内 Run UI 待做）
 
 - **任务**：
   - [ ] M2-UI-1 Bot 列表与配置页（模型、Prompt、采样参数、测试连接）
   - [ ] M2-UI-2 会话内绑定 Bot 入口与 Bot 成员标识
-  - [ ] M2-UI-3 流式草稿气泡（无闪烁、无重复气泡、取消按钮）
-  - [ ] M2-UI-4 运行失败展示与重试；`run_id` 便于排查
-  - [ ] M2-UI-5 组件测试与手动验证清单
+  - [~] M2-UI-3 流式草稿气泡：独立 `AiPage` 已实现 SSE 流式对话；
+        会话内 AI Run 草稿气泡/取消按钮尚未接入
+  - [~] M2-UI-4 运行失败展示与重试：AI 助手页有错误提示；
+        会话内 Run 的 `run_id`/重试 UI 尚未接入
+  - [~] M2-UI-5 组件测试：已有 `AiPage` 测试；Bot 管理/会话内 Run UI 测试待补
 - **验收**：Bot 配置可保存并生效；流式回复体验流畅。
 
 ---
 
-## M3 · 可用性加固与发布（⬜ 计划）
+## M3 · 可用性加固与发布（🚧 进行中：群聊/文件/通知/usage/限流主体完成）
 
-### M3-GROUP · 群聊（✅ 服务端 / 🚧 客户端接入）
+### M3-GROUP · 群聊（🚧 服务端 ✅ / 客户端主体完成，仍有缺口）
 
 - [x] M3-GROUP-1 群会话创建、成员邀请/移除、群主/管理员角色校验
 - [x] M3-GROUP-2 群消息广播、成员事件（`conversation.member.*`）契约与实现
-- [x] M3-GROUP-3 群公告/群名/头像（`metadata` 扩展）
+- [x] M3-GROUP-3 群公告/群名/头像（`metadata` 扩展，服务端已支持）
 - [x] M3-GROUP-4 测试：权限矩阵、成员变更后的历史可见性
 
-**客户端接入（待开发）**：服务端接口与契约已就绪，桌面端目前只能显示群会话、不能建群/管理成员，
-且 `features/e2ee/messageEncryption.ts` 仍是单聊实现（群会话发消息会报「不是单聊」）。
-
 - [x] M3-GROUP-C1 群发加密：发送时拉取会话全部成员 → 逐个取公钥 → 多接收者信封
-      （`E2eeClient.encrypt` 的 keys 含自己与每位成员）；移除 `getPeerUserId` 的单聊限制，
-      保留公钥缓存与断网降级；补多成员信封/成员变更后的加解密测试
-- [x] M3-GROUP-C2 群管理 UI：`NewConversationDialog` 增加「群聊」模式（群名 + 多选成员）；
-      会话详情支持成员列表、邀请、移除、设/撤管理员、改群名/公告、退群（按角色禁用按钮）；
-      接入 `PATCH/DELETE /conversations/{id}` 与成员接口
-- [x] M3-GROUP-C3 成员事件：订阅 `conversation.member.joined/left/removed/role_changed` 与
-      `conversation.updated`，刷新成员列表、群标题/公告、当前会话可用性（被移出后禁用输入）
-- **验收**：客户端可建群、拉人、发群消息且全员可解密；被移除者失去访问；群名/公告/成员变化实时生效。
+      （`E2eeClient.encrypt` 的 keys 含自己与每位成员）；移除单聊限制，保留单聊公钥缓存/断网降级
+- [~] M3-GROUP-C2 群管理 UI：`NewConversationDialog` 群聊模式、成员列表、邀请、移除、
+      设/撤管理员、退群已完成；**改群名/公告/头像编辑未实现**
+- [~] M3-GROUP-C3 成员事件：已订阅 `conversation.member.*` / `conversation.updated` 并刷新会话/成员面板；
+      **被移出/退群后尚未禁用输入、未清空当前会话；公告仅在成员面板打开时刷新**
+- [ ] M3-GROUP-C4 退出后重新邀请：服务端 `add_members` 目前跳过已存在行，不会把 `left_at` 置空，
+      邀请会“成功但成员不恢复”；需服务端重新激活或 UI 明确提示
+- [ ] M3-GROUP-C5 群资料编辑 UI：群名/公告/头像编辑（服务端 `PATCH /conversations/{id}` 已支持）
+- [ ] M3-GROUP-C6 被移出/主动退群后的客户端处理：禁用输入、清理当前会话、提示失去访问
+- **验收现状**：可建群、拉人、发群消息且全员可解密；被移除者失去服务端访问；
+  群名/公告/成员变化实时生效（公告编辑 UI 与成员移除后的 UI 门控仍缺）。
 
 ### M3-FILES · 文件传输（✅ 2026-12-02）
 
@@ -301,18 +298,21 @@
 - [x] M3-FILES-2 上传/下载 REST + 配额与大小限制 + 分享令牌（轮换即失效）
 - [x] M3-FILES-3 客户端加密（AES-256-GCM）与桌面端上传 UI（拖入 / 选文件 / 地址输入）
 - [x] M3-FILES-4 测试：越权下载、大小/配额限制、令牌轮换、缓存引用计数回收
+- [ ] M3-FILES-5 配额原子性与磁盘水位：上传 body 前置限制、并发配额原子扣减、全局磁盘保护/清理策略
 
-### M3-FILES-CHAT · 会话内文件传输（⬜ 待开发，微信式：拖入 + 加号选择）
+### M3-FILES-CHAT · 会话内文件传输（🚧 主链路完成，客户端仍有缺口）
 
-> 现状：文件模块与 `/files` 分享页是**独立传输**（按上传者 + 分享令牌鉴权），消息 `kind` 只有 `text/system`；
-> 要把文件像微信那样直接发进**单聊/群聊**，需要把文件绑定到会话与消息，并让下载权限跟随会话成员。
+> 现状：`kind=file` 消息、会话绑定、成员下载鉴权、客户端加密上传/下载已落地；
+> 但 `message_id` 回填、同步后的文件元数据、发送者自下载、进度/重试/取消仍有缺口。
 
 **服务端**
 
-- [x] M3-FILES-CHAT-1 数据模型：`files` 增加 `conversation_id`（可空，兼容独立传输与历史数据）与
-      `message_id`（可空，发送后回填）；消息 `kind` 扩展 `file`；新增 Alembic 迁移与索引
-- [x] M3-FILES-CHAT-2 访问控制：下载鉴权支持「会话成员」（与 owner / 分享令牌并存），
-      被移出成员的后续下载返回 403；非成员一律 404/403（fail-closed）
+- [~] M3-FILES-CHAT-1 数据模型：`files` 增加 `conversation_id`（可空）与 `message_id`（可空）；
+      消息 `kind` 扩展 `file`；迁移与索引已有。
+      **缺口**：桌面端从未调用 `POST /files/{id}/link`，`message_id` 实际一直为空；
+      迁移在 SQLite 上因 `create_foreign_key` 失败，见 X-SQLITE-1
+- [x] M3-FILES-CHAT-2 访问控制：会话内文件**仅会话活跃成员**可下载；
+      被移出/主动退群后 403；非成员 403/404（fail-closed）；独立传输仍保留 owner + 分享令牌
 - [x] M3-FILES-CHAT-3 文件消息契约：`kind=file` 的消息 `content` 仍为客户端加密信封，信封内引用
       `file_id` + 文件名/大小/MIME；文件密钥按会话成员逐人包裹（每成员一份），服务端只存密文
 - [x] M3-FILES-CHAT-4 接口与校验：上传时校验上传者是否为该会话成员、文件大小/配额；
@@ -322,21 +322,25 @@
 
 **桌面端**
 
-- [x] M3-FILES-CHAT-6 输入框「+」入口：点击弹出菜单（文件…），调用系统文件选择器（多选），
-      显示待发送文件列表与上传进度，支持取消/失败重试
-- [x] M3-FILES-CHAT-7 拖拽发送：聊天消息区/输入框可拖入文件（高亮提示、多文件）；
-      与 Tauri `dragDropEnabled=false` 的 HTML5 拖拽方案保持一致
-- [x] M3-FILES-CHAT-8 发送链路：本地 AES-256-GCM 加密 → 上传密文（携带 `conversation_id`）→
-      拉取会话成员公钥并逐人包裹文件密钥 → 发送 `kind=file` 消息；接入 outbox，断网/失败可重试
-- [x] M3-FILES-CHAT-9 文件消息气泡：文件名/大小/图标/上传进度/发送中/失败重试；
-      点击下载 → 校验 sha256 → 解密 → 保存（WebView 下载）；单聊与群聊复用同一组件
+- [~] M3-FILES-CHAT-6 输入框「+」入口：已支持多选文件；**未做**弹出菜单、待发送列表、
+      上传进度、取消、失败重试（加号直接打开系统文件选择器）
+- [~] M3-FILES-CHAT-7 拖拽发送：仅 Composer 区域支持高亮/多文件；聊天消息区尚未接入
+- [~] M3-FILES-CHAT-8 发送链路：加密 → 上传（带 `conversation_id`）→ 逐人包裹 → `kind=file` → outbox 已通；
+      **缺口**：上传失败/断网直接标记失败且不可重试；未调用 `linkFile`；失败后已上传密文成为孤儿
+- [~] M3-FILES-CHAT-9 文件消息气泡：文件名/大小/图标/发送中/下载已实现；
+      **缺口**：无上传进度、失败不可重试；发送者自己的文件元数据未回填，点击下载无效；
+      重新同步后可能丢失 `file` 元数据
 - [x] M3-FILES-CHAT-10 成员变化处理：发送时按当前成员包裹；被移出成员不能下载新文件；
-      新成员看不到历史文件的解密密钥（需在 UI 提示「加入前的文件不可解密」）
-- [x] M3-FILES-CHAT-11 客户端测试：加号选择/拖拽、多文件、进度与失败、多接收者信封、
-      群聊发送/接收/下载、被移出后下载失败
+      新成员看不到历史文件密钥；解密失败时提示“加入群聊前的消息可能缺少密钥”
+- [~] M3-FILES-CHAT-11 客户端测试：`chatFile`/Composer/MessageBubble 单测存在；
+      **缺** ChatPage 发送/接收/下载、同步合并、`linkFile`、失败重试的集成测试
+- [ ] M3-FILES-CHAT-12 文件消息链路修复：上传后回填发送者本地 `file` 元数据；ACK 后调用 `linkFile`；
+      `mergeMessagesByConversation` 保留 `file/kind`；补同步后仍可下载的回归测试
+- [ ] M3-FILES-CHAT-13 文件发送体验：进度、取消、失败重试、孤儿密文清理/配额回收
+- [ ] M3-FILES-CHAT-14 会话文件在 `/files` 分享页的语义：会话文件目前生成 share 链接但非成员下载 403，
+      需隐藏分享入口或明确“仅成员可下载”
 
-**验收**：在单聊和群聊中，拖入文件或点「+」选择文件即可发送；对方收到文件气泡后可下载并解密；
-非成员/被移出成员无法下载；与现有 `/files` 分享页、配额与密文缓存共存；32 MiB 上限内体验流畅。
+**验收现状**：主链路可用；进度/取消/重试、发送者自下载、同步稳定性、`message_id` 回填尚未达到验收标准。
 
 **非目标（后续）**：图片/视频缩略图与预览、断点续传、病毒扫描、发送前压缩。
 
@@ -349,38 +353,47 @@
 - [x] M3-NOTIFY-2 桌面系统通知（Tauri notification 插件）+ 免打扰/静音生效
       `@tauri-apps/plugin-notification`（WebView2 无 Web Notification API）+ 浏览器 `Notification` 兜底；
       设置页新增通知开关与免打扰；会话静音 / 当前会话 / 窗口聚焦时不弹
-- [ ] M3-NOTIFY-3 托盘未读角标与点击跳转
+- [~] M3-NOTIFY-3 托盘未读角标与点击跳转
       已做：窗口标题角标（`(3) BotChat`）+ 通知点击跳转会话（Tauri `onAction` / 浏览器回调）；
       **未做**：系统托盘图标角标（需要 tauri `tray-icon` 特性 + 图标资源 + Rust 侧代码）；
       通知插件的 Rust 侧已由维护者补跑 `cargo check` 验证通过
 
-### M3-USAGE · 用量与配额（✅ 2026-12-03）
+### M3-USAGE · 用量与配额（🚧 主链路完成；管理端待做）
 
 - [x] M3-USAGE-1 token 计量（按 Bot/用户/会话维度）与 `usage` 表
       `usage_records`：用户必填，Bot / 会话 / run 可空（`bots`、`ai_runs` 属 M2，落表后再补外键），
       附 Alembic 迁移与三个维度索引；写入口只有内部 `UsageService.record()`（供 M2 AI runner 调用），
       **不对 HTTP 开放**——否则客户端可伪造用量
-- [x] M3-USAGE-2 配额校验与超限错误码；管理端查询接口
+- [~] M3-USAGE-2 配额校验与超限错误码；管理端查询接口
       按 UTC 自然月累计，超限抛 `QUOTA_EXCEEDED`（413，detail 带 quota/used/requested）；
       `GET /usage/summary`（总额 + 剩余 + 按 Bot 汇总）、`GET /usage/records`（按 Bot / 会话过滤、分页）。
       **管理端（跨用户）查询未做**：本系统只有会话内角色、没有全局管理员，需先引入 admin 角色
 - [x] M3-USAGE-3 前端展示用量与剩余额度
       设置页「用量与配额」：本月已用 / 配额 / 剩余 + 进度条（≥70% 琥珀、≥90% 红）+ 按 Bot 明细；
       配额为 0 时显示"未设置配额上限"
+- [ ] M3-USAGE-4 管理端跨用户用量查询（需先引入全局 admin 角色）
+- [ ] M3-USAGE-5 配额并发原子性：当前 `sum` 后再 `add`，并发 AI run 可超限
 
-### M3-OPS · 限流、审计与 outbox（⬜）
+### M3-OPS · 限流、审计与 outbox（🚧）
 
-- [x] M3-OPS-1 REST/WS 限流（Redis 令牌桶，降级内存）与 `429` 契约
+- [~] M3-OPS-1 REST/WS 限流（Redis/内存窗口，降级内存）与 `429` 契约
+      REST 已完成（Redis/内存、认证接口更严格、429 + Retry-After + X-RateLimit-*）；
+      **WS 连接/消息限流未实现**；`client_key` 用任意 `Authorization` 头可绕过，见 M3-OPS-5
 - [ ] M3-OPS-2 审计日志（登录、Bot 配置、消息撤回等敏感操作）
 - [ ] M3-OPS-3 outbox/事件可靠性：投递失败重试与死信记录
-- [ ] M3-OPS-4 测试：限流边界、审计字段完整性（限流边界已覆盖；审计待 OPS-2）
+- [~] M3-OPS-4 测试：限流边界已覆盖；审计字段完整性待 OPS-2
+- [ ] M3-OPS-5 限流与滥用防护加固：认证前按 IP 限流、WS 连接/消息限流、
+      上传 body 上限、限制慢消费者、收紧 `FORWARDED_ALLOW_IPS`
 
-### M3-RELEASE · 自动更新与发布（⬜）
+### M3-RELEASE · 自动更新与发布（🚧）
 
 - [ ] M3-RELEASE-1 Tauri 自动更新（签名 + 更新源）与回滚策略
 - [ ] M3-RELEASE-2 内测/正式分包、版本号与发布检查清单自动化
-- [ ] M3-RELEASE-3 CI 出包完善（MSI/NSIS、签名证书 secrets、Release 草稿）
-- [ ] M3-RELEASE-4 监控与日志采集（服务端结构化日志、桌面崩溃日志上报可选）
+- [x] M3-RELEASE-3 CI 出包完善：`release.yml` 已构建 MSI/NSIS、支持签名证书 secrets、
+      生成 checksums 与 draft Release
+- [~] M3-RELEASE-4 监控与日志采集：服务端结构化日志 + `/healthz` 已有；
+      指标/告警、桌面崩溃日志上报未做
+- [ ] M3-RELEASE-5 公开发布强制代码签名与校验清单（当前证书缺失时仍会产出未签名包）
 
 ---
 
@@ -419,16 +432,23 @@
 
 ## 工程与质量（跨模块）
 
-- [ ] X-CONTRACT-1 每次协议变更同步更新 `contracts/`、生成类型与 `docs/protocol.md`
+- [~] X-CONTRACT-1 协议变更同步更新 `contracts/`、生成类型；`contracts:check` 已纳入 CI；
+      `docs/protocol.md` 与兼容性说明仍需持续同步
 - [ ] X-CONTRACT-2 契约兼容性检查（新增字段/事件向后兼容，破坏性变更走版本化）
-- [ ] X-MIGRATION-1 迁移可 `upgrade` / `downgrade`，CI 校验 `alembic check` 无漂移
-- [ ] X-TEST-1 关键链路补集成/e2e；桌面 UI 改动附截图
-- [ ] X-OBS-1 结构化日志补齐 `request_id` / `conversation_id` / `run_id` 关联
-- [ ] X-DOCS-1 功能完成时同步 README 模块状态、architecture §16 与本清单勾选
-- [ ] X-SEC-1 安全基线复查：鉴权、越权、限流、敏感字段日志脱敏
-- [x] X-CI-1 `apps/gateway` 编译检查纳入 CI（`ci.yml` 新增 `gateway-check`：`cargo fmt --check` + `cargo check --locked`）
-- [x] X-CI-2 E2E smoke 纳入 CI（`ci.yml` 新增 `smoke` job：SQLite 服务端 + `scripts/smoke.mjs`）
----
+- [~] X-MIGRATION-1 迁移 `upgrade` / `downgrade` 与 CI `alembic check` 已在 PG 覆盖；
+      **SQLite 仍因 `create_foreign_key` 失败**，见 X-SQLITE-1
+- [~] X-TEST-1 关键链路已有 pytest/vitest/e2e；真实 Tauri UI E2E、桌面截图清单未纳入 CI
+- [~] X-OBS-1 结构化日志与 `request_id` 已有；`conversation_id` / `run_id` 跨模块关联与指标/告警未完成
+- [ ] X-DOCS-1 功能完成时同步 README 模块状态、architecture §16 与本清单勾选（README 仍有多处过期）
+- [~] X-SEC-1 安全基线复查：已完成一轮代码/依赖/配置审计（2026-12-04），
+      但限流绕过、上传/WS DoS、CSP 等修复尚未落地
+- [x] X-CI-1 `apps/gateway` 编译检查纳入 CI（`cargo fmt --check` + `cargo check --locked`）
+- [x] X-CI-2 E2E smoke 纳入 CI（SQLite 服务端 + `scripts/smoke.mjs`）
+- [ ] X-CI-3 `main` 分支保护：要求 CI 通过、禁止 force push、至少 1 个 review
+- [ ] X-CI-4 PR 阶段对 `apps/desktop/src-tauri/**` 变更执行 `cargo check`（当前仅 main/手动触发）
+- [ ] X-SQLITE-1 SQLite Alembic 兼容：`files_chat` 迁移改用 `batch_alter_table`，补 SQLite 迁移 CI
+- [ ] X-DEP-1 依赖/供应链审计：`pnpm audit`、`pip-audit`、`cargo audit`、Dependabot、Actions SHA 固定
+- [ ] X-SEC-2 Tauri 安全加固：启用 CSP、收紧 capabilities、发布强制代码签名
 
 ## 实现记录 · M1 服务端（会话/消息 + 权限 + E2EE）
 
@@ -640,3 +660,37 @@
 
 **测试**：新增 14 例（限流单测 7 + 中间件 5 + sync 查询数 2）；后端 137 passed；
 ruff / mypy / contracts:check 全通过。
+
+---
+
+## 状态核对记录 · 2026-12-04
+
+对照 `main` `c7bf6da` 的代码、CI 与测试结果，统一更新本清单：
+
+**已完成**
+- M1 主链路：服务端会话/消息/实时/同步、桌面聊天 UI、client-core、E2EE 桌面接入、E2E。
+- M2-AI / M2-RUN：OpenAI-compatible Provider、上下文裁剪、流式 Run、取消/超时/重试、运行记录、独立 worker。
+- M3：群聊服务端与客户端主体、文件传输、会话内文件主链路、通知主链路、usage、REST 限流、sync N+1。
+- M3-RELEASE-3：CI 已能构建 MSI/NSIS、签名证书 secrets、checksums 与 draft Release。
+
+**验证快照**
+- 后端 `pytest`：**164 tests collected**；`ruff` / `mypy` 通过。
+- 前端 `apps/desktop`：**39 个测试文件 / 307 tests**；typecheck / build / eslint 通过。
+- 主分支 CI：**8/8 success**（含 Desktop shell Rust、Contracts、E2E）。
+- 契约：`contracts:check` 无漂移。
+
+**仍未完成 / 已知缺口**
+- M2：presence、bots、Bot 管理与会话内 Run UI。
+- M3-GROUP：群名/公告/头像编辑 UI；被移出/退群后的输入禁用与会话清理；
+  退出后重新邀请不会重新激活服务端成员。
+- M3-FILES-CHAT：`message_id` 未回填、发送者自下载无效、同步后 `file` 元数据丢失、
+  进度/取消/失败重试缺失、会话文件 share 入口语义不一致。
+- M3-OPS：WS 限流/连接上限缺失；`client_key` 可被任意 Authorization 头绕过；
+  审计日志、outbox/死信、上传 body 上限、慢消费者保护未做。
+- M3-RELEASE：自动更新、托盘角标、强制代码签名、指标/告警未做。
+- X：SQLite Alembic 迁移失败、main 分支保护缺失、PR 阶段不跑 Rust、依赖审计/Dependabot 缺失、
+  Tauri CSP 未启用、README 状态仍有过期。
+
+> 风险排查详情见 2026-12-04 的审查记录（限流绕过、上传/WS DoS、SQLite 迁移、CSP、
+> 依赖漏洞、配额竞态等）；对应任务已落在 M2-AI-7、M3-FILES-5、M3-OPS-5、M3-RELEASE-5、
+> X-CI-3/4、X-SQLITE-1、X-DEP-1、X-SEC-2。
