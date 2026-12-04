@@ -1,5 +1,7 @@
 """AI 对话、流式运行与运行记录公开接口。"""
 
+from app.modules.ai.bot import BotSpec
+from app.modules.ai.bot_crypto import BotContextItem
 from app.modules.ai.events import (
     EVENT_AI_DELTA,
     EVENT_AI_FAILED,
@@ -11,6 +13,8 @@ from app.modules.ai.events import (
     AIFinalizeRequiredPayload,
 )
 from app.modules.ai.principal import AI_PRINCIPAL_ID, AI_PRINCIPAL_NAME
+from app.modules.ai.repository import AIRunRepository
+from app.modules.ai.schemas import AIRunMessage, BotRunCreateRequest
 from app.modules.ai.service import AIChatService, AIRunService
 
 __all__ = [
@@ -25,5 +29,10 @@ __all__ = [
     "AIFailedPayload",
     "AIFinalizeRequiredPayload",
     "AIFinalizedPayload",
+    "AIRunMessage",
+    "AIRunRepository",
     "AIRunService",
+    "BotContextItem",
+    "BotRunCreateRequest",
+    "BotSpec",
 ]

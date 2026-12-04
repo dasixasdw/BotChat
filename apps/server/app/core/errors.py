@@ -44,6 +44,10 @@ class ErrorCode:
     CANCELLED = "CANCELLED"
     #: Bot 无法解密会话上下文（没有 Bot 密钥 / 格式不支持）
     BOT_CONTEXT_UNAVAILABLE = "BOT_CONTEXT_UNAVAILABLE"
+    #: Bot 回复加密失败（缺少 Bot 密钥 / 成员公钥不可用），任务明确失败
+    BOT_REPLY_ENCRYPT_FAILED = "BOT_REPLY_ENCRYPT_FAILED"
+    #: Bot 服务端定稿失败（加密成功但落消息失败）
+    BOT_FINALIZE_FAILED = "BOT_FINALIZE_FAILED"
 
 
 _HTTP_STATUS_TO_CODE: dict[int, str] = {

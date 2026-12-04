@@ -573,6 +573,272 @@
         "title": "Body_mark_read_api_v1_conversations__conversation_id__read_post",
         "type": "object"
       },
+      "BotBindRequest": {
+        "description": "把 Bot 绑定到会话时的可选配置。",
+        "properties": {
+          "trigger": {
+            "default": "mention",
+            "description": "触发策略：@bot / 全量 / 指令",
+            "enum": [
+              "mention",
+              "all",
+              "command"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "title": "BotBindRequest",
+        "type": "object"
+      },
+      "BotCreateRequest": {
+        "description": "创建 Bot（当前用户为 owner，创建时服务端生成 ML-KEM 密钥）。",
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "default": true,
+            "description": "是否启用",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "模型名",
+            "title": "Model"
+          },
+          "name": {
+            "description": "展示名",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "采样参数（temperature 等）",
+            "title": "Params",
+            "type": "object"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI provider（M2-AI 使用）",
+            "title": "Provider"
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "BotCreateRequest",
+        "type": "object"
+      },
+      "BotListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BotOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "BotListOut",
+        "type": "object"
+      },
+      "BotOut": {
+        "description": "Bot 详情（owner 视角；不含任何密钥材料）。",
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "format": "uuid",
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owner_id",
+          "name",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "BotOut",
+        "type": "object"
+      },
+      "BotPublicKeyOut": {
+        "description": "Bot 当前公钥包（供客户端给 Bot 发加密消息前拉取）。",
+        "properties": {
+          "algorithm": {
+            "description": "MULTI（含 ML-KEM-768 / 1024）",
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "title": "Bot Id",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "多算法公钥包 JSON（{v:1, keys:{...}}）",
+            "title": "Public Key",
+            "type": "string"
+          },
+          "version": {
+            "description": "当前密钥版本号",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bot_id",
+          "public_key",
+          "algorithm",
+          "version"
+        ],
+        "title": "BotPublicKeyOut",
+        "type": "object"
+      },
       "BotRunCreateRequest": {
         "description": "Bot 专用 Run 创建请求（内部入口；不依赖真实 User / 用户 SK）。",
         "properties": {
@@ -686,6 +952,109 @@
           "bot_id"
         ],
         "title": "BotRunCreateRequest",
+        "type": "object"
+      },
+      "BotUpdateRequest": {
+        "description": "更新 Bot 配置（全部可选；不涉及密钥）。",
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          }
+        },
+        "title": "BotUpdateRequest",
         "type": "object"
       },
       "BotUsageOut": {
@@ -1313,6 +1682,24 @@
             "title": "Kind",
             "type": "string"
           },
+          "sender_avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "发送时的头像快照",
+            "title": "Sender Avatar Url"
+          },
+          "sender_display_name": {
+            "default": "",
+            "description": "发送时的展示名快照（历史消息可能在迁移前为空）",
+            "title": "Sender Display Name",
+            "type": "string"
+          },
           "sender_id": {
             "format": "uuid",
             "title": "Sender Id",
@@ -1389,6 +1776,19 @@
             ],
             "title": "Left At"
           },
+          "meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "成员元数据（Bot 成员含 name/avatar_url/trigger 快照）",
+            "title": "Meta"
+          },
           "muted_until": {
             "anyOf": [
               {
@@ -1435,6 +1835,39 @@
           "joined_at"
         ],
         "title": "MemberOut",
+        "type": "object"
+      },
+      "Mention": {
+        "description": "消息中 @ 提及的主体（明文元数据，供服务端 Bot 触发判定；正文仍是密文）。\n\n`kind` 区分「普通提及」与「指令」：二者都是明文元数据、与密文正文无关；\n客户端在加密前从明文输入识别（`@` 或 `/`），服务端不解密、不解析正文。",
+        "properties": {
+          "kind": {
+            "default": "mention",
+            "enum": [
+              "mention",
+              "command"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "principal_id": {
+            "format": "uuid",
+            "title": "Principal Id",
+            "type": "string"
+          },
+          "principal_type": {
+            "enum": [
+              "user",
+              "bot"
+            ],
+            "title": "Principal Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "principal_type",
+          "principal_id"
+        ],
+        "title": "Mention",
         "type": "object"
       },
       "MessageOut": {
@@ -1510,6 +1943,24 @@
               }
             ],
             "title": "Reply To Message Id"
+          },
+          "sender_avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "发送时的头像快照",
+            "title": "Sender Avatar Url"
+          },
+          "sender_display_name": {
+            "default": "",
+            "description": "发送时的展示名快照（历史消息可能在迁移前为空）",
+            "title": "Sender Display Name",
+            "type": "string"
           },
           "sender_id": {
             "format": "uuid",
@@ -1612,6 +2063,14 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "mentions": {
+            "description": "@ 提及的主体（Bot 触发判定用）",
+            "items": {
+              "$ref": "#/components/schemas/Mention"
+            },
+            "title": "Mentions",
+            "type": "array"
           },
           "reply_to_message_id": {
             "anyOf": [
@@ -2890,6 +3349,325 @@
         ]
       }
     },
+    "/api/v1/bots": {
+      "get": {
+        "operationId": "list_bots_api_v1_bots_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "列出我的 Bot",
+        "tags": [
+          "bots"
+        ]
+      },
+      "post": {
+        "operationId": "create_bot_api_v1_bots_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "创建 Bot（服务端生成并托管 ML-KEM 密钥）",
+        "tags": [
+          "bots"
+        ]
+      }
+    },
+    "/api/v1/bots/{bot_id}": {
+      "delete": {
+        "operationId": "delete_bot_api_v1_bots__bot_id__delete",
+        "parameters": [
+          {
+            "description": "Bot ID",
+            "in": "path",
+            "name": "bot_id",
+            "required": true,
+            "schema": {
+              "description": "Bot ID",
+              "format": "uuid",
+              "title": "Bot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "删除 Bot（软删除）",
+        "tags": [
+          "bots"
+        ]
+      },
+      "get": {
+        "operationId": "get_bot_api_v1_bots__bot_id__get",
+        "parameters": [
+          {
+            "description": "Bot ID",
+            "in": "path",
+            "name": "bot_id",
+            "required": true,
+            "schema": {
+              "description": "Bot ID",
+              "format": "uuid",
+              "title": "Bot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "查询 Bot（仅 owner）",
+        "tags": [
+          "bots"
+        ]
+      },
+      "patch": {
+        "operationId": "update_bot_api_v1_bots__bot_id__patch",
+        "parameters": [
+          {
+            "description": "Bot ID",
+            "in": "path",
+            "name": "bot_id",
+            "required": true,
+            "schema": {
+              "description": "Bot ID",
+              "format": "uuid",
+              "title": "Bot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "更新 Bot 配置（仅 owner）",
+        "tags": [
+          "bots"
+        ]
+      }
+    },
+    "/api/v1/bots/{bot_id}/public-key": {
+      "get": {
+        "operationId": "get_public_key_api_v1_bots__bot_id__public_key_get",
+        "parameters": [
+          {
+            "description": "Bot ID",
+            "in": "path",
+            "name": "bot_id",
+            "required": true,
+            "schema": {
+              "description": "Bot ID",
+              "format": "uuid",
+              "title": "Bot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotPublicKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "查询 Bot 公钥包（任意登录用户，给 Bot 发消息前拉取）",
+        "tags": [
+          "bots"
+        ]
+      }
+    },
+    "/api/v1/bots/{bot_id}/rotate-key": {
+      "post": {
+        "operationId": "rotate_key_api_v1_bots__bot_id__rotate_key_post",
+        "parameters": [
+          {
+            "description": "Bot ID",
+            "in": "path",
+            "name": "bot_id",
+            "required": true,
+            "schema": {
+              "description": "Bot ID",
+              "format": "uuid",
+              "title": "Bot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotPublicKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "轮换 Bot 密钥（旧版本保留用于解密历史）",
+        "tags": [
+          "bots"
+        ]
+      }
+    },
     "/api/v1/conversations": {
       "get": {
         "operationId": "list_conversations_api_v1_conversations_get",
@@ -3204,6 +3982,138 @@
         "summary": "创建会话内 AI Run（异步队列执行）",
         "tags": [
           "ai"
+        ]
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/bots/{bot_id}": {
+      "delete": {
+        "operationId": "unbind_bot_api_v1_conversations__conversation_id__bots__bot_id__delete",
+        "parameters": [
+          {
+            "description": "会话 ID",
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "description": "会话 ID",
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Bot ID",
+            "in": "path",
+            "name": "bot_id",
+            "required": true,
+            "schema": {
+              "description": "Bot ID",
+              "format": "uuid",
+              "title": "Bot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "把 Bot 从会话解绑（幂等）",
+        "tags": [
+          "bots"
+        ]
+      },
+      "post": {
+        "operationId": "bind_bot_api_v1_conversations__conversation_id__bots__bot_id__post",
+        "parameters": [
+          {
+            "description": "会话 ID",
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "description": "会话 ID",
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Bot ID",
+            "in": "path",
+            "name": "bot_id",
+            "required": true,
+            "schema": {
+              "description": "Bot ID",
+              "format": "uuid",
+              "title": "Bot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BotBindRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "把 Bot 绑定到会话（作为 bot 成员，幂等；可选触发策略）",
+        "tags": [
+          "bots"
         ]
       }
     },

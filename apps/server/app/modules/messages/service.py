@@ -91,6 +91,8 @@ class MessageService:
             seq=seq,
             sender_type="user",
             sender_id=user.id,
+            sender_display_name=user.display_name,
+            sender_avatar_url=user.avatar_url,
             kind=payload.kind,
             content=payload.content.model_dump(),  # 只存密文信封
             client_msg_id=payload.client_msg_id,
@@ -130,6 +132,7 @@ class MessageService:
                         for member_id, (_unread, muted) in unread_by_member.items()
                         if muted
                     ],
+                    mentions=payload.mentions,
                 ),
             )
         )
@@ -171,6 +174,8 @@ class MessageService:
             seq=seq,
             sender_type=sender_type,
             sender_id=sender_id,
+            sender_display_name=sender_display_name,
+            sender_avatar_url=sender_avatar_url,
             kind="text",
             content=content,
             client_msg_id=client_msg_id,
@@ -182,7 +187,7 @@ class MessageService:
             await self._conversations.mark_own_read(conversation_id, read_by_user_id, seq)
         await self._session.commit()
 
-        recipients = await self._conversations.get_member_ids(conversation_id)
+        recipients = await self._conversations.get_user_member_ids(conversation_id)
         unread_by_member = await self._conversations.unread_by_member(conversation_id)
         await get_event_bus().publish(
             DomainEvent(
@@ -381,8 +386,8 @@ class MessageService:
     async def _other_member_ids(
         self, conversation_id: uuid.UUID, sender_id: uuid.UUID
     ) -> list[uuid.UUID]:
-        """会话内除发送者外的用户 ID（供 realtime 决定推送对象）。"""
-        members = await self._conversations.get_member_ids(conversation_id)
+        """会话内除发送者外的人类用户 ID（供 realtime 决定推送对象）。"""
+        members = await self._conversations.get_user_member_ids(conversation_id)
         return [member_id for member_id in members if member_id != sender_id]
 
 

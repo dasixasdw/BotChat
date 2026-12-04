@@ -2,13 +2,15 @@ import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent 
 
 import { Button } from '@botchat/ui';
 
+import { parseMentions, type ParsedMention } from './mentionParser';
+
 export interface ComposerProps {
   /** 输入内容（受控，由父组件管理，组件不负责清空） */
   value: string;
   /** 内容变化时回调 */
   onChange: (value: string) => void;
-  /** 发送回调：内容已 trim 且保证非空 */
-  onSend: (content: string) => void;
+  /** 发送回调：内容已 trim 且保证非空；`mentions` 为从明文识别出的提及/指令元数据 */
+  onSend: (content: string, mentions: ParsedMention[]) => void;
   /** 选中或拖入文件（M3-FILES-CHAT：多选、多文件） */
   onFiles?: (files: File[]) => void;
   disabled?: boolean;
@@ -50,7 +52,7 @@ export function Composer({
   function send() {
     const content = value.trim();
     if (disabled || content.length === 0) return;
-    onSend(content);
+    onSend(content, parseMentions(content));
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {

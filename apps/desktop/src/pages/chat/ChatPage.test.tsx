@@ -76,6 +76,7 @@ vi.mock('../../features/auth/api', () => ({
   apiClient: {
     syncState: (...args: unknown[]) => hoisted.syncState(...args),
     syncAfter: (...args: unknown[]) => hoisted.syncAfter(...args),
+    listMembers: () => Promise.resolve([]),
     markRead: (...args: unknown[]) => hoisted.markRead(...args),
   },
   fetchMe: (...args: unknown[]) => hoisted.fetchMe(...args),

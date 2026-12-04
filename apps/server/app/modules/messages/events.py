@@ -15,6 +15,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.modules.messages.schemas import Mention
+
 EVENT_MESSAGE_CREATED = "message.created"
 EVENT_MESSAGE_READ = "message.read"
 EVENT_MESSAGE_RECALLED = "message.recalled"
@@ -43,6 +45,8 @@ class MessageCreatedPayload(BaseModel):
     recipient_unread: dict[str, int] = Field(default_factory=dict)
     #: 处于免打扰状态的成员（这些成员仍然收到消息，但不弹系统通知）
     recipient_muted: list[uuid.UUID] = Field(default_factory=list)
+    #: @ 提及的主体（明文元数据，供 Bot 触发判定）
+    mentions: list[Mention] = Field(default_factory=list)
 
 
 class MessageReadPayload(BaseModel):

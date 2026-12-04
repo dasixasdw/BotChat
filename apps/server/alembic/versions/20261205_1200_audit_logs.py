@@ -1,7 +1,7 @@
 """新增审计日志表（M3-OPS-2）。
 
 Revision ID: 20261205_1200_audit_logs
-Revises: 20261204_1200_ai_run_bots
+Revises: 20261204_1500_sender_identity
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "20261205_1200_audit_logs"
-down_revision = "20261204_1200_ai_run_bots"
+down_revision = "20261204_1500_sender_identity"
 branch_labels = None
 depends_on = None
 

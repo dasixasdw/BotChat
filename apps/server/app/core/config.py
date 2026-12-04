@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import base64
 import logging
 from functools import lru_cache
 from typing import Annotated, Any, Literal
@@ -125,11 +126,18 @@ class Settings(BaseSettings):
     # --- Bot 运行（M2-AI 为 M2-BOT 提供的接入能力）---
     #: Bot 专用 Run 入口的内部令牌；为空表示该入口关闭（fail-closed）
     ai_bot_internal_token: SecretStr | None = None
-    #: 注册了 Bot 加密适配器时，流式结束后是否由服务端直接定稿
+    #: 已废弃（保留兼容）：Bot 始终由服务端定稿，该开关不再影响行为
     ai_bot_auto_finalize: bool = True
     #: 创建 Bot 运行时是否要求 Bot 是该会话的活跃成员（M2-BOT 绑定后才有成员行）。
     #: 默认开启：单靠内部令牌不足以防止对任意会话发起 Bot 运行。
     ai_bot_require_conversation_membership: bool = True
+    #: 服务端持有的 OpenAI 兼容 Provider API Key（Bot 运行使用；不返回客户端/写日志）
+    ai_provider_api_key: str | None = None
+
+    # --- Bot 密钥托管（M2-BOT） ---
+    #: 服务端主密钥（base64 编码的 32 字节），用于加密 Bot 私钥 seed；
+    #: 未配置时 Bot 密钥托管/解密会安全失败（不崩溃、不降级为明文）。
+    bot_master_key: str | None = None
 
     # --- 实时通信 ---
     ws_handshake_timeout_seconds: float = 5.0
@@ -223,6 +231,28 @@ class Settings(BaseSettings):
             msg = "远端 AI Provider 必须使用 HTTPS（仅 loopback 允许 HTTP）"
             raise ValueError(msg)
         return normalized
+
+    @field_validator("bot_master_key")
+    @classmethod
+    def _validate_bot_master_key(cls, value: str | None) -> str | None:
+        if value is None or value.strip() == "":
+            return None
+        try:
+            raw = base64.b64decode(value, validate=True)
+        except Exception as exc:
+            msg = "BOT_MASTER_KEY 必须是 base64 编码的 32 字节密钥"
+            raise ValueError(msg) from exc
+        if len(raw) != 32:
+            msg = "BOT_MASTER_KEY 必须解码为 32 字节"
+            raise ValueError(msg)
+        return value
+
+    @property
+    def bot_master_key_bytes(self) -> bytes | None:
+        """Bot 主密钥的 32 字节形式；未配置时为 None。"""
+        if not self.bot_master_key:
+            return None
+        return base64.b64decode(self.bot_master_key)
 
     @property
     def log_level_int(self) -> int:

@@ -35,7 +35,7 @@ from app.core.security import TokenError, decode_access_token
 from app.modules.ai import AIRunService
 from app.modules.conversations import ConversationService
 from app.modules.identity import IdentityService
-from app.modules.messages import MessageSendRequest, MessageService
+from app.modules.messages import Mention, MessageSendRequest, MessageService
 from app.modules.presence import PresenceService, get_presence_service
 from app.modules.realtime.manager import Connection, ConnectionManager, get_connection_manager
 from app.modules.realtime.protocol import (
@@ -53,6 +53,7 @@ from app.modules.realtime.protocol import (
 )
 from app.modules.realtime.schemas import (
     AICancelClientEvent,
+    AIRetryClientEvent,
     AuthClientEvent,
     ClientEventV1,
     MessageReadClientEvent,
@@ -295,6 +296,13 @@ async def _route(connection: Connection, event: ClientEventV1, settings: Setting
             user = await UserService(session).get_by_id(connection.user_id)
             await AIRunService(session, settings).cancel(user=user, run_id=event.data.run_id)
         return
+    if isinstance(event, AIRetryClientEvent):
+        async with get_sessionmaker()() as session:
+            user = await UserService(session).get_by_id(connection.user_id)
+            await AIRunService(session, settings).retry(
+                user=user, run_id=event.data.run_id, api_key=None
+            )
+        return
     if isinstance(event, AuthClientEvent):
         raise ValidationError("连接已完成鉴权，不能重复发送 auth 事件")
     raise ValidationError(f"不支持的事件类型：{event.type}")
@@ -306,10 +314,6 @@ async def _handle_message_send(
     """发送消息：委托 messages 服务（权限 / seq / 幂等）→ 回执；广播由 dispatcher 完成。"""
     data = event.data
 
-    if data.mentions:
-        # mentions 需要 M2 Bot 触发策略与 REST 契约支持；静默丢弃会误导客户端，先显式拒绝
-        raise ValidationError("mentions 暂未支持（M2 随 Bot 触发策略实现）")
-
     async with get_sessionmaker()() as session:
         user = await UserService(session).get_by_id(connection.user_id)
         outcome = await MessageService(session, settings).send(
@@ -320,6 +324,14 @@ async def _handle_message_send(
                 kind=data.kind,
                 content=data.content,
                 reply_to_message_id=data.reply_to_message_id,
+                mentions=[
+                    Mention(
+                        principal_type=m.principal_type,
+                        principal_id=m.principal_id,
+                        kind=m.kind,
+                    )
+                    for m in data.mentions
+                ],
             ),
         )
 
@@ -369,7 +381,7 @@ async def _handle_typing(
         await service.require_member(
             user=user, conversation_id=conversation_id, action="conversation.read"
         )
-        member_ids = await service.get_member_ids(conversation_id)
+        member_ids = await service.get_user_member_ids(conversation_id)
 
     targets = [member_id for member_id in member_ids if member_id != connection.user_id]
     if not targets:

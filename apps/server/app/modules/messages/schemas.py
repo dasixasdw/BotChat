@@ -36,6 +36,18 @@ MAX_RECIPIENTS = 256
 MessageKind = Literal["text", "system", "file"]
 
 
+class Mention(BaseModel):
+    """消息中 @ 提及的主体（明文元数据，供服务端 Bot 触发判定；正文仍是密文）。
+
+    `kind` 区分「普通提及」与「指令」：二者都是明文元数据、与密文正文无关；
+    客户端在加密前从明文输入识别（`@` 或 `/`），服务端不解密、不解析正文。
+    """
+
+    principal_type: Literal["user", "bot"]
+    principal_id: uuid.UUID
+    kind: Literal["mention", "command"] = "mention"
+
+
 class CipherEnvelope(BaseModel):
     """客户端加密信封：服务端只校验结构，不具备解密能力。
 
@@ -84,6 +96,9 @@ class MessageSendRequest(BaseModel):
     kind: MessageKind = "text"
     content: CipherEnvelope = Field(description="端到端加密信封")
     reply_to_message_id: uuid.UUID | None = Field(default=None, description="引用回复的消息 ID")
+    mentions: list[Mention] = Field(
+        default_factory=list, description="@ 提及的主体（Bot 触发判定用）"
+    )
 
     @field_validator("content")
     @classmethod
@@ -103,6 +118,10 @@ class MessageOut(BaseModel):
     seq: int
     sender_type: str
     sender_id: uuid.UUID
+    sender_display_name: str = Field(
+        default="", description="发送时的展示名快照（历史消息可能在迁移前为空）"
+    )
+    sender_avatar_url: str | None = Field(default=None, description="发送时的头像快照")
     kind: str
     content: dict[str, Any] = Field(description="加密信封；撤回后为空对象")
     status: str

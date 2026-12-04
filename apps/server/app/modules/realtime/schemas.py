@@ -15,7 +15,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from app.modules.messages import CipherEnvelope
+from app.modules.messages import CipherEnvelope, Mention
 from app.modules.users import UserOut
 
 # ---------------------------------------------------------------------------
@@ -53,11 +53,6 @@ class WSErrorData(BaseModel):
 class WSLimits(BaseModel):
     max_message_bytes: int
     ws_outbox: int
-
-
-class Mention(BaseModel):
-    principal_type: Literal["user", "bot"]
-    principal_id: uuid.UUID
 
 
 class SenderBrief(BaseModel):
@@ -135,6 +130,10 @@ class AICancelData(BaseModel):
     run_id: uuid.UUID
 
 
+class AIRetryData(BaseModel):
+    run_id: uuid.UUID
+
+
 class AuthClientEvent(WSEnvelope):
     type: Literal["auth"] = "auth"
     data: AuthData
@@ -168,6 +167,11 @@ class TypingStopClientEvent(WSEnvelope):
 class AICancelClientEvent(WSEnvelope):
     type: Literal["ai.cancel"] = "ai.cancel"
     data: AICancelData
+
+
+class AIRetryClientEvent(WSEnvelope):
+    type: Literal["ai.retry"] = "ai.retry"
+    data: AIRetryData
 
 
 # ---------------------------------------------------------------------------
@@ -413,7 +417,8 @@ ClientEventV1 = Annotated[
     | MessageReadClientEvent
     | TypingStartClientEvent
     | TypingStopClientEvent
-    | AICancelClientEvent,
+    | AICancelClientEvent
+    | AIRetryClientEvent,
     Field(discriminator="type"),
 ]
 
@@ -449,6 +454,7 @@ AnyEventV1 = Annotated[
     | TypingStartClientEvent
     | TypingStopClientEvent
     | AICancelClientEvent
+    | AIRetryClientEvent
     | AuthOkServerEvent
     | PongServerEvent
     | MessageAckServerEvent
@@ -486,6 +492,7 @@ CLIENT_EVENT_MODELS: tuple[type[BaseModel], ...] = (
     TypingStartClientEvent,
     TypingStopClientEvent,
     AICancelClientEvent,
+    AIRetryClientEvent,
 )
 
 SERVER_EVENT_MODELS: tuple[type[BaseModel], ...] = (
@@ -528,6 +535,8 @@ __all__ = [
     "AICancelData",
     "AIFinalizeRequiredData",
     "AIFinalizeRequiredServerEvent",
+    "AIRetryClientEvent",
+    "AIRetryData",
     "AnyEventV1",
     "AuthClientEvent",
     "AuthData",

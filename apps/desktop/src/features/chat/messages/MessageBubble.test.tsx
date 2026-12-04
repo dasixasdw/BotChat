@@ -47,6 +47,58 @@ describe('MessageBubble 重试按钮', () => {
   });
 });
 
+describe('MessageBubble：Bot 身份展示（M2-UI）', () => {
+  it('Bot 消息显示名称、头像与 Bot 标识', () => {
+    render(
+      <MessageBubble
+        message={msg({
+          sender_type: 'bot',
+          sender_display_name: '会议助手',
+          sender_avatar_url: 'https://x/a.png',
+        })}
+        isMine={false}
+      />,
+    );
+    expect(screen.getByText('会议助手')).toBeTruthy();
+    expect(screen.getByText('Bot')).toBeTruthy();
+    expect(screen.getByAltText('会议助手')).toBeTruthy();
+  });
+
+  it('Bot 消息缺少名称时仅显示 Bot 标识，不伪造名称', () => {
+    render(<MessageBubble message={msg({ sender_type: 'bot' })} isMine={false} />);
+    expect(screen.getByText('Bot')).toBeTruthy();
+    expect(screen.getByText('你好')).toBeTruthy();
+  });
+
+  it('isMine 的消息不显示发送者头部（即使带 Bot 身份）', () => {
+    render(
+      <MessageBubble
+        message={msg({ sender_type: 'bot', sender_display_name: '会议助手' })}
+        isMine
+      />,
+    );
+    expect(screen.queryByText('Bot')).toBeNull();
+    expect(screen.queryByText('会议助手')).toBeNull();
+  });
+
+  it('历史消息（无身份字段）不显示发送者头部，不影响普通消息', () => {
+    render(<MessageBubble message={msg({})} isMine={false} />);
+    expect(screen.queryByText('Bot')).toBeNull();
+    expect(screen.getByText('你好')).toBeTruthy();
+  });
+
+  it('普通用户消息（非 Bot）带名称时不显示 Bot 标识', () => {
+    render(
+      <MessageBubble
+        message={msg({ sender_type: 'user', sender_display_name: '小明' })}
+        isMine={false}
+      />,
+    );
+    expect(screen.getByText('小明')).toBeTruthy();
+    expect(screen.queryByText('Bot')).toBeNull();
+  });
+});
+
 describe('MessageBubble：文件消息（M3-FILES-CHAT-9）', () => {
   const fileMessage: ChatMessage = {
     id: 'm-file',

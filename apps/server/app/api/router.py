@@ -11,6 +11,7 @@ from fastapi import APIRouter
 from app.api.health import router as health_router
 from app.modules.ai.router import router as ai_router
 from app.modules.ai.router import run_router as ai_run_router
+from app.modules.bots.router import router as bots_router
 from app.modules.conversations.router import router as conversations_router
 from app.modules.files.router import router as files_router
 from app.modules.identity.router import router as identity_router
@@ -27,6 +28,7 @@ root_router.include_router(health_router)
 api_router = APIRouter()
 api_router.include_router(identity_router)
 api_router.include_router(users_router)
+api_router.include_router(bots_router)
 api_router.include_router(conversations_router)
 api_router.include_router(messages_router)
 api_router.include_router(sync_router)

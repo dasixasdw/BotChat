@@ -19,7 +19,7 @@
 | 里程碑 | 模块 | 状态 |
 | --- | --- | --- |
 | M1 | conversations ✅ · messages ✅ · realtime ✅ · sync ✅ · client-core ✅ · 聊天界面 / e2e ✅ | ✅ 已完成（服务端 + 桌面 + E2E） |
-| M2 | presence · bots · ai（流式）· 运行记录 · Bot 管理 UI | 🚧 AI / 运行记录完成；presence · bots · Bot UI 待做 |
+| M2 | presence · bots · ai（流式）· 运行记录 · Bot 管理 UI | ✅ 已完成（统一 Worker + Bot 集成 + E2EE + 流式 UI） |
 | M3 | 群聊 · 附件 · 通知 · usage · 限流/审计 · 自动更新/发布 | 🚧 群聊/文件/通知/usage/限流主体完成；审计 · 自动更新 · WS 限流 · 发布加固待做 |
 | M4 | 内容安全 · RAG · 工具调用/MCP · 多 Bot 编排 · Web/移动复用 | ⬜ 长期 |
 
@@ -223,16 +223,34 @@
       断线/TTL 过期、广播范围、接口鉴权已覆盖（11 例）；多实例 Redis 一致性待 Redis CI
 - **验收**：在线/离线状态准确，输入中状态实时但可限流。
 
-### M2-BOT · bots 模块（⬜）
+### M2-BOT · bots 模块（✅ 已完成）
 
 - **路径**：`apps/server/app/modules/bots/`（新建）
 - **任务**：
-  - [ ] M2-BOT-1 Bot CRUD：名称、头像、模型、System Prompt、采样参数、启用状态
-  - [ ] M2-BOT-2 会话绑定/解绑 Bot（作为 `principal_type=bot` 的成员）
-  - [ ] M2-BOT-3 触发策略：`@bot`、全部消息、指令 `/`；防自触发/循环触发
-  - [ ] M2-BOT-4 Bot 管理 REST + 契约导出与生成
-  - [ ] M2-BOT-5 测试：权限（仅本人 Bot）、绑定、触发去重
+  - [x] M2-BOT-1 Bot CRUD：名称、头像、模型、System Prompt、采样参数、启用状态
+  - [x] M2-BOT-2 会话绑定/解绑 Bot（作为 `principal_type=bot` 的成员）
+  - [x] M2-BOT-3 触发策略：`@bot`、全部消息、指令 `/`；防自触发/循环触发
+  - [x] M2-BOT-4 Bot 管理 REST + 契约导出与生成
+  - [x] M2-BOT-5 测试：权限（仅本人 Bot）、绑定、触发去重（单元 + 密钥托管/E2EE 互操作测试）
 - **验收**：会话内可添加/移除 Bot，能按策略触发回复。
+- **本次落地**：`bots` 模块（Bot/BotKey CRUD、`BotKeyService` 主密钥托管、`BotPrincipalProvider`、
+  `BotService.decrypt_message_for_bot` 受控解密、触发策略）+ `core/e2ee.py`（服务端 E2EE v2 信封，
+  与 `packages/crypto` 逐字节对齐）+ `BotCryptoAdapter`（实现统一 Worker 的 `BotCryptoPort`，
+  解密上下文/加密回复、缺密钥安全降级）。每个 Bot 独立 Principal + ML-KEM 密钥，凭证与用户
+  E2EE 密钥分离，`BOT_MASTER_KEY` 未配置时创建/解密安全失败。
+- **失败语义（本次补齐）**：Bot 上下文解密失败 → `BOT_CONTEXT_UNAVAILABLE`；回复加密失败 →
+  `BOT_REPLY_ENCRYPT_FAILED`；服务端定稿失败 → `BOT_FINALIZE_FAILED`（错误码已同步
+  `packages/shared`）。三者均使任务**明确失败**，不回退到依赖客户端的 `awaiting_finalize`
+  流程；用户 AI 运行仍走客户端定稿、行为不变。触发层创建运行失败（缺 provider/api_key 等）
+  不阻断消息主链路。
+- **定稿语义（本次补齐）**：Bot **始终由服务端自动定稿**，`ai_bot_auto_finalize` 配置已废弃
+  （保留字段兼容、不再影响行为）；只有用户 AI 运行会进入 `awaiting_finalize` 并发出
+  `ai.finalize_required`（`can_auto_finalize=False`）等待客户端定稿。
+- **测试（本次补齐）**：集成测试覆盖 Bot API（CRUD/密钥托管/受控解密/Principal）、绑定解绑、
+  触发流程（提及触发/无提及不触发/幂等/防循环/缺 provider 不阻断消息）、发送者身份快照、
+  Principal 消息发送；统一 Worker 覆盖 Bot 无加密适配器失败、`encrypt_reply` 抛异常失败、
+  服务端自动定稿（含 `ai_bot_auto_finalize=False` 下仍自动定稿）、上下文解密、取消/重试、
+  用户运行客户端定稿回归（`can_auto_finalize=False`）。
 
 ### M2-AI · ai 模块（✅ 已完成）
 
@@ -260,17 +278,18 @@
   - [x] M2-RUN-4 查询接口：`GET /ai/runs/{id}`、会话内运行记录
 - **验收**：每次回复有运行记录；失败前端可重试且可定位 run_id。
 
-### M2-UI · Bot 管理 / 流式 UI（🚧 独立 AI 助手页完成；Bot/会话内 Run UI 待做）
+### M2-UI · Bot 管理 / 流式 UI（✅ 已完成）
 
 - **任务**：
-  - [ ] M2-UI-1 Bot 列表与配置页（模型、Prompt、采样参数、测试连接）
-  - [ ] M2-UI-2 会话内绑定 Bot 入口与 Bot 成员标识
-  - [~] M2-UI-3 流式草稿气泡：独立 `AiPage` 已实现 SSE 流式对话；
-        会话内 AI Run 草稿气泡/取消按钮尚未接入
-  - [~] M2-UI-4 运行失败展示与重试：AI 助手页有错误提示；
-        会话内 Run 的 `run_id`/重试 UI 尚未接入
-  - [~] M2-UI-5 组件测试：已有 `AiPage` 测试；Bot 管理/会话内 Run UI 测试待补
+  - [x] M2-UI-1 Bot 列表与配置页（模型、Prompt、采样参数、测试连接）
+  - [x] M2-UI-2 会话内绑定 Bot 入口与 Bot 成员标识
+  - [x] M2-UI-3 流式草稿气泡：会话内 `message.delta/completed/failed` 草稿气泡与取消按钮
+  - [x] M2-UI-4 运行失败展示与重试：会话内 Run 的 `run_id`/重试 UI（`ai.cancel`/`ai.retry`）
+  - [x] M2-UI-5 组件测试：Bot 管理页 / 会话内 Run UI / 提及解析 / 草稿存储
 - **验收**：Bot 配置可保存并生效；流式回复体验流畅。
+- **本次落地**：`pages/bots`（列表/编辑）、`features/chat/bots`（绑定对话框、会话 Bot 解析）、
+  `features/chat/streaming`（草稿气泡、Bot 身份、草稿 store）、`mentionParser`、`SenderAvatar`、
+  消息发送者名称/头像快照持久化与 REST/WS 契约、前端 `ai.cancel`/`ai.retry` 事件适配。
 
 ---
 

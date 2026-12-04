@@ -16,6 +16,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     func,
@@ -55,6 +56,12 @@ class Message(Base):
     seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sender_type: Mapped[str] = mapped_column(String(16), nullable=False)
     sender_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    #: 发送时的身份快照（用户 display_name / Bot name），渲染历史消息与同步时直接使用，
+    #: 不随发送者后续改名/换头像而变（隐私边界同 content：只存展示信息，不存明文正文）。
+    sender_display_name: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="", server_default=""
+    )
+    sender_avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     content: Mapped[dict[str, object]] = mapped_column(JSONType, nullable=False)
     status: Mapped[str] = mapped_column(

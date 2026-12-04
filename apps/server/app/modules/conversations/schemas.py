@@ -66,6 +66,9 @@ class MemberOut(BaseModel):
     muted_until: datetime | None = None
     joined_at: datetime
     left_at: datetime | None = None
+    meta: dict[str, Any] | None = Field(
+        default=None, description="成员元数据（Bot 成员含 name/avatar_url/trigger 快照）"
+    )
 
 
 class LastMessageOut(BaseModel):
@@ -80,6 +83,10 @@ class LastMessageOut(BaseModel):
     seq: int
     sender_type: str
     sender_id: uuid.UUID
+    sender_display_name: str = Field(
+        default="", description="发送时的展示名快照（历史消息可能在迁移前为空）"
+    )
+    sender_avatar_url: str | None = Field(default=None, description="发送时的头像快照")
     kind: str
     content: dict[str, Any]
     status: str

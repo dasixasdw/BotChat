@@ -263,7 +263,7 @@ class AIRunService:
             run.api_key_ciphertext = None
         await self._session.commit()
         if cancelled_while_queued:
-            recipients = await self._conversations.get_member_ids(run.conversation_id)
+            recipients = await self._conversations.get_user_member_ids(run.conversation_id)
             await get_event_bus().publish(
                 DomainEvent(
                     event_type=EVENT_AI_FAILED,
@@ -299,7 +299,9 @@ class AIRunService:
             raise ConflictError("只有失败、超时或取消的 AI 运行可以重试")
         if run.input_ciphertext is None:
             raise ConflictError("原运行上下文已被清理，请重新发起 AI 运行")
-        if run.provider != "ollama":
+        # Bot 运行复用已托管的 provider 凭证（`api_key_ciphertext`），不要求用户重新输入；
+        # 用户运行在非 ollama provider 下需要重新提交 API Key。
+        if run.provider != "ollama" and run.actor_type != "bot":
             key = (api_key or "").strip()
             if not key:
                 raise AppError(
@@ -393,7 +395,7 @@ class AIRunService:
         run.input_ciphertext = None
         run.api_key_ciphertext = None
         await self._session.commit()
-        recipients = await self._conversations.get_member_ids(run.conversation_id)
+        recipients = await self._conversations.get_user_member_ids(run.conversation_id)
         await get_event_bus().publish(
             DomainEvent(
                 event_type=EVENT_AI_FINALIZED,

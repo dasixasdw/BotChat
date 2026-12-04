@@ -1,6 +1,7 @@
 import { formatDateTime } from '@botchat/shared';
 
 import { formatFileSize } from '../../files/chatFile';
+import { BotBadge, SenderAvatar } from './SenderAvatar';
 import type { ChatMessage, MessageSendState } from './types';
 
 export interface MessageBubbleProps {
@@ -29,58 +30,80 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   const statusLabel = SEND_STATE_LABEL[message.send_state];
   const isFailed = message.send_state === 'failed';
+  const isInterrupted = message.status === 'interrupted';
   const file = message.file ?? null;
   const isFile = message.kind === 'file' && file !== null && file.name.length > 0;
 
+  const isBot = message.sender_type === 'bot';
+  const senderName = message.sender_display_name?.trim() ?? '';
+  const avatarName = senderName || (isBot ? 'Bot' : '?');
+  const hasIdentity =
+    isBot ||
+    senderName.length > 0 ||
+    (message.sender_avatar_url != null && message.sender_avatar_url.length > 0);
+  const showSender = !isMine && hasIdentity;
+
   return (
-    <div className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-      <div
-        className={`max-w-[75%] rounded-2xl px-3 py-2 ${
-          isMine ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-100'
-        } ${isFailed ? 'border border-red-500/40' : ''}`}
-      >
-        {isFile ? (
-          <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="text-lg">
-              📎
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{file.name}</p>
-              <p className="text-[11px] opacity-80">{formatFileSize(file.size)}</p>
+    <div className={`flex items-start gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}>
+      {showSender ? <SenderAvatar name={avatarName} avatarUrl={message.sender_avatar_url} /> : null}
+      <div className="min-w-0 max-w-[75%]">
+        {showSender ? (
+          <div className="mb-1 flex items-center gap-1.5">
+            {senderName.length > 0 ? (
+              <span className="text-xs font-medium text-slate-300">{senderName}</span>
+            ) : null}
+            {isBot ? <BotBadge /> : null}
+          </div>
+        ) : null}
+        <div
+          className={`rounded-2xl px-3 py-2 ${
+            isMine ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-100'
+          } ${isFailed ? 'border border-red-500/40' : ''}`}
+        >
+          {isFile ? (
+            <div className="flex items-center gap-2">
+              <span aria-hidden="true" className="text-lg">
+                📎
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{file.name}</p>
+                <p className="text-[11px] opacity-80">{formatFileSize(file.size)}</p>
+              </div>
+              {onDownloadFile && message.send_state === 'sent' ? (
+                <button
+                  type="button"
+                  onClick={() => onDownloadFile(message)}
+                  className="ml-2 shrink-0 rounded-md border border-white/30 px-2 py-1 text-[11px] transition hover:border-white/60"
+                >
+                  下载
+                </button>
+              ) : null}
             </div>
-            {onDownloadFile && message.send_state === 'sent' ? (
+          ) : (
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+              {message.content.trim().length === 0 ? '（空消息）' : message.content}
+            </p>
+          )}
+          <div
+            className={`mt-1 flex items-center gap-1.5 text-[11px] ${
+              isMine ? 'text-indigo-200/80' : 'text-slate-400'
+            }`}
+          >
+            {statusLabel !== null ? (
+              <span className={isFailed ? 'font-medium text-red-300' : undefined}>{statusLabel}</span>
+            ) : null}
+            {isMine && isFailed && onRetry && !isFile ? (
               <button
                 type="button"
-                onClick={() => onDownloadFile(message)}
-                className="ml-2 shrink-0 rounded-md border border-white/30 px-2 py-1 text-[11px] transition hover:border-white/60"
+                onClick={() => onRetry(message)}
+                className="text-indigo-300 underline-offset-2 hover:underline"
               >
-                下载
+                重试
               </button>
             ) : null}
+            {isInterrupted ? <span className="text-amber-300">已中断</span> : null}
+            <span>{formatDateTime(message.created_at)}</span>
           </div>
-        ) : (
-          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-            {message.content.trim().length === 0 ? '（空消息）' : message.content}
-          </p>
-        )}
-        <div
-          className={`mt-1 flex items-center gap-1.5 text-[11px] ${
-            isMine ? 'text-indigo-200/80' : 'text-slate-400'
-          }`}
-        >
-          {statusLabel !== null ? (
-            <span className={isFailed ? 'font-medium text-red-300' : undefined}>{statusLabel}</span>
-          ) : null}
-          {isMine && isFailed && onRetry && !isFile ? (
-            <button
-              type="button"
-              onClick={() => onRetry(message)}
-              className="text-indigo-300 underline-offset-2 hover:underline"
-            >
-              重试
-            </button>
-          ) : null}
-          <span>{formatDateTime(message.created_at)}</span>
         </div>
       </div>
     </div>

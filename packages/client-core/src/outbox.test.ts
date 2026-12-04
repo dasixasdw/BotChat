@@ -130,3 +130,80 @@ describe('Outbox', () => {
     await expect(flush).resolves.toMatchObject({ sent: 1, remaining: 0 });
   });
 });
+
+describe('Outbox：mentions 元数据传递', () => {
+  const mentions = [{ principal_type: 'bot', principal_id: 'b1', kind: 'mention' }] as const;
+
+  it('enqueue → flush 原样把 mentions 交给 sender（保序、不丢失）', async () => {
+    const outbox = new Outbox();
+    await outbox.enqueue({ ...input('client-1'), mentions: [...mentions] });
+
+    const received: unknown[] = [];
+    const sender: OutboxSender = {
+      async send(item) {
+        received.push(item.mentions);
+        return ack(item);
+      },
+    };
+
+    await outbox.flush(sender);
+    expect(received).toEqual([mentions]);
+  });
+
+  it('重试（retryable 失败后再次 flush）保留 mentions', async () => {
+    const outbox = new Outbox({ maxAttempts: 2 });
+    await outbox.enqueue({ ...input('client-1'), mentions: [...mentions] });
+
+    let calls = 0;
+    const received: unknown[] = [];
+    const sender: OutboxSender = {
+      async send(item) {
+        calls += 1;
+        received.push(item.mentions);
+        if (calls === 1) throw Object.assign(new Error('offline'), { retryable: true });
+        return ack(item);
+      },
+    };
+
+    await outbox.flush(sender); // 第一次失败，进入 pending
+    await outbox.flush(sender); // 重试成功
+    expect(received).toEqual([mentions, mentions]);
+    expect(outbox.entries()).toEqual([]);
+  });
+
+  it('restore 后 mentions 仍保留（崩溃/重连恢复不丢失）', async () => {
+    const outbox = new Outbox();
+    await outbox.enqueue({ ...input('client-1'), mentions: [...mentions] });
+    const snapshot = outbox.snapshot();
+
+    const restored = new Outbox();
+    await restored.restore(snapshot);
+
+    const received: unknown[] = [];
+    await restored.flush({
+      async send(item) {
+        received.push(item.mentions);
+        return ack(item);
+      },
+    });
+    expect(received).toEqual([mentions]);
+  });
+
+  it('旧消息兼容：无 mentions 的条目恢复后原样发送（mentions 为 undefined）', async () => {
+    const outbox = new Outbox();
+    await outbox.enqueue(input('legacy-1'));
+    const snapshot = outbox.snapshot();
+
+    const restored = new Outbox();
+    await restored.restore(snapshot);
+
+    const received: unknown[] = [];
+    await restored.flush({
+      async send(item) {
+        received.push(item.mentions);
+        return ack(item);
+      },
+    });
+    expect(received).toEqual([undefined]);
+  });
+});

@@ -33,6 +33,25 @@ class AIRunRepository:
         )
         return list((await self._session.execute(statement)).scalars())
 
+    async def list_by_bot(self, bot_id: uuid.UUID, *, limit: int = 50) -> list[AIRun]:
+        """列出某个 Bot 的运行记录（按创建时间倒序）。"""
+        statement = (
+            select(AIRun)
+            .where(AIRun.bot_id == bot_id)
+            .order_by(AIRun.created_at.desc())
+            .limit(max(1, min(limit, 100)))
+        )
+        return list((await self._session.execute(statement)).scalars())
+
+    async def find_by_trigger(
+        self, bot_id: uuid.UUID, trigger_message_id: uuid.UUID
+    ) -> AIRun | None:
+        """同一消息对同一 Bot 是否已有运行记录（触发幂等）。"""
+        statement = select(AIRun).where(
+            AIRun.bot_id == bot_id, AIRun.trigger_message_id == trigger_message_id
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
     async def claim_next(self) -> AIRun | None:
         statement = (
             select(AIRun)

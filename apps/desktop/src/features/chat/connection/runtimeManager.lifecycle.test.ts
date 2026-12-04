@@ -6,17 +6,20 @@ const cc = vi.hoisted(() => {
     options: Record<string, unknown>;
     connect: ReturnType<typeof vi.fn>;
     close: ReturnType<typeof vi.fn>;
+    send: ReturnType<typeof vi.fn>;
   }> = [];
-  const runtimes: Array<{ resume: ReturnType<typeof vi.fn> }> = [];
+  const runtimes: Array<{ resume: ReturnType<typeof vi.fn>; handleEvent: ReturnType<typeof vi.fn> }> = [];
 
   class FakeChatSocket {
     options: Record<string, unknown>;
     connect: ReturnType<typeof vi.fn>;
     close: ReturnType<typeof vi.fn>;
+    send: ReturnType<typeof vi.fn>;
     constructor(options: Record<string, unknown>) {
       this.options = options;
       this.connect = vi.fn();
       this.close = vi.fn();
+      this.send = vi.fn(() => true);
       sockets.push(this);
     }
   }
@@ -53,7 +56,14 @@ vi.mock('../../auth/store', () => ({
   getAccessToken: () => 'test-token',
 }));
 
-import { startRuntime, stopRuntime, useRuntimeStore, type RuntimeDeps } from './runtimeManager';
+import {
+  sendRawEvent,
+  startRuntime,
+  stopRuntime,
+  subscribeServerEvents,
+  useRuntimeStore,
+  type RuntimeDeps,
+} from './runtimeManager';
 
 function deps(): RuntimeDeps {
   return {
@@ -145,5 +155,86 @@ describe('runtime 生命周期', () => {
     window.dispatchEvent(new Event('online'));
     expect(useRuntimeStore.getState().status).toBe('online');
     expect(cc.runtimes[0]?.resume).toHaveBeenCalled();
+  });
+});
+
+describe('serverEvent 转发（subscribeServerEvents）', () => {
+  it('message.completed 即使被 runtime 消费，也会转发给页面订阅者', async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeServerEvents(listener);
+    try {
+      await startRuntime('A', deps());
+      const onEvent = cc.sockets[0]!.options.onEvent as (e: unknown) => void;
+      cc.runtimes[0]!.handleEvent.mockResolvedValue({
+        handled: true,
+        kind: 'message',
+        committed: 1,
+        buffered: 0,
+      });
+
+      const event = { type: 'message.completed', data: { run_id: 'r1', draft_id: 'd1', message: {} } };
+      onEvent(event);
+
+      await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(event));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('message.delta / message.failed 未消费时转发给页面订阅者', async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeServerEvents(listener);
+    try {
+      await startRuntime('A', deps());
+      const onEvent = cc.sockets[0]!.options.onEvent as (e: unknown) => void;
+      cc.runtimes[0]!.handleEvent.mockResolvedValue({ handled: false });
+
+      const delta = { type: 'message.delta', data: {} };
+      onEvent(delta);
+      await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(delta));
+
+      listener.mockClear();
+      const failed = { type: 'message.failed', data: {} };
+      onEvent(failed);
+      await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(failed));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('被 runtime 消费的非 completed 事件（如 message.created）不转发', async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeServerEvents(listener);
+    try {
+      await startRuntime('A', deps());
+      const onEvent = cc.sockets[0]!.options.onEvent as (e: unknown) => void;
+      cc.runtimes[0]!.handleEvent.mockResolvedValue({
+        handled: true,
+        kind: 'message',
+        committed: 1,
+        buffered: 0,
+      });
+
+      onEvent({ type: 'message.created', data: {} });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+  });
+});
+
+describe('sendRawEvent', () => {
+  it('未启动 runtime 时返回 false（不发送）', () => {
+    stopRuntime();
+    expect(sendRawEvent({ type: 'ai.cancel', data: { run_id: 'r1' } })).toBe(false);
+  });
+
+  it('启动后把事件透传给 socket.send 并返回其返回值', async () => {
+    await startRuntime('A', deps());
+    const event = { id: 'e1', type: 'ai.retry', data: { run_id: 'r1' } };
+    expect(sendRawEvent(event)).toBe(true);
+    expect(cc.sockets[0]?.send).toHaveBeenCalledWith(event);
   });
 });

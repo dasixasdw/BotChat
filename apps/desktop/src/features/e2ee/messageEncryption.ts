@@ -1,4 +1,4 @@
-import type { CipherEnvelopeV2 } from '@botchat/crypto';
+import type { CipherEnvelopeV2, E2eeClient } from '@botchat/crypto';
 import type { MessageOut } from '@botchat/api-client';
 import { ApiError } from '@botchat/shared';
 
@@ -37,25 +37,30 @@ export async function getPeerUserId(
   return peer.principal_id;
 }
 
+export interface ConversationRecipient {
+  principalId: string;
+  principalType: 'user' | 'bot';
+}
+
 /**
- * 取会话内除自己外的用户成员（未退出）。
+ * 取会话内除自己外的活跃成员（人类用户 + Bot，未退出）。
  *
- * 群聊会返回多个 ID —— 发送时逐个取公钥，形成多接收者信封（M3-GROUP-C1）。
+ * Bot 作为独立 E2EE Principal 参与加密（方案 S），因此纳入接收者集合；
+ * 纯人类会话行为不变（仍只返回 user）。
  */
 export async function getConversationRecipientIds(
   conversationId: string,
   currentUserId: string,
-): Promise<string[]> {
+): Promise<ConversationRecipient[]> {
   const members = await apiClient.listMembers(conversationId);
-  return [
-    ...new Set(
-      members
-        .filter((member) => member.principal_type === 'user')
-        .filter((member) => member.left_at === null || member.left_at === undefined)
-        .map((member) => member.principal_id)
-        .filter((userId) => userId !== currentUserId),
-    ),
-  ];
+  return members
+    .filter((member) => member.principal_type === 'user' || member.principal_type === 'bot')
+    .filter((member) => member.left_at === null || member.left_at === undefined)
+    .filter((member) => member.principal_id !== currentUserId)
+    .map((member) => ({
+      principalId: member.principal_id,
+      principalType: member.principal_type as 'user' | 'bot',
+    }));
 }
 
 /**
@@ -82,39 +87,73 @@ export async function encryptMessageForSend(
   }
 }
 
+export interface ResolvedRecipient {
+  userId: string;
+  publicKeyBundle: string;
+  isBot: boolean;
+}
+
 /**
  * 拉取会话成员的接收者公钥列表（服务端在线获取）。
- * 单聊时顺带写入离线公钥缓存，供断网发送回退。
+ * - 人类成员走 `GET /users/{id}/public-key`；
+ * - Bot 成员走 `GET /bots/{id}/public-key`；
+ * - 纯人类单聊顺带写入离线公钥缓存，供断网发送回退。
  */
 export async function resolveRecipients(
   conversationId: string,
   currentUserId: string,
-): Promise<{ userId: string; publicKeyBundle: string }[]> {
-  const recipientIds = await getConversationRecipientIds(conversationId, currentUserId);
-  if (recipientIds.length === 0) {
+): Promise<ResolvedRecipient[]> {
+  const recipients = await getConversationRecipientIds(conversationId, currentUserId);
+  if (recipients.length === 0) {
     throw new E2eeMessageError('会话中没有其他成员', 'PEER_NOT_FOUND');
   }
-  const recipients: { userId: string; publicKeyBundle: string }[] = [];
-  for (const userId of recipientIds) {
-    const publicKey = await apiClient.getPublicKey(userId);
-    recipients.push({ userId, publicKeyBundle: publicKey.public_key });
-    if (recipientIds.length === 1) {
-      // 仅单聊缓存（缓存结构是"每会话一个对方公钥"）
-      savePeerKey(currentUserId, conversationId, userId, publicKey.public_key);
+  const resolved: ResolvedRecipient[] = [];
+  for (const recipient of recipients) {
+    const publicKey =
+      recipient.principalType === 'bot'
+        ? (await apiClient.getBotPublicKey(recipient.principalId)).public_key
+        : (await apiClient.getPublicKey(recipient.principalId)).public_key;
+    resolved.push({
+      userId: recipient.principalId,
+      publicKeyBundle: publicKey,
+      isBot: recipient.principalType === 'bot',
+    });
+    if (recipients.length === 1 && recipient.principalType === 'user') {
+      // 仅纯人类单聊缓存（缓存结构是"每会话一个对方公钥"）
+      savePeerKey(currentUserId, conversationId, recipient.principalId, publicKey);
     }
   }
-  return recipients;
+  return resolved;
 }
 
-/** 用当前算法对一组接收者加密（E2eeClient 会自动把发送者本人也加入接收者）。 */
+/**
+ * 对一组接收者加密。含 Bot 时强制使用 ML-KEM-768/1024（Bot 不支持 512），
+ * 纯人类会话仍使用当前选中算法。
+ */
 export async function encryptForRecipients(
   plaintext: string,
-  recipients: { userId: string; publicKeyBundle: string }[],
+  recipients: ResolvedRecipient[],
   currentUserId: string,
 ): Promise<CipherEnvelopeV2> {
   const client = getE2eeClient(currentUserId);
   if (client === null) throw new E2eeMessageError('E2EE 尚未初始化', 'E2EE_NOT_READY');
-  return client.encrypt(plaintext, recipients);
+  const algorithmId = recipients.some((r) => r.isBot) ? pickBotAlgorithm(client) : undefined;
+  return client.encrypt(
+    plaintext,
+    recipients.map((r) => ({ userId: r.userId, publicKeyBundle: r.publicKeyBundle })),
+    algorithmId,
+  );
+}
+
+/** 为含 Bot 的会话选择 ML-KEM-768/1024。 */
+function pickBotAlgorithm(client: E2eeClient): string {
+  const available = client.availableAlgorithms.filter((a) => a.available).map((a) => a.id);
+  if (available.includes('ml-kem-768')) return 'ml-kem-768';
+  if (available.includes('ml-kem-1024')) return 'ml-kem-1024';
+  throw new E2eeMessageError(
+    '当前客户端缺少 ML-KEM-768/1024 密钥，无法给 Bot 发消息',
+    'BOT_KEM_UNAVAILABLE',
+  );
 }
 
 /** 获取对方公钥并加密明文；传入 publicKeyBundle 时不再发起公钥请求。 */
