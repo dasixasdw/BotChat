@@ -1,8 +1,13 @@
 """应用工厂。
 
+
+
 启动顺序（lifespan）：
+
 1. 数据库引擎 → 2. Redis（失败降级）→ 3. Principal provider 注册 → 4. 任务队列；
+
 关闭时逆序释放，保证连接不泄漏。
+
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ from app.core.storage import prepare_storage_root
 from app.core.tasking import InlineTaskQueue
 from app.modules.ai.bridge import AIRedisEventBridge
 from app.modules.ai.worker import AIRunWorker
+from app.modules.audit import register_audit_handlers
 from app.modules.realtime import register_event_handlers, unregister_event_handlers
 from app.modules.realtime.manager import get_connection_manager
 from app.modules.users.principal import UserPrincipalProvider
@@ -40,54 +46,82 @@ logger = structlog.get_logger(__name__)
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """创建 FastAPI 应用（测试中可传入独立 Settings）。"""
+
     app_settings = settings or get_settings()
+
     configure_logging(app_settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+
         await init_engine(app_settings)
+
         if app_settings.auto_create_tables:
             # 仅开发便捷路径（SQLite 零依赖体验）；生产用 Alembic，见 docs/data-model.md §6
+
             engine = get_engine()
+
             async with engine.begin() as connection:
                 await connection.run_sync(Base.metadata.create_all)
+
             logger.warning(
                 "auto_create_tables_enabled",
                 hint="仅限开发环境；生产请使用 Alembic 迁移",
             )
+
         redis = await init_redis(app_settings)
 
         # 文件密文存储自检：Linux 部署的挂载卷权限问题在启动阶段暴露，而不是首个上传 500
+
         try:
             storage_root = await asyncio.to_thread(
                 prepare_storage_root, Path(app_settings.files_storage_root)
             )
+
         except RuntimeError as exc:
             logger.error("files_storage_unavailable", error=str(exc))
+
             raise
+
         logger.info("files_storage_ready", root=str(storage_root))
 
         reset_principal_registry()
+
         get_principal_registry().register(UserPrincipalProvider())
 
         # 实时推送：订阅 messages 的领域事件（message.created / message.read）。
+
         # 先清空再注册，保证同一进程内多次 create_app（测试）不会重复订阅。
+
         reset_event_bus()
+
         register_event_handlers()
+        register_audit_handlers()
 
         task_queue = InlineTaskQueue()
+
         await task_queue.start()
+
         app.state.task_queue = task_queue
+
         ai_worker: AIRunWorker | None = None
+
         if app_settings.ai_worker_enabled:
             ai_worker = AIRunWorker(app_settings, task_queue)
+
             await ai_worker.start()
+
         app.state.ai_worker = ai_worker
+
         ai_event_bridge = AIRedisEventBridge(redis, get_event_bus()) if redis is not None else None
+
         if ai_event_bridge is not None:
             await ai_event_bridge.start()
+
         app.state.ai_event_bridge = ai_event_bridge
+
         app.state.connection_manager = get_connection_manager()
+
         app.state.event_bus = get_event_bus()
 
         logger.info(
@@ -95,17 +129,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             environment=app_settings.environment,
             version=app_settings.app_version,
         )
+
         try:
             yield
+
         finally:
             unregister_event_handlers()
+
             if ai_worker is not None:
                 await ai_worker.stop()
+
             if ai_event_bridge is not None:
                 await ai_event_bridge.stop()
+
             await task_queue.stop()
+
             await close_redis()
+
             await dispose_engine()
+
             logger.info("app_stopped")
 
     app = FastAPI(
@@ -118,14 +160,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=f"{app_settings.api_prefix}/openapi.json",
         lifespan=lifespan,
     )
+
     app.state.settings = app_settings
+
     # 让依赖注入的 `get_settings()` 与 `app.state.settings` 指向同一份配置。
+
     # 否则 `create_app(自定义 Settings)` 时会出现两套配置源：REST 走 Depends(get_settings)
+
     # （进程级单例），WS 走 app.state.settings —— JWT 密钥不一致会让签发的令牌互相不认。
+
     app.dependency_overrides[get_settings] = lambda: app_settings
 
     app.add_middleware(RequestContextMiddleware)
+
     app.add_middleware(RateLimitMiddleware, settings=app_settings)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,
@@ -140,10 +189,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Content-Length",
         ],
     )
+
     install_exception_handlers(app)
 
     app.include_router(root_router)
+
     app.include_router(api_router, prefix=app_settings.api_prefix)
+
     app.include_router(ws_router)
 
     return app
@@ -151,6 +203,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 def get_app() -> FastAPI:
     """uvicorn 入口：`uvicorn app.main:app`；测试/脚本可用 create_app 覆盖配置。"""
+
     return create_app()
 
 

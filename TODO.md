@@ -379,7 +379,9 @@
 - [~] M3-OPS-1 REST/WS 限流（Redis/内存窗口，降级内存）与 `429` 契约
       REST 已完成（Redis/内存、认证接口更严格、429 + Retry-After + X-RateLimit-*）；
       **WS 连接/消息限流未实现**；`client_key` 用任意 `Authorization` 头可绕过，见 M3-OPS-5
-- [ ] M3-OPS-2 审计日志（登录、Bot 配置、消息撤回等敏感操作）
+- [x] M3-OPS-2 审计日志（登录、Bot 配置、消息撤回等敏感操作）
+      `audit_logs` 表 + `AuditService`（best-effort）+ 事件订阅（成员移除/角色变更/消息撤回）+ 登录/注册直写；
+      管理端查询需全局 admin 角色，暂未开放
 - [ ] M3-OPS-3 outbox/事件可靠性：投递失败重试与死信记录
 - [~] M3-OPS-4 测试：限流边界已覆盖；审计字段完整性待 OPS-2
 - [ ] M3-OPS-5 限流与滥用防护加固：认证前按 IP 限流、WS 连接/消息限流、
@@ -697,3 +699,13 @@ ruff / mypy / contracts:check 全通过。
 > 风险排查详情见 2026-12-04 的审查记录（限流绕过、上传/WS DoS、SQLite 迁移、CSP、
 > 依赖漏洞、配额竞态等）；对应任务已落在 M2-AI-7、M3-FILES-5、M3-OPS-5、M3-RELEASE-5、
 > X-CI-3/4、X-SQLITE-1、X-DEP-1、X-SEC-2。
+
+---
+
+## 实现记录 · 2026-12-05（M3-OPS-2 审计日志）
+
+- `audit_logs`：动作/主体/目标/会话/IP/UA/request_id/detail/发生时间，三个维度索引；
+- `AuditService.record()` **best-effort**：写失败只记日志 + 回滚，绝不影响业务；
+- **事件订阅**而非到处插桩：`conversation.member.removed`、`conversation.member.role_changed`、
+  `message.recalled` 由审计订阅者落库；`auth.register` / `auth.login` 在 IdentityService 直写；
+- 不记录消息正文/文件内容，仅元数据；管理端跨用户查询待引入全局 admin 角色。
