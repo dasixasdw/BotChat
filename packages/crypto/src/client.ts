@@ -133,11 +133,16 @@ export class E2eeClient {
   }
 
   /**
-   * 加密消息（使用当前选中算法）。默认把当前用户也加入接收者，保证发送方能解自己的历史消息。
-   * 若某接收者公钥包中没有当前算法的公钥，会抛错（需对方先上报对应算法公钥）。
+   * 加密消息。默认使用当前选中算法；可传入 `algorithmId` 强制指定某算法（例如 Bot 会话
+   * 需要 ML-KEM-768/1024）。默认把当前用户也加入接收者，保证发送方能解自己的历史消息。
+   * 若某接收者公钥包中没有目标算法的公钥，会抛错（需对方先上报对应算法公钥）。
    */
-  async encrypt(plaintext: string, recipients: EncryptRecipient[]): Promise<CipherEnvelopeV2> {
-    const provider = getKemProvider(this.selectedAlgorithmId);
+  async encrypt(
+    plaintext: string,
+    recipients: EncryptRecipient[],
+    algorithmId?: string,
+  ): Promise<CipherEnvelopeV2> {
+    const provider = getKemProvider(algorithmId ?? this.selectedAlgorithmId);
     const list = [...recipients];
     if (!list.some((recipient) => recipient.userId === this.selfId)) {
       list.push({ userId: this.selfId, publicKeyBundle: this.identity.publicKeyBundle });

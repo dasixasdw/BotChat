@@ -15,6 +15,7 @@ import { loadPeerKey, savePeerKey } from './peerKeyCache';
 const apiMock = vi.hoisted(() => ({
   listMembers: vi.fn(),
   getPublicKey: vi.fn(),
+  getBotPublicKey: vi.fn(),
   sendMessage: vi.fn(),
 }));
 
@@ -26,6 +27,7 @@ vi.mock('../auth/api', () => ({
   apiClient: {
     listMembers: (...args: unknown[]) => apiMock.listMembers(...args),
     getPublicKey: (...args: unknown[]) => apiMock.getPublicKey(...args),
+    getBotPublicKey: (...args: unknown[]) => apiMock.getBotPublicKey(...args),
     sendMessage: (...args: unknown[]) => apiMock.sendMessage(...args),
   },
 }));
@@ -43,6 +45,7 @@ beforeEach(async () => {
   bob = await E2eeClient.create({ selfId: 'bob' });
   apiMock.listMembers.mockReset();
   apiMock.getPublicKey.mockReset();
+  apiMock.getBotPublicKey.mockReset();
   apiMock.sendMessage.mockReset();
   e2eeMock.getE2eeClient.mockReset();
 });
@@ -214,6 +217,101 @@ describe('群聊多接收者信封（M3-GROUP-C1）', () => {
     const envelope = await encryptMessageForSend('只有 bob', 'g1', 'alice');
 
     expect(Object.keys(envelope.keys).sort()).toEqual(['alice', 'bob']);
+  });
+});
+
+describe('Bot 会话接收者（M2-AI）', () => {
+  async function botClient(): Promise<E2eeClient> {
+    // 服务端托管的 Bot 只有 ML-KEM-768/1024（不支持 512）
+    return E2eeClient.create({ selfId: 'bot', algorithms: ['ml-kem-768', 'ml-kem-1024'] });
+  }
+
+  it('Bot 纳入接收者、强制 ML-KEM-768，且 bot/人类都能解密', async () => {
+    const bot = await botClient();
+    e2eeMock.getE2eeClient.mockImplementation((userId: string) => {
+      if (userId === 'alice') return alice;
+      if (userId === 'bob') return bob;
+      return bot;
+    });
+    apiMock.listMembers.mockResolvedValue([
+      { principal_type: 'user', principal_id: 'alice', role: 'owner', joined_at: 'x', last_read_seq: 0 },
+      { principal_type: 'user', principal_id: 'bob', role: 'member', joined_at: 'x', last_read_seq: 0 },
+      { principal_type: 'bot', principal_id: 'bot', role: 'bot', joined_at: 'x', last_read_seq: 0 },
+    ]);
+    apiMock.getPublicKey.mockImplementation((userId: string) =>
+      Promise.resolve({
+        user_id: userId,
+        public_key: (userId === 'bob' ? bob : alice).publicKeyBundle,
+        algorithm: 'MULTI',
+      }),
+    );
+    apiMock.getBotPublicKey.mockResolvedValue({
+      bot_id: 'bot',
+      public_key: bot.publicKeyBundle,
+      algorithm: 'MULTI',
+      version: 1,
+    });
+
+    const envelope = await encryptMessageForSend('bot 消息', 'g1', 'alice');
+
+    // 强制使用 ML-KEM-768（Bot 不支持 512）
+    expect(envelope.alg).toContain('ML-KEM-768');
+    expect(envelope.alg).not.toContain('ML-KEM-512');
+    // 接收者含 bot + 人类成员
+    expect(Object.keys(envelope.keys).sort()).toEqual(['alice', 'bob', 'bot']);
+    // Bot 能解密发给自己的消息
+    await expect(decryptMessageContent(envelope, 'bot')).resolves.toBe('bot 消息');
+    // 人类成员也能解密
+    await expect(decryptMessageContent(envelope, 'bob')).resolves.toBe('bot 消息');
+  });
+
+  it('纯人类会话仍使用默认算法（ML-KEM-512）', async () => {
+    e2eeMock.getE2eeClient.mockImplementation((userId: string) =>
+      userId === 'alice' ? alice : bob,
+    );
+    apiMock.listMembers.mockResolvedValue([
+      { principal_type: 'user', principal_id: 'bob', role: 'member', joined_at: 'x', last_read_seq: 0 },
+    ]);
+    apiMock.getPublicKey.mockResolvedValue({
+      user_id: 'bob',
+      public_key: bob.publicKeyBundle,
+      algorithm: 'MULTI',
+    });
+
+    const envelope = await encryptMessageForSend('hi', 'c1', 'alice');
+
+    expect(envelope.alg).toContain('ML-KEM-512');
+  });
+
+  it('Bot 解绑后不再作为接收者', async () => {
+    const bot = await botClient();
+    e2eeMock.getE2eeClient.mockImplementation((userId: string) => {
+      if (userId === 'alice') return alice;
+      if (userId === 'bob') return bob;
+      return bot;
+    });
+    apiMock.listMembers.mockResolvedValue([
+      { principal_type: 'user', principal_id: 'alice', role: 'owner', joined_at: 'x', last_read_seq: 0 },
+      { principal_type: 'user', principal_id: 'bob', role: 'member', joined_at: 'x', last_read_seq: 0 },
+      {
+        principal_type: 'bot',
+        principal_id: 'bot',
+        role: 'bot',
+        joined_at: 'x',
+        last_read_seq: 0,
+        left_at: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    apiMock.getPublicKey.mockResolvedValue({
+      user_id: 'bob',
+      public_key: bob.publicKeyBundle,
+      algorithm: 'MULTI',
+    });
+
+    const envelope = await encryptMessageForSend('无 bot', 'g1', 'alice');
+
+    expect(Object.keys(envelope.keys).sort()).toEqual(['alice', 'bob']);
+    expect(envelope.alg).toContain('ML-KEM-512');
   });
 });
 

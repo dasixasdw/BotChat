@@ -70,6 +70,8 @@ def test_settings(storage_root: Path) -> Settings:
         access_token_ttl_minutes=15,
         # 每个测试用独立存储目录，避免密文缓存串场
         files_storage_root=str(storage_root),
+        # Bot 密钥托管主密钥（32 字节的 base64，仅测试用固定值）
+        bot_master_key="AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
     )
 
 

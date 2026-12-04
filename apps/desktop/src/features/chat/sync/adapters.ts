@@ -71,6 +71,12 @@ function toSyncLastMessage(
     status: lastMessage.status,
     sender_type: lastMessage.sender_type,
     sender_id: lastMessage.sender_id,
+    sender: {
+      type: lastMessage.sender_type,
+      id: lastMessage.sender_id,
+      display_name: lastMessage.sender_display_name ?? '',
+      avatar_url: lastMessage.sender_avatar_url ?? null,
+    },
     created_at: lastMessage.created_at,
   };
 }
@@ -85,6 +91,12 @@ function toSyncMessage(message: MessageOut): SyncMessage {
     status: message.status,
     sender_type: message.sender_type,
     sender_id: message.sender_id,
+    sender: {
+      type: message.sender_type,
+      id: message.sender_id,
+      display_name: message.sender_display_name ?? '',
+      avatar_url: message.sender_avatar_url ?? null,
+    },
     client_msg_id: message.client_msg_id,
     reply_to_message_id: message.reply_to_message_id,
     created_at: message.created_at,

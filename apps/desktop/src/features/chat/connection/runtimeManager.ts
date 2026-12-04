@@ -9,7 +9,7 @@ import {
   type SyncEngine,
   type SyncTransport,
 } from '@botchat/client-core';
-import type { AnyWSEvent } from '@botchat/ws-protocol';
+import type { AnyWSEvent, OutgoingEventInit } from '@botchat/ws-protocol';
 import { create } from 'zustand';
 
 import { getAccessToken } from '../../auth/store';
@@ -149,8 +149,9 @@ export async function startRuntime(userId: string, deps: RuntimeDeps): Promise<v
       if (gen !== generation) return; // 代次保护：旧 runtime 事件丢弃
       void runtime?.handleEvent(event).then((result) => {
         if (gen !== generation) return;
-        // 内核未处理的事件（会话/成员变更等）交给页面订阅者
-        if (!result.handled) dispatchServerEvent(event);
+        // 内核未处理的事件（会话/成员变更等）交给页面订阅者；
+        // message.completed 虽被内核消费（进 sync），仍需转发给页面以移除流式草稿。
+        if (!result.handled || event.type === 'message.completed') dispatchServerEvent(event);
       });
     },
     onStatusChange: (status) => {
@@ -199,4 +200,13 @@ export async function retryOutboxMessage(clientMsgId: string): Promise<void> {
 /** 暴露当前 outbox 是否有待发/失败消息（测试用）。 */
 export function hasPendingOutbox(): boolean {
   return outbox !== null && outbox.entries().length > 0;
+}
+
+/**
+ * 发送一条原始 WS 客户端事件（如 `ai.cancel` / `ai.retry`）。
+ * 实时控制类事件不走 outbox（断线不应排队重放）；未连接时返回 false，由调用方决定反馈。
+ */
+export function sendRawEvent(event: OutgoingEventInit): boolean {
+  if (socket === null) return false;
+  return socket.send(event);
 }

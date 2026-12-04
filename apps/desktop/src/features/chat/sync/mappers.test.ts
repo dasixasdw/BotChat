@@ -122,4 +122,63 @@ describe('mapSyncMessageToChatMessage', () => {
     expect(m.decrypt_state).toBe('decrypted');
     expect(m.ciphertext).toBeUndefined();
   });
+
+  it('interrupted 消息保留 status 并进入待解密（partial 内容仍展示）', () => {
+    const m = mapSyncMessageToChatMessage({
+      id: 'm1',
+      conversation_id: 'c1',
+      seq: 1,
+      status: 'interrupted',
+      content: { v: 1, alg: 'ML-KEM-768', body: {} },
+      sender_id: 'b1',
+      created_at: '2026-12-02T10:00:00.000Z',
+    });
+    expect(m.status).toBe('interrupted');
+    expect(m.decrypt_state).toBe('pending');
+    expect(m.ciphertext).toBeDefined();
+  });
+
+  it('映射 sender 对象的身份快照（type / display_name / avatar_url）', () => {
+    const m = mapSyncMessageToChatMessage({
+      id: 'm1',
+      conversation_id: 'c1',
+      seq: 1,
+      sender: { type: 'bot', id: 'b1', display_name: '会议助手', avatar_url: 'https://x/a.png' },
+      created_at: '2026-12-02T10:00:00.000Z',
+    });
+    expect(m.sender_id).toBe('b1');
+    expect(m.sender_type).toBe('bot');
+    expect(m.sender_display_name).toBe('会议助手');
+    expect(m.sender_avatar_url).toBe('https://x/a.png');
+  });
+
+  it('扁平 sender_type / sender_id 与 sender 对象可共存（sender_id 扁平优先）', () => {
+    const m = mapSyncMessageToChatMessage({
+      id: 'm1',
+      conversation_id: 'c1',
+      seq: 1,
+      sender_type: 'user',
+      sender_id: 'u1',
+      sender: { type: 'bot', id: 'b1', display_name: '会议助手', avatar_url: null },
+      created_at: '2026-12-02T10:00:00.000Z',
+    });
+    expect(m.sender_id).toBe('u1');
+    expect(m.sender_type).toBe('user');
+    expect(m.sender_display_name).toBe('会议助手');
+  });
+
+  it('历史消息缺少身份字段时回退为 undefined/null，不影响普通消息', () => {
+    const m = mapSyncMessageToChatMessage({
+      id: 'm1',
+      conversation_id: 'c1',
+      seq: 1,
+      sender_id: 'u1',
+      created_at: '2026-12-02T10:00:00.000Z',
+    });
+    expect(m.sender_id).toBe('u1');
+    expect(m.sender_type).toBeUndefined();
+    expect(m.sender_display_name).toBeUndefined();
+    expect(m.sender_avatar_url).toBeNull();
+    expect(m.content).toBe('');
+  });
 });

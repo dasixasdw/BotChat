@@ -4,6 +4,8 @@ import { Navigate, createHashRouter } from 'react-router-dom';
 
 import { useAuthStore } from '../features/auth/store';
 import { initializeE2ee, resetE2ee } from '../features/e2ee/e2eeManager';
+import { BotEditorPage } from '../pages/bots/BotEditorPage';
+import { BotsPage } from '../pages/bots/BotsPage';
 import { ChatPage } from '../pages/chat/ChatPage';
 import { AiPage } from '../pages/ai/AiPage';
 import { FilesPage } from '../pages/files/FilesPage';
@@ -69,6 +71,30 @@ export const router = createHashRouter([
     element: (
       <RequireAuth>
         <SettingsPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/bots',
+    element: (
+      <RequireAuth>
+        <BotsPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/bots/new',
+    element: (
+      <RequireAuth>
+        <BotEditorPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/bots/:botId/edit',
+    element: (
+      <RequireAuth>
+        <BotEditorPage />
       </RequireAuth>
     ),
   },

@@ -1,0 +1,279 @@
+import type { BotCreateRequest, BotOut, BotUpdateRequest } from '@botchat/api-client';
+import { Button } from '@botchat/ui';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+
+import { apiClient } from '../../features/auth/api';
+
+export interface BotEditorPageProps {
+  /** 测试注入 */
+  getBot?: (botId: string) => Promise<BotOut>;
+  createBot?: (payload: BotCreateRequest) => Promise<BotOut>;
+  updateBot?: (botId: string, payload: BotUpdateRequest) => Promise<BotOut>;
+}
+
+type LoadStatus = 'loading' | 'ready' | 'error';
+
+function optionalText(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
+
+/**
+ * Bot 创建 / 编辑页（M2-UI-1）。
+ *
+ * 创建走 `/bots/new`，编辑走 `/bots/:botId/edit`（`useParams().botId` 区分）。
+ * 创建时显式传入 `enabled`（契约要求必填，默认 true）。
+ */
+export function BotEditorPage({ getBot, createBot, updateBot }: BotEditorPageProps = {}) {
+  const navigate = useNavigate();
+  const { botId } = useParams();
+  const isEdit = botId !== undefined && botId.length > 0;
+  const doGet = useMemo(() => getBot ?? ((id: string) => apiClient.getBot(id)), [getBot]);
+  const doCreate = createBot ?? ((payload: BotCreateRequest) => apiClient.createBot(payload));
+  const doUpdate =
+    updateBot ?? ((id: string, payload: BotUpdateRequest) => apiClient.updateBot(id, payload));
+
+  const [status, setStatus] = useState<LoadStatus>(isEdit ? 'loading' : 'ready');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const [name, setName] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [provider, setProvider] = useState('');
+  const [model, setModel] = useState('');
+  const [systemPrompt, setSystemPrompt] = useState('');
+  const [paramsText, setParamsText] = useState('');
+  const [enabled, setEnabled] = useState(true);
+
+  useEffect(() => {
+    if (!isEdit) return;
+    let cancelled = false;
+    doGet(botId)
+      .then((bot) => {
+        if (cancelled) return;
+        setName(bot.name);
+        setAvatarUrl(bot.avatar_url ?? '');
+        setProvider(bot.provider ?? '');
+        setModel(bot.model ?? '');
+        setSystemPrompt(bot.system_prompt ?? '');
+        setParamsText(bot.params != null ? JSON.stringify(bot.params, null, 2) : '');
+        setEnabled(bot.enabled);
+        setStatus('ready');
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        setStatus('error');
+        setLoadError(cause instanceof Error ? cause.message : '加载 Bot 失败');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, botId, doGet]);
+
+  async function handleSubmit() {
+    const trimmedName = name.trim();
+    if (trimmedName.length === 0) {
+      setSubmitError('请填写名称');
+      return;
+    }
+
+    let params: Record<string, unknown> | undefined;
+    const paramsRaw = paramsText.trim();
+    if (paramsRaw.length > 0) {
+      try {
+        const parsed: unknown = JSON.parse(paramsRaw);
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          setSubmitError('采样参数需为 JSON 对象');
+          return;
+        }
+        params = parsed as Record<string, unknown>;
+      } catch {
+        setSubmitError('采样参数 JSON 格式错误');
+        return;
+      }
+    }
+
+    setSaving(true);
+    setSubmitError(null);
+    try {
+      if (isEdit) {
+        if (botId === undefined) return;
+        await doUpdate(botId, {
+          name: trimmedName,
+          avatar_url: optionalText(avatarUrl),
+          provider: optionalText(provider),
+          model: optionalText(model),
+          system_prompt: optionalText(systemPrompt),
+          params,
+          enabled,
+        });
+      } else {
+        await doCreate({
+          name: trimmedName,
+          avatar_url: optionalText(avatarUrl),
+          provider: optionalText(provider),
+          model: optionalText(model),
+          system_prompt: optionalText(systemPrompt),
+          params,
+          enabled,
+        });
+      }
+      navigate('/bots');
+    } catch (cause) {
+      setSubmitError(cause instanceof Error ? cause.message : '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleText(setter: (value: string) => void) {
+    return (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setter(event.target.value);
+  }
+
+  const heading = isEdit ? '编辑 Bot' : '新建 Bot';
+
+  if (status === 'loading') {
+    return (
+      <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,_#1e293b_0%,_#070b14_55%)] px-6">
+        <p className="text-xs text-slate-500">加载中…</p>
+      </div>
+    );
+  }
+
+  if (status === 'error') {
+    return (
+      <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,_#1e293b_0%,_#070b14_55%)] px-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center shadow-2xl backdrop-blur">
+          <p className="text-sm text-red-400">{loadError ?? '加载 Bot 失败'}</p>
+          <Link to="/bots" className="mt-4 inline-block text-xs text-indigo-300 transition hover:text-indigo-200">
+            返回 Bot 管理
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,_#1e293b_0%,_#070b14_55%)] px-6 py-8">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl backdrop-blur">
+        <header className="mb-6 flex items-center justify-between">
+          <h1 className="text-lg font-semibold text-slate-100">{heading}</h1>
+          <Link to="/bots" className="text-xs text-indigo-300 transition hover:text-indigo-200">
+            返回 Bot 管理
+          </Link>
+        </header>
+
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleSubmit();
+          }}
+        >
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-slate-400">名称</span>
+            <input
+              value={name}
+              onChange={handleText(setName)}
+              placeholder="Bot 展示名"
+              aria-label="名称"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-indigo-400"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-slate-400">头像 URL</span>
+            <input
+              value={avatarUrl}
+              onChange={handleText(setAvatarUrl)}
+              placeholder="https://…"
+              aria-label="头像 URL"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-indigo-400"
+            />
+          </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-slate-400">Provider</span>
+              <input
+                value={provider}
+                onChange={handleText(setProvider)}
+                placeholder="deepseek / openai"
+                aria-label="Provider"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-indigo-400"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-slate-400">模型</span>
+              <input
+                value={model}
+                onChange={handleText(setModel)}
+                placeholder="deepseek-chat"
+                aria-label="模型"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-indigo-400"
+              />
+            </label>
+          </div>
+
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-slate-400">System Prompt</span>
+            <textarea
+              value={systemPrompt}
+              onChange={handleText(setSystemPrompt)}
+              placeholder="给 Bot 的系统提示词"
+              aria-label="System Prompt"
+              rows={3}
+              className="w-full resize-y rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-indigo-400"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-slate-400">
+              采样参数（JSON，如 {'{"temperature": 0.7}'}）
+            </span>
+            <textarea
+              value={paramsText}
+              onChange={handleText(setParamsText)}
+              placeholder='{"temperature": 0.7}'
+              aria-label="采样参数"
+              rows={3}
+              className="w-full resize-y rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 font-mono text-xs text-slate-100 outline-none transition focus:border-indigo-400"
+            />
+          </label>
+
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(event) => setEnabled(event.target.checked)}
+              aria-label="启用"
+              className="size-4 rounded border-slate-700 bg-slate-950/60 accent-indigo-500"
+            />
+            <span className="text-sm text-slate-300">启用 Bot</span>
+          </label>
+
+          {submitError !== null ? (
+            <p data-testid="bot-editor-error" className="text-xs text-red-400">
+              {submitError}
+            </p>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="ghost"
+              onClick={() => navigate('/bots')}
+              disabled={saving}
+            >
+              取消
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              保存
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -192,6 +192,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出我的 Bot */
+        get: operations["list_bots_api_v1_bots_get"];
+        put?: never;
+        /** 创建 Bot（服务端生成并托管 ML-KEM 密钥） */
+        post: operations["create_bot_api_v1_bots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bots/{bot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询 Bot（仅 owner） */
+        get: operations["get_bot_api_v1_bots__bot_id__get"];
+        put?: never;
+        post?: never;
+        /** 删除 Bot（软删除） */
+        delete: operations["delete_bot_api_v1_bots__bot_id__delete"];
+        options?: never;
+        head?: never;
+        /** 更新 Bot 配置（仅 owner） */
+        patch: operations["update_bot_api_v1_bots__bot_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/bots/{bot_id}/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询 Bot 公钥包（任意登录用户，给 Bot 发消息前拉取） */
+        get: operations["get_public_key_api_v1_bots__bot_id__public_key_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bots/{bot_id}/rotate-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 轮换 Bot 密钥（旧版本保留用于解密历史） */
+        post: operations["rotate_key_api_v1_bots__bot_id__rotate_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -241,6 +312,24 @@ export interface paths {
         /** 创建会话内 AI Run（异步队列执行） */
         post: operations["start_ai_run_api_v1_conversations__conversation_id__ai_runs_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversation_id}/bots/{bot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把 Bot 绑定到会话（作为 bot 成员，幂等；可选触发策略） */
+        post: operations["bind_bot_api_v1_conversations__conversation_id__bots__bot_id__post"];
+        /** 把 Bot 从会话解绑（幂等） */
+        delete: operations["unbind_bot_api_v1_conversations__conversation_id__bots__bot_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -883,6 +972,136 @@ export interface components {
             seq: number;
         };
         /**
+         * BotBindRequest
+         * @description 把 Bot 绑定到会话时的可选配置。
+         */
+        BotBindRequest: {
+            /**
+             * Trigger
+             * @description 触发策略：@bot / 全量 / 指令
+             * @default mention
+             * @enum {string}
+             */
+            trigger: "mention" | "all" | "command";
+        };
+        /**
+         * BotCreateRequest
+         * @description 创建 Bot（当前用户为 owner，创建时服务端生成 ML-KEM 密钥）。
+         */
+        BotCreateRequest: {
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Enabled
+             * @description 是否启用
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Model
+             * @description 模型名
+             */
+            model?: string | null;
+            /**
+             * Name
+             * @description 展示名
+             */
+            name: string;
+            /**
+             * Params
+             * @description 采样参数（temperature 等）
+             */
+            params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Provider
+             * @description AI provider（M2-AI 使用）
+             */
+            provider?: string | null;
+            /** System Prompt */
+            system_prompt?: string | null;
+        };
+        /** BotListOut */
+        BotListOut: {
+            /** Items */
+            items: components["schemas"]["BotOut"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * BotOut
+         * @description Bot 详情（owner 视角；不含任何密钥材料）。
+         */
+        BotOut: {
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description?: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model */
+            model?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Provider */
+            provider?: string | null;
+            /** System Prompt */
+            system_prompt?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * BotPublicKeyOut
+         * @description Bot 当前公钥包（供客户端给 Bot 发加密消息前拉取）。
+         */
+        BotPublicKeyOut: {
+            /**
+             * Algorithm
+             * @description MULTI（含 ML-KEM-768 / 1024）
+             */
+            algorithm: string;
+            /**
+             * Bot Id
+             * Format: uuid
+             */
+            bot_id: string;
+            /**
+             * Public Key
+             * @description 多算法公钥包 JSON（{v:1, keys:{...}}）
+             */
+            public_key: string;
+            /**
+             * Version
+             * @description 当前密钥版本号
+             */
+            version: number;
+        };
+        /**
          * BotRunCreateRequest
          * @description Bot 专用 Run 创建请求（内部入口；不依赖真实 User / 用户 SK）。
          */
@@ -922,6 +1141,30 @@ export interface components {
             temperature?: number | null;
             /** Trigger Message Id */
             trigger_message_id?: string | null;
+        };
+        /**
+         * BotUpdateRequest
+         * @description 更新 Bot 配置（全部可选；不涉及密钥）。
+         */
+        BotUpdateRequest: {
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Model */
+            model?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            } | null;
+            /** Provider */
+            provider?: string | null;
+            /** System Prompt */
+            system_prompt?: string | null;
         };
         /**
          * BotUsageOut
@@ -1271,6 +1514,17 @@ export interface components {
             /** Kind */
             kind: string;
             /**
+             * Sender Avatar Url
+             * @description 发送时的头像快照
+             */
+            sender_avatar_url?: string | null;
+            /**
+             * Sender Display Name
+             * @description 发送时的展示名快照（历史消息可能在迁移前为空）
+             * @default
+             */
+            sender_display_name: string;
+            /**
              * Sender Id
              * Format: uuid
              */
@@ -1300,6 +1554,13 @@ export interface components {
             last_read_seq: number;
             /** Left At */
             left_at?: string | null;
+            /**
+             * Meta
+             * @description 成员元数据（Bot 成员含 name/avatar_url/trigger 快照）
+             */
+            meta?: {
+                [key: string]: unknown;
+            } | null;
             /** Muted Until */
             muted_until?: string | null;
             /** Pinned At */
@@ -1313,6 +1574,31 @@ export interface components {
             principal_type: string;
             /** Role */
             role: string;
+        };
+        /**
+         * Mention
+         * @description 消息中 @ 提及的主体（明文元数据，供服务端 Bot 触发判定；正文仍是密文）。
+         *
+         *     `kind` 区分「普通提及」与「指令」：二者都是明文元数据、与密文正文无关；
+         *     客户端在加密前从明文输入识别（`@` 或 `/`），服务端不解密、不解析正文。
+         */
+        Mention: {
+            /**
+             * Kind
+             * @default mention
+             * @enum {string}
+             */
+            kind: "mention" | "command";
+            /**
+             * Principal Id
+             * Format: uuid
+             */
+            principal_id: string;
+            /**
+             * Principal Type
+             * @enum {string}
+             */
+            principal_type: "user" | "bot";
         };
         /** MessageOut */
         MessageOut: {
@@ -1348,6 +1634,17 @@ export interface components {
             kind: string;
             /** Reply To Message Id */
             reply_to_message_id?: string | null;
+            /**
+             * Sender Avatar Url
+             * @description 发送时的头像快照
+             */
+            sender_avatar_url?: string | null;
+            /**
+             * Sender Display Name
+             * @description 发送时的展示名快照（历史消息可能在迁移前为空）
+             * @default
+             */
+            sender_display_name: string;
             /**
              * Sender Id
              * Format: uuid
@@ -1401,6 +1698,11 @@ export interface components {
              * @enum {string}
              */
             kind: "text" | "system" | "file";
+            /**
+             * Mentions
+             * @description @ 提及的主体（Bot 触发判定用）
+             */
+            mentions?: components["schemas"]["Mention"][];
             /**
              * Reply To Message Id
              * @description 引用回复的消息 ID
@@ -2139,6 +2441,221 @@ export interface operations {
             };
         };
     };
+    list_bots_api_v1_bots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotListOut"];
+                };
+            };
+        };
+    };
+    create_bot_api_v1_bots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bot_api_v1_bots__bot_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bot ID */
+                bot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_bot_api_v1_bots__bot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bot ID */
+                bot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_bot_api_v1_bots__bot_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bot ID */
+                bot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_public_key_api_v1_bots__bot_id__public_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bot ID */
+                bot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotPublicKeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_key_api_v1_bots__bot_id__rotate_key_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bot ID */
+                bot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotPublicKeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_conversations_api_v1_conversations_get: {
         parameters: {
             query?: never;
@@ -2321,6 +2838,76 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AIRunOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bind_bot_api_v1_conversations__conversation_id__bots__bot_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 会话 ID */
+                conversation_id: string;
+                /** @description Bot ID */
+                bot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BotBindRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unbind_bot_api_v1_conversations__conversation_id__bots__bot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 会话 ID */
+                conversation_id: string;
+                /** @description Bot ID */
+                bot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

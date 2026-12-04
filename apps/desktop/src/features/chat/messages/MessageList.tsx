@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
+import { StreamingDraftBubble } from '../streaming/StreamingDraftBubble';
+import type { StreamingDraft } from '../streaming/types';
 import { MessageBubble } from './MessageBubble';
 import { dedupeByIdAndClientMsgId, sortBySeq } from './sortDedupe';
 import type { ChatMessage } from './types';
@@ -18,17 +20,25 @@ export interface MessageListProps {
   loadingOlder?: boolean;
   /** 加载更早历史消息失败 */
   historyError?: boolean;
+  /** Bot 流式草稿：独立于正式消息渲染，不参与排序/去重/持久化 */
+  streamingDrafts?: readonly StreamingDraft[];
+  /** 取消进行中的 Bot 草稿 */
+  onCancelDraft?: (draft: StreamingDraft) => void;
+  /** 重试失败的 Bot 草稿 */
+  onRetryDraft?: (draft: StreamingDraft) => void;
 }
 
 /** 距底部小于该像素值视为「吸附底部」，新消息到达时才自动滚动。 */
 const STICK_THRESHOLD_PX = 24;
+
+const EMPTY_DRAFTS: readonly StreamingDraft[] = [];
 
 function messageKey(message: ChatMessage): string {
   return message.id ?? message.client_msg_id ?? `t:${message.created_at}`;
 }
 
 /**
- * 消息流：按 seq 升序 + 按 id/client_msg_id 去重后渲染。
+ * 消息流：按 seq 升序 + 按 id/client_msg_id 去重后渲染；流式草稿在正式消息之后独立渲染。
  * - 不修改父组件传入的数组（排序/去重都返回新数组）；
  * - 吸附底部时自动滚底，用户上翻查看历史时不打断滚动位置；
  * - 滚动到顶部触发 onLoadOlder，加载后保持用户当前查看位置。
@@ -41,6 +51,9 @@ export function MessageList({
   onLoadOlder,
   loadingOlder = false,
   historyError = false,
+  streamingDrafts = EMPTY_DRAFTS,
+  onCancelDraft,
+  onRetryDraft,
 }: MessageListProps) {
   const displayMessages = useMemo(
     () => dedupeByIdAndClientMsgId(sortBySeq(messages)),
@@ -85,11 +98,12 @@ export function MessageList({
     prevScrollHeightRef.current = 0;
   }, [displayMessages]);
 
+  // 新消息或流式草稿增长时，吸附底部则自动滚底
   useEffect(() => {
     if (stickToBottomRef.current) scrollToBottom();
-  }, [displayMessages, scrollToBottom]);
+  }, [displayMessages, streamingDrafts, scrollToBottom]);
 
-  if (displayMessages.length === 0) {
+  if (displayMessages.length === 0 && streamingDrafts.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
         暂无消息，发送第一条消息开始聊天吧
@@ -122,6 +136,14 @@ export function MessageList({
           isMine={message.sender_id === currentUserId}
           onRetry={onRetry}
           onDownloadFile={onDownloadFile}
+        />
+      ))}
+      {streamingDrafts.map((draft) => (
+        <StreamingDraftBubble
+          key={draft.draft_id}
+          draft={draft}
+          onCancel={onCancelDraft}
+          onRetry={onRetryDraft}
         />
       ))}
     </div>

@@ -34,10 +34,18 @@ export interface ChatFileMeta {
 export interface ChatMessage extends MessageLike {
   /** 消息类别：文本 / 文件（system 为服务端系统消息）。 */
   kind?: 'text' | 'file' | 'system';
+  /** 服务端内容生命周期状态（active / recalled / interrupted 等）；interrupted 用于 Bot 被取消的 partial。 */
+  status?: string;
   /** 文件消息元数据（kind=file 时存在）。 */
   file?: ChatFileMeta | null;
   content: string;
   sender_id: string;
+  /** 发送者类型快照（服务端 `sender_type` / `sender.type`）：`user` / `bot` / `system`。 */
+  sender_type?: string;
+  /** 发送者展示名快照（服务端 `sender.display_name`；历史消息可能缺失，展示层需回退）。 */
+  sender_display_name?: string;
+  /** 发送者头像快照（服务端 `sender.avatar_url`；可为空）。 */
+  sender_avatar_url?: string | null;
   send_state: MessageSendState;
   created_at: string;
   /** 原始密文信封（待解密消息存在；解密完成后仍保留，兼容旧缓存可选字段）。 */

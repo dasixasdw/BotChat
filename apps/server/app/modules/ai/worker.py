@@ -245,7 +245,7 @@ class AIRunWorker:
             run = await AIRunRepository(session).get(run_id)
             if run is None or run.status != "running" or run.input_ciphertext is None:
                 return None
-            recipients = await ConversationService(session).get_member_ids(run.conversation_id)
+            recipients = await ConversationService(session).get_user_member_ids(run.conversation_id)
             return _RunState(
                 id=run.id,
                 conversation_id=run.conversation_id,
@@ -549,9 +549,9 @@ class AIRunWorker:
                     actor_type=state.actor_type,
                     bot_id=state.bot_id,
                     bot_name=state.bot_name,
-                    can_auto_finalize=(
-                        state.actor_type == "bot" and self._settings.ai_bot_auto_finalize
-                    ),
+                    # 该事件现在只对用户运行发出（Bot 始终由服务端定稿），
+                    # 因此客户端定稿能力恒为 False。
+                    can_auto_finalize=False,
                     recipient_ids=state.recipients,
                 ),
             )
@@ -622,11 +622,15 @@ class AIRunWorker:
         return [message.model_dump(mode="json") for message in request.messages]
 
     async def _try_auto_finalize(self, state: _RunState, result: _StreamResult) -> bool:
-        """Bot 运行：拿到加密信封后直接服务端定稿（失败则回退客户端定稿）。"""
+        """Bot 运行：拿到加密信封后服务端定稿。
+
+        返回 True 表示已进入终态（completed / failed）；返回 False 表示非 Bot 运行，
+        交由客户端定稿流程。Bot **始终**由服务端定稿（不依赖 `ai_bot_auto_finalize`），
+        回复加密失败时任务明确失败，不回退到客户端定稿。
+        """
         if state.actor_type != "bot" or state.bot_id is None:
             return False
-        if not self._settings.ai_bot_auto_finalize:
-            return False
+        envelope = None
         try:
             envelope = await get_bot_crypto().encrypt_reply(
                 bot_id=state.bot_id,
@@ -635,9 +639,16 @@ class AIRunWorker:
             )
         except Exception:
             logger.exception("ai_bot_encrypt_reply_failed", run_id=str(state.id))
-            return False
         if envelope is None:
-            return False
+            await self._terminal(
+                state,
+                status="failed",
+                code=ErrorCode.BOT_REPLY_ENCRYPT_FAILED,
+                message="Bot 回复加密失败（缺少 Bot 密钥或成员公钥不可用）",
+                partial=result.content,
+                clear_secrets=True,
+            )
+            return True
         try:
             from app.modules.ai.schemas import AIRunFinalizeRequest
             from app.modules.ai.service import AIRunService
@@ -652,7 +663,15 @@ class AIRunWorker:
                 )
         except Exception:
             logger.exception("ai_bot_auto_finalize_failed", run_id=str(state.id))
-            return False
+            await self._terminal(
+                state,
+                status="failed",
+                code=ErrorCode.BOT_FINALIZE_FAILED,
+                message="Bot 服务端定稿失败",
+                partial=result.content,
+                clear_secrets=True,
+            )
+            return True
         logger.info("ai_bot_auto_finalized", run_id=str(state.id), bot_id=str(state.bot_id))
         return True
 

@@ -29,8 +29,15 @@ from app.core.ratelimit import RateLimitMiddleware
 from app.core.redis import close_redis, init_redis
 from app.core.storage import prepare_storage_root
 from app.core.tasking import InlineTaskQueue
+from app.modules.ai.bot_crypto import set_bot_crypto
 from app.modules.ai.bridge import AIRedisEventBridge
 from app.modules.ai.worker import AIRunWorker
+from app.modules.bots import (
+    BotCryptoAdapter,
+    register_trigger_handlers,
+    unregister_trigger_handlers,
+)
+from app.modules.bots.principal import BotPrincipalProvider
 from app.modules.presence import reset_presence_service
 from app.modules.realtime import register_event_handlers, unregister_event_handlers
 from app.modules.realtime.manager import get_connection_manager
@@ -70,12 +77,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         reset_principal_registry()
         get_principal_registry().register(UserPrincipalProvider())
+        get_principal_registry().register(BotPrincipalProvider())
+
+        # Bot 密钥托管自检：未配置主密钥时仅告警，创建/解密私钥在使用时安全失败。
+        if app_settings.bot_master_key is None:
+            logger.warning(
+                "bot_master_key_unset",
+                hint="未配置 BOT_MASTER_KEY；Bot 密钥托管/解密将安全失败",
+            )
+        # Bot 加密适配器：Worker 用它解密上下文 / 服务端定稿（缺密钥时安全降级）。
+        set_bot_crypto(BotCryptoAdapter(app_settings))
 
         # 实时推送：订阅 messages 的领域事件（message.created / message.read）。
         # 先清空再注册，保证同一进程内多次 create_app（测试）不会重复订阅。
         reset_event_bus()
         reset_presence_service()
         register_event_handlers()
+        # Bot 触发：订阅 message.created，创建统一 ai_runs 运行记录（Worker 轮询拾取）。
+        register_trigger_handlers(app_settings)
 
         task_queue = InlineTaskQueue()
         await task_queue.start()
@@ -101,6 +120,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             unregister_event_handlers()
+            unregister_trigger_handlers()
             if ai_worker is not None:
                 await ai_worker.stop()
             if ai_event_bridge is not None:

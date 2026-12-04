@@ -25,13 +25,13 @@ describe('Composer', () => {
   it('点击发送按钮发送并 trim 内容', () => {
     const { onSend, button } = setup({ value: '  你好  ' });
     fireEvent.click(button);
-    expect(onSend).toHaveBeenCalledWith('你好');
+    expect(onSend).toHaveBeenCalledWith('你好', []);
   });
 
   it('Enter 发送', () => {
     const { onSend, textarea } = setup({ value: '你好' });
     fireEvent.keyDown(textarea, { key: 'Enter' });
-    expect(onSend).toHaveBeenCalledWith('你好');
+    expect(onSend).toHaveBeenCalledWith('你好', []);
   });
 
   it('Shift+Enter 换行不发送', () => {
@@ -78,7 +78,7 @@ describe('Composer', () => {
     fireEvent.compositionStart(textarea);
     fireEvent.compositionEnd(textarea);
     fireEvent.keyDown(textarea, { key: 'Enter' });
-    expect(onSend).toHaveBeenCalledWith('你好');
+    expect(onSend).toHaveBeenCalledWith('你好', []);
   });
 });
 
@@ -121,6 +121,29 @@ describe('Composer：文件入口（M3-FILES-CHAT-6/7）', () => {
   it('未传 onFiles 时不渲染文件入口', () => {
     render(<Composer value="" onChange={() => undefined} onSend={() => undefined} />);
     expect(screen.queryByTestId('composer-file-input')).toBeNull();
+  });
+});
+
+describe('Composer：提及/指令解析（M2-BOT）', () => {
+  it('发送时把 @mention 元数据交给 onSend', () => {
+    const onSend = vi.fn();
+    render(<Composer value="@bot 你好" onChange={() => undefined} onSend={onSend} />);
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    expect(onSend).toHaveBeenCalledWith('@bot 你好', [{ kind: 'mention', name: 'bot' }]);
+  });
+
+  it('发送时把 /command 元数据交给 onSend', () => {
+    const onSend = vi.fn();
+    render(<Composer value="/help" onChange={() => undefined} onSend={onSend} />);
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    expect(onSend).toHaveBeenCalledWith('/help', [{ kind: 'command', name: 'help' }]);
+  });
+
+  it('普通消息不带任何提及元数据', () => {
+    const onSend = vi.fn();
+    render(<Composer value="你好" onChange={() => undefined} onSend={onSend} />);
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    expect(onSend).toHaveBeenCalledWith('你好', []);
   });
 });
 

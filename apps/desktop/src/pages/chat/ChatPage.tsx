@@ -1,6 +1,7 @@
 import type { ConversationOut, UserOut } from '@botchat/api-client';
 import type { CipherEnvelopeV2 } from '@botchat/crypto';
 import type { MessageAck, OutboxMessageInput, SyncEngine, SyncMessage } from '@botchat/client-core';
+import type { MessageCompletedData, MessageDeltaData, MessageFailedData } from '@botchat/ws-protocol';
 import { createClientId } from '@botchat/shared';
 import { Button } from '@botchat/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,6 +10,13 @@ import { useNavigate } from 'react-router-dom';
 import { apiClient, fetchMe, logout } from '../../features/auth/api';
 import { useAuthStore } from '../../features/auth/store';
 import { Composer } from '../../features/chat/composer/Composer';
+import { parseMentions, type ParsedMention } from '../../features/chat/composer/mentionParser';
+import { BotBindDialog } from '../../features/chat/bots/BotBindDialog';
+import {
+  resolveBotMentions,
+  sessionBotsFromMembers,
+  type SessionBot,
+} from '../../features/chat/bots/sessionBot';
 import { ConversationList } from '../../features/chat/conversations/ConversationList';
 import {
   updateConversationTitle,
@@ -48,6 +56,7 @@ import {
   enqueueMessage,
   flushOutbox,
   retryOutboxMessage,
+  sendRawEvent,
   startRuntime,
   stopRuntime,
   subscribeServerEvents,
@@ -73,6 +82,20 @@ import {
 import { notificationCoalescer } from '../../features/notifications/coalesce';
 import { buildNotificationBody } from '../../features/notifications/content';
 import { shouldNotify, useNotificationSettings } from '../../features/notifications/settings';
+import {
+  applyClearPending,
+  applyCompleted,
+  applyDelta,
+  applyFailByRunId,
+  applyFailed,
+  applyRemoveByRunId,
+  applySetPending,
+  clearDrafts,
+  getDraftsForConversation,
+  useStreamingStore,
+} from '../../features/chat/streaming/drafts';
+import { botIdentitiesFromMembers, type BotIdentity } from '../../features/chat/streaming/botIdentity';
+import type { StreamingDraft } from '../../features/chat/streaming/types';
 import { getPlatform } from '../../shared/platform';
 
 function Sidebar({
@@ -153,14 +176,19 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showNewConversation, setShowNewConversation] = useState(false);
   const [memberDialog, setMemberDialog] = useState<ConversationOut | null>(null);
+  const [botDialog, setBotDialog] = useState<ConversationOut | null>(null);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const runtimeStatus = useRuntimeStore((state) => state.status);
   const e2eeStatus = useE2eeStore((state) => state.status);
+  const draftsByConversation = useStreamingStore((state) => state.draftsByConversation);
   const notificationsEnabled = useNotificationSettings((state) => state.enabled);
   const retryingRef = useRef<Set<string>>(new Set());
   const decryptingRef = useRef<Set<string>>(new Set());
+  const aiOpRef = useRef<Map<string, { runId: string; type: 'cancel' | 'retry' }>>(new Map());
   const peerTitleCacheRef = useRef<Map<string, string>>(new Map());
   const resolvingTitlesRef = useRef<Set<string>>(new Set());
+  const botIdentityRef = useRef<Map<string, BotIdentity>>(new Map());
+  const sessionBotsRef = useRef<SessionBot[]>([]);
   const selectedConversationIdRef = useRef<string | null>(null);
   const historyLoadingRef = useRef(false);
   const historyEndRef = useRef(false);
@@ -281,6 +309,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
             client_msg_id: item.client_msg_id,
             kind: (item.kind ?? 'text') as 'text',
             content: item.content as CipherEnvelopeV2,
+            mentions: item.mentions,
           });
           if (gen === sessionGenerationRef.current) {
             setMessagesByConversation((prev) =>
@@ -387,6 +416,33 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     }
   }, [conversations, user?.id]);
 
+  // 解析当前会话的 Bot 成员身份，供流式草稿气泡显示 Bot 名称/头像（M2-UI）。
+  // `message.delta` 只带 bot_id，名称/头像取会话成员 meta 的绑定快照；拉取失败时保持旧映射。
+  useEffect(() => {
+    const conversationId = selectedConversationId;
+    const userId = user?.id;
+    const gen = sessionGenerationRef.current;
+    // 会话/账号切换：先清空，避免发送时误用上一会话的 Bot 绑定信息。
+    sessionBotsRef.current = [];
+    if (conversationId == null || userId == null) return;
+    void apiClient
+      .listMembers(conversationId)
+      .then((members) => {
+        if (gen !== sessionGenerationRef.current) return; // 会话代次已变化
+        if (useAuthStore.getState().user?.id !== userId) return; // 账号已切换
+        const map = new Map<string, BotIdentity>();
+        for (const identity of botIdentitiesFromMembers(members)) {
+          map.set(identity.bot_id, identity);
+        }
+        botIdentityRef.current = map;
+        sessionBotsRef.current = sessionBotsFromMembers(members);
+      })
+      .catch(() => {
+        // 拉取失败：保留旧映射；草稿身份可能缺失，展示层回退为通用「Bot」标识。
+        // sessionBotsRef 已清空，未识别到 Bot 时按「无 Bot」处理，不臆造触发意图。
+      });
+  }, [selectedConversationId, user?.id]);
+
   // 会话切换时重置历史分页状态
   useEffect(() => {
     selectedConversationIdRef.current = selectedConversationId;
@@ -476,12 +532,14 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     }
   }, [user?.id, selectedConversationId, messagesByConversation]);
 
-  function handleSend(content: string) {
+  function handleSend(content: string, mentions: ParsedMention[]) {
     if (user === null || selectedConversationId === null) return;
     const conversationId = selectedConversationId;
     const userId = user.id;
     const clientMsgId = createClientId();
     const gen = sessionGenerationRef.current;
+    // 在明文输入阶段把提及/指令解析到当前会话唯一 Bot（快照，避免加密期间会话切换导致串味）。
+    const botMentions = resolveBotMentions(mentions, sessionBotsRef.current);
     const nextMessage: ChatMessage = {
       id: null,
       client_msg_id: clientMsgId,
@@ -500,12 +558,13 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
         const envelope = await encryptMessageForSend(content, conversationId, userId);
         if (gen !== sessionGenerationRef.current) return;
         if (useAuthStore.getState().user?.id !== userId) return;
-        // 2. 入队 outbox
+        // 2. 入队 outbox（mentions 随条目持久化，重试/断网补发不丢失触发意图）
         const enqueued = await enqueueMessage({
           client_msg_id: clientMsgId,
           conversation_id: conversationId,
           kind: 'text',
           content: envelope,
+          mentions: botMentions,
         });
         if (gen !== sessionGenerationRef.current) return;
         if (useAuthStore.getState().user?.id !== userId) return;
@@ -600,6 +659,8 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     retryingRef.current.add(clientMsgId);
     const gen = sessionGenerationRef.current;
     const userId = user.id;
+    // 重试沿用原始明文重解析提及/指令，保证触发意图与首次发送一致（Bot 解绑后自然不触发）。
+    const botMentions = resolveBotMentions(parseMentions(message.content), sessionBotsRef.current);
 
     setMessagesByConversation((prev) =>
       updateMessageSendState(prev, conversationId, clientMsgId, 'sending'),
@@ -621,6 +682,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           conversation_id: conversationId,
           kind: 'text',
           content: envelope,
+          mentions: botMentions,
         });
         if (gen !== sessionGenerationRef.current) return;
         if (useAuthStore.getState().user?.id !== userId) return;
@@ -640,6 +702,33 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
 
   function handleRetryConversations() {
     startSync();
+  }
+
+  function handleCancelDraft(draft: StreamingDraft) {
+    const runId = draft.run_id;
+    if (draft.pendingAction != null) return; // 已有操作进行中，防止重复提交
+    const eventId = createClientId();
+    aiOpRef.current.set(eventId, { runId, type: 'cancel' });
+    applySetPending(runId, 'cancel');
+    const sent = sendRawEvent({ id: eventId, type: 'ai.cancel', data: { run_id: runId } });
+    if (!sent) {
+      // 未连接：回滚 pending，保留草稿
+      applyClearPending(runId);
+      aiOpRef.current.delete(eventId);
+    }
+  }
+
+  function handleRetryDraft(draft: StreamingDraft) {
+    const runId = draft.run_id;
+    if (draft.pendingAction != null) return;
+    const eventId = createClientId();
+    aiOpRef.current.set(eventId, { runId, type: 'retry' });
+    applySetPending(runId, 'retry');
+    const sent = sendRawEvent({ id: eventId, type: 'ai.retry', data: { run_id: runId } });
+    if (!sent) {
+      applyClearPending(runId);
+      aiOpRef.current.delete(eventId);
+    }
   }
 
   // 群成员/群资料事件：重新同步会话列表；若成员面板正开着，刷新面板数据。
@@ -731,6 +820,62 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     });
   }, [startSync]);
 
+  // Bot 流式草稿（M2-UI-3/4）：delta 追加、completed 移除、failed 标记；纯 UI 内存态，不进 sync/缓存。
+  useEffect(() => {
+    return subscribeServerEvents((event) => {
+      if (event.type === 'message.delta') {
+        const data = event.data as MessageDeltaData;
+        if (data != null) {
+          const identity = botIdentityRef.current.get(data.bot_id);
+          applyDelta(
+            data,
+            identity != null
+              ? { display_name: identity.display_name, avatar_url: identity.avatar_url }
+              : undefined,
+          );
+        }
+        return;
+      }
+      if (event.type === 'message.failed') {
+        const data = event.data as MessageFailedData;
+        if (data == null) return;
+        if (data.error?.code === 'CANCELLED') {
+          // 取消成功（无 partial）：清理对应草稿
+          applyRemoveByRunId(data.run_id);
+        } else {
+          applyFailed(data);
+        }
+        return;
+      }
+      if (event.type === 'message.completed') {
+        const data = event.data as MessageCompletedData;
+        if (data != null && data.draft_id != null) applyCompleted(data.draft_id);
+        return;
+      }
+      if (event.type === 'error') {
+        const replyTo = event.reply_to;
+        if (replyTo == null) return;
+        const op = aiOpRef.current.get(replyTo);
+        if (op == null) return;
+        aiOpRef.current.delete(replyTo);
+        if (op.type === 'retry') {
+          // 重试被服务端拒绝：保留 failed 状态并展示错误码
+          applyFailByRunId(op.runId, event.data.code, event.data.message);
+        } else {
+          // 取消失败：回滚 pending，保留 streaming 状态
+          applyClearPending(op.runId);
+        }
+        return;
+      }
+    });
+  }, []);
+
+  // 断线时清理临时草稿：草稿为纯内存态（不持久化），断线期间错过的 delta 无法补齐，
+  // 重连后由 sync 恢复正式消息，避免残留「生成中…」的失效草稿。
+  useEffect(() => {
+    if (runtimeStatus === 'offline') clearDrafts();
+  }, [runtimeStatus]);
+
   function handleConversationCreated(summary: ConversationSummary) {
     setConversations((prev) => upsertConversation(prev, summary));
     setSelectedConversationId(summary.id);
@@ -750,7 +895,18 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     }
   }
 
+  async function openBotDialog() {
+    if (selectedConversationId === null) return;
+    try {
+      const detail = await apiClient.getConversation(selectedConversationId);
+      setBotDialog(detail);
+    } catch {
+      // 拉取失败时保持关闭；用户可稍后重试
+    }
+  }
+
   const currentMessages = getMessagesForConversation(messagesByConversation, selectedConversationId);
+  const currentDrafts = getDraftsForConversation(draftsByConversation, selectedConversationId);
 
   if (user === null) return null;
 
@@ -785,6 +941,9 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
             <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => navigate('/ai')}>
               AI 助手
             </Button>
+            <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => navigate('/bots')}>
+              Bot 管理
+            </Button>
             <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => navigate('/settings')}>
               设置
             </Button>
@@ -803,13 +962,22 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
               </p>
             </div>
             {activeConversation.type === 'group' ? (
-              <Button
-                variant="ghost"
-                className="px-3 py-1 text-xs"
-                onClick={() => void openMemberDialog()}
-              >
-                成员
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  className="px-3 py-1 text-xs"
+                  onClick={() => void openBotDialog()}
+                >
+                  Bot
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="px-3 py-1 text-xs"
+                  onClick={() => void openMemberDialog()}
+                >
+                  成员
+                </Button>
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -822,6 +990,9 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           onLoadOlder={loadOlderMessages}
           loadingOlder={historyStatus === 'loading'}
           historyError={historyStatus === 'error'}
+          streamingDrafts={currentDrafts}
+          onCancelDraft={handleCancelDraft}
+          onRetryDraft={handleRetryDraft}
         />
 
         <div className="border-t border-slate-800 p-4">
@@ -857,6 +1028,15 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           title={memberDialog.title}
           announcement={memberDialog.announcement}
           onClose={() => setMemberDialog(null)}
+          onChanged={() => startSync()}
+        />
+      ) : null}
+      {botDialog !== null ? (
+        <BotBindDialog
+          conversationId={botDialog.id}
+          myRole={botDialog.my_role}
+          title={botDialog.title}
+          onClose={() => setBotDialog(null)}
           onChanged={() => startSync()}
         />
       ) : null}

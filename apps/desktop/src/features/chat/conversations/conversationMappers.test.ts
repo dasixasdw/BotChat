@@ -104,6 +104,8 @@ function lastMessage(partial: Partial<LastMessage> = {}): LastMessage {
     seq: 1,
     sender_type: 'user',
     sender_id: 'other-user',
+    sender_display_name: '对方',
+    sender_avatar_url: null,
     kind: 'text',
     content: { v: 1, alg: 'ML-KEM-768', body: {}, keys: {} },
     status: 'active',

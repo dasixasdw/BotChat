@@ -368,10 +368,23 @@ class ConversationService:
             raise NotFoundError("会话不存在")
         return conversation
 
-    async def get_member_ids(self, conversation_id: uuid.UUID) -> list[uuid.UUID]:
-        """会话内未退出成员的用户 ID（供 realtime 决定推送对象）。"""
+    async def get_user_member_ids(self, conversation_id: uuid.UUID) -> list[uuid.UUID]:
+        """会话内未退出的**人类用户**成员 ID（供 realtime 推送、未读统计）。"""
         members = await self._repo.list_members(conversation_id)
-        return [member.principal_id for member in members if member.left_at is None]
+        return [
+            member.principal_id
+            for member in members
+            if member.left_at is None and member.principal_type == "user"
+        ]
+
+    async def get_bot_member_ids(self, conversation_id: uuid.UUID) -> list[uuid.UUID]:
+        """会话内未退出的**Bot** 成员 ID（供 M2 Bot 触发策略使用）。"""
+        members = await self._repo.list_members(conversation_id)
+        return [
+            member.principal_id
+            for member in members
+            if member.left_at is None and member.principal_type == "bot"
+        ]
 
     async def mark_own_read(self, conversation_id: uuid.UUID, user_id: uuid.UUID, seq: int) -> int:
         """把发送者自己的已读游标推进到刚发出的消息（「发送即已读」）。
@@ -417,11 +430,31 @@ class ConversationService:
         conversation_id: uuid.UUID,
         action: str = "conversation.read",
     ) -> tuple[Conversation, ConversationMember]:
-        """校验"是成员且具备该动作权限"，返回 (会话, 成员行)。"""
+        """校验「当前用户是成员且具备动作权限」（user principal 的便捷封装）。"""
+        return await self.require_principal(
+            principal_type="user",
+            principal_id=user.id,
+            conversation_id=conversation_id,
+            action=action,
+        )
+
+    async def require_principal(
+        self,
+        *,
+        principal_type: str,
+        principal_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        action: str = "conversation.read",
+    ) -> tuple[Conversation, ConversationMember]:
+        """校验「该主体是成员且具备动作权限」，返回 (会话, 成员行)。
+
+        `principal_type` 为 `user` / `bot` / `system` 之一；成员行是权限与已读游标的
+        唯一事实源，这里不额外校验主体是否在 `bots` 表存在（由后续 Bot 模块负责）。
+        """
         conversation = await self._repo.get_active(conversation_id)
         if conversation is None:
             raise NotFoundError("会话不存在")
-        member = await self._repo.get_member(conversation_id, "user", user.id)
+        member = await self._repo.get_member(conversation_id, principal_type, principal_id)
         if member is None or member.left_at is not None:
             raise ForbiddenError("你不是该会话的成员")
         authz.require(member.role, action)

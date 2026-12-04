@@ -57,7 +57,7 @@ async def get_conversation_presence(
     await conversations.require_member(
         user=user, conversation_id=conversation_id, action="conversation.read"
     )
-    member_ids = await conversations.get_member_ids(conversation_id)
+    member_ids = await conversations.get_user_member_ids(conversation_id)
     records = await service.get_many(member_ids)
     return PresenceListOut(
         items=[

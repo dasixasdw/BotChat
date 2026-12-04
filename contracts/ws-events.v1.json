@@ -266,6 +266,72 @@
       "title": "AIMeta",
       "type": "object"
     },
+    "AIRetryClientEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/AIRetryData"
+        },
+        "id": {
+          "description": "事件 ID（ULID/UUID）",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "服务端下行时回指客户端事件 id",
+          "title": "Reply To"
+        },
+        "ts": {
+          "description": "发送方毫秒时间戳（仅观测，排序用 seq）",
+          "title": "Ts",
+          "type": "integer"
+        },
+        "type": {
+          "const": "ai.retry",
+          "default": "ai.retry",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "default": 1,
+          "description": "协议版本（当前 1）",
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "data"
+      ],
+      "title": "AIRetryClientEvent",
+      "type": "object"
+    },
+    "AIRetryData": {
+      "properties": {
+        "run_id": {
+          "format": "uuid",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "title": "AIRetryData",
+      "type": "object"
+    },
     "AuthClientEvent": {
       "additionalProperties": false,
       "properties": {
@@ -890,7 +956,17 @@
       "type": "object"
     },
     "Mention": {
+      "description": "消息中 @ 提及的主体（明文元数据，供服务端 Bot 触发判定；正文仍是密文）。\n\n`kind` 区分「普通提及」与「指令」：二者都是明文元数据、与密文正文无关；\n客户端在加密前从明文输入识别（`@` 或 `/`），服务端不解密、不解析正文。",
       "properties": {
+        "kind": {
+          "default": "mention",
+          "enum": [
+            "mention",
+            "command"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
         "principal_id": {
           "format": "uuid",
           "title": "Principal Id",
@@ -2517,6 +2593,7 @@
     "mapping": {
       "ai.cancel": "#/$defs/AICancelClientEvent",
       "ai.finalize_required": "#/$defs/AIFinalizeRequiredServerEvent",
+      "ai.retry": "#/$defs/AIRetryClientEvent",
       "auth": "#/$defs/AuthClientEvent",
       "auth.ok": "#/$defs/AuthOkServerEvent",
       "conversation.member.joined": "#/$defs/ConversationMemberJoinedServerEvent",
@@ -2566,6 +2643,9 @@
     },
     {
       "$ref": "#/$defs/AICancelClientEvent"
+    },
+    {
+      "$ref": "#/$defs/AIRetryClientEvent"
     },
     {
       "$ref": "#/$defs/AuthOkServerEvent"

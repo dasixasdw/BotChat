@@ -157,6 +157,102 @@ describe('createSyncTransport', () => {
     expect(after.messages?.[0]?.items?.[0]?.id).toBe('m1');
     expect(after.messages?.[0]?.items?.[0]?.seq).toBe(3);
   });
+
+  it('after 把 REST 扁平 sender 字段映射为 SyncMessage.sender 对象', async () => {
+    const client = {
+      syncState: vi.fn(),
+      syncAfter: vi.fn().mockResolvedValue({
+        server_time: '2026-12-02T10:00:00.000Z',
+        cursor: 'cur-2',
+        full_resync_required: false,
+        has_more: false,
+        messages: [
+          {
+            conversation_id: 'c1',
+            latest_seq: 1,
+            has_more: false,
+            items: [
+              {
+                id: 'm1',
+                conversation_id: 'c1',
+                seq: 1,
+                sender_type: 'bot',
+                sender_id: 'b1',
+                sender_display_name: '会议助手',
+                sender_avatar_url: 'https://x/a.png',
+                kind: 'text',
+                content: { v: 1, alg: 'ML-KEM-768', body: {} },
+                status: 'active',
+                created_at: '2026-12-02T10:00:00.000Z',
+                client_msg_id: null,
+                reply_to_message_id: null,
+                edited_at: null,
+                deleted_at: null,
+              },
+            ],
+          },
+        ],
+      }),
+    };
+    const transport = createSyncTransport(client);
+    const after = await transport.after('cur-1');
+    const item = after.messages?.[0]?.items?.[0];
+    expect(item?.sender).toEqual({
+      type: 'bot',
+      id: 'b1',
+      display_name: '会议助手',
+      avatar_url: 'https://x/a.png',
+    });
+  });
+
+  it('state 会话 last_message 也带 sender 身份快照', async () => {
+    const client = {
+      syncState: vi.fn().mockResolvedValue({
+        server_time: '2026-12-02T10:00:00.000Z',
+        cursor: 'cur-1',
+        total: 1,
+        conversations: [
+          {
+            id: 'c1',
+            type: 'bot',
+            title: null,
+            last_seq: 1,
+            last_read_seq: 0,
+            unread: 0,
+            pinned: false,
+            muted: false,
+            last_message_at: null,
+            my_role: 'member',
+            owner_id: null,
+            avatar_url: null,
+            created_at: '2026-12-02T10:00:00.000Z',
+            updated_at: '2026-12-02T10:00:00.000Z',
+            last_message: {
+              id: 'm1',
+              seq: 1,
+              kind: 'text',
+              status: 'active',
+              content: { v: 1, alg: 'ML-KEM-768', body: {} },
+              sender_type: 'bot',
+              sender_id: 'b1',
+              sender_display_name: '会议助手',
+              sender_avatar_url: null,
+              created_at: '2026-12-02T10:00:00.000Z',
+            },
+          },
+        ],
+      }),
+      syncAfter: vi.fn(),
+    };
+    const transport = createSyncTransport(client);
+    const state = await transport.state();
+    expect(state.conversations[0]?.last_message?.sender).toEqual({
+      type: 'bot',
+      id: 'b1',
+      display_name: '会议助手',
+      avatar_url: null,
+    });
+  });
 });
 
 describe('userCacheKey / createUserScopedCache', () => {

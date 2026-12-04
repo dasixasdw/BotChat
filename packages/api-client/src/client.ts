@@ -33,6 +33,13 @@ export type FileOut = Schemas['FileOut'];
 export type FileUploadOut = Schemas['FileUploadOut'];
 export type FileListOut = Schemas['FileListOut'];
 export type FileShareOut = Schemas['FileShareOut'];
+export type BotPublicKeyOut = Schemas['BotPublicKeyOut'];
+export type BotOut = Schemas['BotOut'];
+export type BotListOut = Schemas['BotListOut'];
+export type BotCreateRequest = Schemas['BotCreateRequest'];
+export type BotUpdateRequest = Schemas['BotUpdateRequest'];
+export type BotBindRequest = Schemas['BotBindRequest'];
+export type BotTrigger = BotBindRequest['trigger'];
 export type AIChatRequest = Schemas['AIChatRequest'];
 export type AIChatOut = Schemas['AIChatOut'];
 export type AIConfigOut = Schemas['AIConfigOut'];
@@ -314,6 +321,60 @@ export class ApiClient {
     return this.request<PublicUser[]>('/api/v1/users/batch', {
       method: 'POST',
       body: payload,
+    });
+  }
+
+  /** 查询 Bot 公钥包（给 Bot 发加密消息前拉取）。 */
+  getBotPublicKey(botId: string): Promise<BotPublicKeyOut> {
+    return this.request<BotPublicKeyOut>(`/api/v1/bots/${botId}/public-key`, {
+      method: 'GET',
+    });
+  }
+
+  // ------------------------------------------------------------ Bot（M2-BOT）
+  /** 列出我的 Bot。 */
+  listBots(): Promise<BotListOut> {
+    return this.request<BotListOut>('/api/v1/bots', { method: 'GET' });
+  }
+
+  /** 查询单个 Bot（仅 owner）。 */
+  getBot(botId: string): Promise<BotOut> {
+    return this.request<BotOut>(`/api/v1/bots/${botId}`, { method: 'GET' });
+  }
+
+  /** 创建 Bot（服务端生成并托管 ML-KEM 密钥）。 */
+  createBot(payload: BotCreateRequest): Promise<BotOut> {
+    return this.request<BotOut>('/api/v1/bots', { method: 'POST', body: payload });
+  }
+
+  /** 更新 Bot 配置（仅 owner）。 */
+  updateBot(botId: string, payload: BotUpdateRequest): Promise<BotOut> {
+    return this.request<BotOut>(`/api/v1/bots/${botId}`, {
+      method: 'PATCH',
+      body: payload,
+    });
+  }
+
+  /** 删除 Bot（软删除，仅 owner）。 */
+  deleteBot(botId: string): Promise<void> {
+    return this.request<void>(`/api/v1/bots/${botId}`, { method: 'DELETE' });
+  }
+
+  /**
+   * 把 Bot 绑定到会话（幂等）。
+   * `trigger` 触发策略：`mention`（@bot，默认）/ `all`（全量）/ `command`（指令）。
+   */
+  bindBot(conversationId: string, botId: string, trigger?: BotTrigger): Promise<BotOut> {
+    return this.request<BotOut>(`/api/v1/conversations/${conversationId}/bots/${botId}`, {
+      method: 'POST',
+      body: trigger === undefined ? undefined : { trigger },
+    });
+  }
+
+  /** 把 Bot 从会话解绑（幂等）。 */
+  unbindBot(conversationId: string, botId: string): Promise<void> {
+    return this.request<void>(`/api/v1/conversations/${conversationId}/bots/${botId}`, {
+      method: 'DELETE',
     });
   }
 

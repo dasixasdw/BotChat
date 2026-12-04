@@ -16,6 +16,7 @@ from app.modules.messages.models import Message
 from app.modules.messages.repository import MessageRepository
 from app.modules.messages.schemas import (
     CipherEnvelope,
+    Mention,
     MessageOut,
     MessagePageOut,
     MessageSendRequest,
@@ -27,6 +28,7 @@ __all__ = [
     "EVENT_MESSAGE_READ",
     "EVENT_MESSAGE_RECALLED",
     "CipherEnvelope",
+    "Mention",
     "Message",
     "MessageCreatedPayload",
     "MessageOut",

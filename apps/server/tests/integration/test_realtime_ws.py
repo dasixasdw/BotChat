@@ -336,7 +336,7 @@ async def test_message_send_rejects_unknown_conversation(app: Any, client: Async
 
 
 @pytest.mark.integration
-async def test_message_send_rejects_mentions_for_now(app: Any, client: AsyncClient) -> None:
+async def test_message_send_accepts_mentions(app: Any, client: AsyncClient) -> None:
     alice = await _register(client, "alice")
     bob = await _register(client, "bob")
     conversation_id = await _direct_conversation(client, alice, bob)
@@ -354,9 +354,10 @@ async def test_message_send_rejects_mentions_for_now(app: Any, client: AsyncClie
                 mentions=[{"principal_type": "user", "principal_id": bob["user"]["id"]}],
             )
         )
-        error = await alice_ws.wait_for("error")
-        assert error["data"]["code"] == "VALIDATION_ERROR"
-        assert bob_ws.ws.of_type("message.created") == []
+        ack = await alice_ws.wait_for("message.ack")
+        assert ack["data"]["message_id"]
+        created = await bob_ws.wait_for("message.created")
+        assert created["data"]["message"]["conversation_id"] == conversation_id
 
 
 @pytest.mark.integration

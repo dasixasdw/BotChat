@@ -34,8 +34,12 @@ export function mapSyncMessageToChatMessage(sync: SyncMessage): ChatMessage {
     client_msg_id: sync.client_msg_id ?? null,
     seq: sync.seq,
     sender_id: sync.sender_id ?? sync.sender?.id ?? '',
+    sender_type: sync.sender_type ?? sync.sender?.type,
+    sender_display_name: sync.sender?.display_name,
+    sender_avatar_url: sync.sender?.avatar_url ?? null,
     send_state: 'sent' as const,
     created_at: sync.created_at ?? '',
+    status: sync.status ?? 'active',
   };
 
   if (sync.status === 'recalled') {

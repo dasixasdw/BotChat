@@ -2,12 +2,21 @@ import type { MessageAck } from './models';
 
 export type OutboxStatus = 'pending' | 'sending' | 'failed';
 
+/** 消息中 @ 提及的主体（明文元数据，供服务端 Bot 触发判定；正文仍是密文）。 */
+export interface OutboxMention {
+  principal_type: 'user' | 'bot';
+  principal_id: string;
+  kind: 'mention' | 'command';
+}
+
 export interface OutboxMessageInput {
   client_msg_id: string;
   conversation_id: string;
   kind?: 'text' | 'file';
   content: unknown;
   reply_to_message_id?: string | null;
+  /** 明文输入阶段的提及/指令元数据；离线重试时随条目一起持久化并原样重发。 */
+  mentions?: OutboxMention[];
 }
 
 export interface OutboxItem extends OutboxMessageInput {
