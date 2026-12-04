@@ -394,6 +394,9 @@
 - [~] M3-RELEASE-4 监控与日志采集：服务端结构化日志 + `/healthz` 已有；
       指标/告警、桌面崩溃日志上报未做
 - [ ] M3-RELEASE-5 公开发布强制代码签名与校验清单（当前证书缺失时仍会产出未签名包）
+- [~] M3-RELEASE-6 Release published 自动部署：GitHub Actions → GHCR → SSH →
+      `scripts/deploy-server.sh`（备份/迁移/健康检查/镜像回滚）已加入；
+      需配置 `production` environment、Deploy/GHCR secrets，并在真实服务器完成首次验证
 
 ---
 

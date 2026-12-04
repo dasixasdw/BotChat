@@ -2,8 +2,11 @@
 #
 # 使用（Linux）：
 #   cp deploy/.env.prod.example deploy/.env.prod    # 编辑密码/密钥
-#   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --build
-#   docker compose -f deploy/compose.prod.yml exec server alembic upgrade head
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod build server
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod \
+#     run --rm --no-deps --entrypoint alembic server upgrade head
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod \
+#     up -d --no-deps server
 #   curl http://127.0.0.1:8000/healthz
 #
 # 公网部署请在前面加 TLS 反代（Caddy/Nginx），并把桌面端构建期的 VITE_API_BASE_URL 指向 https 地址。
@@ -40,6 +43,8 @@ services:
       retries: 12
 
   server:
+    # 流水线部署使用预构建镜像；本地仍可 `up -d --build` 现场构建
+    image: ${BOTCHAT_SERVER_IMAGE:-botchat-server:latest}
     build:
       context: ..
       dockerfile: deploy/Dockerfile.server
