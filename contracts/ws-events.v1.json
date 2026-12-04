@@ -99,11 +99,6 @@
           "default": null,
           "title": "Bot Name"
         },
-        "can_auto_finalize": {
-          "default": false,
-          "title": "Can Auto Finalize",
-          "type": "boolean"
-        },
         "content": {
           "title": "Content",
           "type": "string"

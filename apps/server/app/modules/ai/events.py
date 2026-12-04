@@ -36,10 +36,6 @@ class AIFinalizeRequiredPayload(BaseModel):
     actor_type: str = "user"
     bot_id: uuid.UUID | None = None
     bot_name: str | None = None
-    can_auto_finalize: bool = Field(
-        default=False,
-        description="服务端是否具备 Bot 加密能力（为真时客户端可不参与定稿）",
-    )
     recipient_ids: list[uuid.UUID] = Field(default_factory=list)
 
 

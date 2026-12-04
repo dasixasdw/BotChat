@@ -549,9 +549,6 @@ class AIRunWorker:
                     actor_type=state.actor_type,
                     bot_id=state.bot_id,
                     bot_name=state.bot_name,
-                    # 该事件现在只对用户运行发出（Bot 始终由服务端定稿），
-                    # 因此客户端定稿能力恒为 False。
-                    can_auto_finalize=False,
                     recipient_ids=state.recipients,
                 ),
             )

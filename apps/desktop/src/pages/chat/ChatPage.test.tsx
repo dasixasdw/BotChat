@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatPage } from './ChatPage';
@@ -17,6 +17,7 @@ const hoisted = vi.hoisted(() => ({
   sendEncryptedMessage: vi.fn(),
   decryptMessageContent: vi.fn(),
   getE2eeClient: vi.fn(),
+  markRead: vi.fn(),
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -76,6 +77,7 @@ vi.mock('../../features/auth/api', () => ({
     syncState: (...args: unknown[]) => hoisted.syncState(...args),
     syncAfter: (...args: unknown[]) => hoisted.syncAfter(...args),
     listMembers: () => Promise.resolve([]),
+    markRead: (...args: unknown[]) => hoisted.markRead(...args),
   },
   fetchMe: (...args: unknown[]) => hoisted.fetchMe(...args),
   logout: (...args: unknown[]) => hoisted.logout(...args),
@@ -102,11 +104,16 @@ beforeEach(() => {
   hoisted.sendEncryptedMessage.mockReset().mockImplementation(() => new Promise(() => {}));
   hoisted.decryptMessageContent.mockReset().mockImplementation(() => new Promise(() => {}));
   hoisted.getE2eeClient.mockReset().mockReturnValue({ decrypt: vi.fn() });
+  hoisted.markRead.mockReset().mockImplementation((_id: unknown, seq: unknown) =>
+    Promise.resolve({ last_read_seq: seq }),
+  );
 });
 
 afterEach(() => cleanup());
 
-function cachedClientState(): string {
+function cachedClientState(options: { unread?: number; lastSeq?: number } = {}): string {
+  const lastSeq = options.lastSeq ?? 1;
+  const unread = options.unread ?? 0;
   return JSON.stringify({
     version: 1,
     sync: {
@@ -114,7 +121,7 @@ function cachedClientState(): string {
       cursor: 'cached-cursor',
       conversations: [
         {
-          conversation: { id: 'c1', last_seq: 1, title: null, type: 'direct' },
+          conversation: { id: 'c1', last_seq: lastSeq, unread, title: null, type: 'direct' },
           synced_seq: 1,
           messages: [
             {
@@ -302,5 +309,38 @@ describe('ChatPage 并发安全', () => {
     // 旧结果被丢弃：仍显示占位，不显示明文
     expect(screen.queryByText('should-be-discarded')).toBeNull();
     expect(screen.getByText('[加密消息]')).toBeTruthy();
+  });
+});
+
+describe('ChatPage 未读语义（未读 = 没打开窗口看到）', () => {
+  it('选中带未读的会话后立即标记已读', async () => {
+    hoisted.storageMap.set(CACHE_KEY, cachedClientState({ unread: 2, lastSeq: 2 }));
+    render(<ChatPage />);
+
+    fireEvent.click(await screen.findByText('单聊'));
+
+    await waitFor(() => expect(hoisted.markRead).toHaveBeenCalledWith('c1', 2));
+  });
+
+  it('窗口不在前台时不标记已读，回到前台后补标', async () => {
+    hoisted.storageMap.set(CACHE_KEY, cachedClientState({ unread: 2, lastSeq: 2 }));
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    render(<ChatPage />);
+
+    fireEvent.click(await screen.findByText('单聊'));
+    // 后台时收到的消息不算「看过」，不推进游标
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(hoisted.markRead).not.toHaveBeenCalled();
+
+    // 回到前台：补一次已读
+    hasFocus.mockReturnValue(true);
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(hoisted.markRead).toHaveBeenCalledWith('c1', 2));
+
+    hasFocus.mockRestore();
   });
 });

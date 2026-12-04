@@ -162,7 +162,6 @@ async def _on_ai_finalize_required(event: DomainEvent) -> None:
                 actor_type=payload.actor_type,
                 bot_id=payload.bot_id,
                 bot_name=payload.bot_name,
-                can_auto_finalize=payload.can_auto_finalize,
             )
         ),
     )

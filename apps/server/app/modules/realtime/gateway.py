@@ -36,8 +36,8 @@ from app.modules.ai import AIRunService
 from app.modules.conversations import ConversationService
 from app.modules.identity import IdentityService
 from app.modules.messages import Mention, MessageSendRequest, MessageService
-from app.modules.presence import get_presence_service
-from app.modules.realtime.manager import Connection, get_connection_manager
+from app.modules.presence import PresenceService, get_presence_service
+from app.modules.realtime.manager import Connection, ConnectionManager, get_connection_manager
 from app.modules.realtime.protocol import (
     WS_CLOSE_AUTH_FAILED,
     WS_CLOSE_AUTH_TIMEOUT,
@@ -172,8 +172,23 @@ async def handle_connection(websocket: WebSocket, settings: Settings) -> None:
         logger.exception("ws_loop_error", user_id=str(user.id))
     finally:
         manager.unregister(connection)
+        # 多设备/重连：同一用户可能仍有其它连接，只有最后一条断开才能置离线
         with contextlib.suppress(Exception):
-            await get_presence_service(settings).set_offline(user.id)
+            await _mark_offline_if_last_connection(manager, presence, user.id)
+
+
+async def _mark_offline_if_last_connection(
+    manager: ConnectionManager, presence: PresenceService, user_id: uuid.UUID
+) -> bool:
+    """该用户已无任何在线连接时才置离线，返回是否真的置了离线。
+
+    注意：连接表是**进程内**的；多网关实例部署时需要把连接计数下沉到 Redis，
+    否则实例 A 的最后一条连接断开时看不到实例 B 上仍然存在的连接。
+    """
+    if manager.is_online(user_id):
+        return False
+    await presence.set_offline(user_id)
+    return True
 
 
 async def _safe_send(websocket: WebSocket, payload: dict[str, object]) -> None:

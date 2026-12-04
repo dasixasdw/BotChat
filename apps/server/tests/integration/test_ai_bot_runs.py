@@ -40,6 +40,7 @@ from app.modules.ai.provider import ProviderChunk
 from app.modules.ai.repository import AIRunRepository
 from app.modules.ai.schemas import AIChatOut, AIChatRequest, AIRunMessage
 from app.modules.ai.worker import AIRunWorker
+from app.modules.conversations.models import ConversationMember
 
 API = "/api/v1"
 BOT_TOKEN = "bot-test-token-0123456789"
@@ -62,8 +63,7 @@ async def app() -> AsyncIterator[Any]:
         ai_worker_enabled=False,
         ai_worker_poll_seconds=0.01,
         ai_bot_internal_token=SecretStr(BOT_TOKEN),
-        # Bot 始终由服务端定稿，`ai_bot_auto_finalize` 已忽略；用 False 证明该开关不影响行为。
-        ai_bot_auto_finalize=False,
+        ai_bot_auto_finalize=True,
         files_storage_root=str(storage_root),
     )
     application = create_app(settings)
@@ -119,6 +119,27 @@ async def _direct(client: AsyncClient, alice: dict[str, Any], bob: dict[str, Any
     )
     assert response.status_code == 201, response.text
     return str(response.json()["id"])
+
+
+async def _bind_bot(conversation_id: str, bot_id: uuid.UUID) -> None:
+    """把 Bot 写为该会话成员（模拟 M2-BOT 的会话绑定，M2-BOT 落地前由测试代劳）。"""
+    async with get_sessionmaker()() as session:
+        statement = select(ConversationMember).where(
+            ConversationMember.conversation_id == uuid.UUID(conversation_id),
+            ConversationMember.principal_type == "bot",
+            ConversationMember.principal_id == bot_id,
+        )
+        if (await session.execute(statement)).scalar_one_or_none() is not None:
+            return
+        session.add(
+            ConversationMember(
+                conversation_id=uuid.UUID(conversation_id),
+                principal_type="bot",
+                principal_id=bot_id,
+                role="member",
+            )
+        )
+        await session.commit()
 
 
 class FakeProvider:
@@ -185,7 +206,10 @@ async def _create_bot_run(
     api_key: str | None = "sk-bot",
     messages: list[dict[str, Any]] | None = None,
     model: str = "bot-model",
+    bind: bool = True,
 ) -> Any:
+    if bind:
+        await _bind_bot(conversation_id, bot_id)
     headers = {"X-Bot-Internal-Token": token}
     if api_key is not None:
         headers["X-AI-API-Key"] = api_key
@@ -240,84 +264,30 @@ async def test_bot_run_endpoint_disabled_without_config(client: AsyncClient, app
     assert response.status_code == 404
 
 
-# ---------------------------------------------------------------- 创建 + Worker + 无加密适配器
 @pytest.mark.integration
-async def test_bot_run_without_crypto_adapter_fails_explicitly(
-    app: Any, client: AsyncClient
-) -> None:
-    """Bot 无服务端加密适配器时：流式阶段正常（带真实 Bot 身份），
-    但回复加密失败 → 任务明确失败（BOT_REPLY_ENCRYPT_FAILED），不进入 awaiting_finalize。"""
+async def test_bot_run_requires_bot_conversation_membership(client: AsyncClient) -> None:
+    """只有令牌还不够：Bot 必须是该会话的成员，否则可对任意会话发言。"""
     alice = await _register(client, "alice")
     bob = await _register(client, "bob")
     conversation_id = await _direct(client, alice, bob)
-    bot_id = uuid.uuid4()
-    provider = FakeProvider(["你好，", "我是 Bot"])
 
-    response = await _create_bot_run(
+    denied = await _create_bot_run(
         client,
         conversation_id=conversation_id,
-        bot_id=bot_id,
-        messages=[
-            {"role": "user", "content": "历史"},
-            {"role": "assistant", "content": "历史回复"},
-            {"role": "user", "content": "在吗"},
-        ],
+        bot_id=uuid.uuid4(),
+        messages=[{"role": "user", "content": "hi"}],
+        bind=False,
     )
-    assert response.status_code == 202, response.text
-    created = response.json()
-    assert created["actor_type"] == "bot"
-    assert created["bot_id"] == str(bot_id)
-    assert created["bot_name"] == "客服小助手"
-    assert created["user_id"] is None, "Bot 运行不应依赖真实 User"
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["code"] == ErrorCode.FORBIDDEN
 
-    worker = _worker(app, provider)
-    async with WSClient(app, bob["tokens"]["access_token"]) as bob_ws:
-        run_id = str(await _claim())
-        await worker.process(uuid.UUID(run_id))
-
-        deltas = await bob_ws.wait_count("message.delta", 2)
-        assert [d["data"]["chunk"] for d in deltas] == ["你好，", "我是 Bot"]
-        assert all(d["data"]["bot_id"] == str(bot_id) for d in deltas), "流式事件必须带真实 Bot"
-
-        failed = await bob_ws.wait_for("message.failed")
-        assert failed["data"]["error"]["code"] == ErrorCode.BOT_REPLY_ENCRYPT_FAILED
-        assert failed["data"]["partial"] == "你好，我是 Bot"
-
-    run = await _run_status(client, bob, run_id)
-    assert run["status"] == "failed"
-    assert run["error_code"] == ErrorCode.BOT_REPLY_ENCRYPT_FAILED
-
-
-@pytest.mark.integration
-async def test_bot_run_encrypt_reply_exception_fails_run(
-    app: Any, client: AsyncClient
-) -> None:
-    """加密适配器抛出异常（而非返回 None）时，任务同样明确失败。"""
-    alice = await _register(client, "alice")
-    bob = await _register(client, "bob")
-    conversation_id = await _direct(client, alice, bob)
-    bot_id = uuid.uuid4()
-
-    def encrypt(_bot: uuid.UUID, _conversation: uuid.UUID, _plaintext: str) -> dict[str, Any]:
-        raise RuntimeError("crypto adapter broken")
-
-    set_bot_crypto(CallbackBotCrypto(encrypt=encrypt))
-    provider = FakeProvider(["回复"])
-
-    response = await _create_bot_run(
+    allowed = await _create_bot_run(
         client,
         conversation_id=conversation_id,
-        bot_id=bot_id,
+        bot_id=uuid.uuid4(),
         messages=[{"role": "user", "content": "hi"}],
     )
-    assert response.status_code == 202, response.text
-
-    run_id = str(await _claim())
-    await _worker(app, provider).process(uuid.UUID(run_id))
-
-    run = await _run_status(client, bob, run_id)
-    assert run["status"] == "failed"
-    assert run["error_code"] == ErrorCode.BOT_REPLY_ENCRYPT_FAILED
+    assert allowed.status_code == 202, allowed.text
 
 
 # ---------------------------------------------------------------- 服务端自动定稿
@@ -525,9 +495,90 @@ async def test_user_run_keeps_system_sender(app: Any, client: AsyncClient) -> No
     assert page.json()["items"][0]["sender_type"] == "system"
 
 
+
+
+@pytest.mark.integration
+async def test_bot_run_without_crypto_adapter_fails_explicitly(
+    app: Any, client: AsyncClient
+) -> None:
+    """Bot 无服务端加密适配器时：流式阶段正常（带真实 Bot 身份），
+    但回复加密失败 → 任务明确失败（BOT_REPLY_ENCRYPT_FAILED），不进入 awaiting_finalize。"""
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+    bot_id = uuid.uuid4()
+    provider = FakeProvider(["你好，", "我是 Bot"])
+
+    response = await _create_bot_run(
+        client,
+        conversation_id=conversation_id,
+        bot_id=bot_id,
+        messages=[
+            {"role": "user", "content": "历史"},
+            {"role": "assistant", "content": "历史回复"},
+            {"role": "user", "content": "在吗"},
+        ],
+    )
+    assert response.status_code == 202, response.text
+    created = response.json()
+    assert created["actor_type"] == "bot"
+    assert created["bot_id"] == str(bot_id)
+    assert created["bot_name"] == "客服小助手"
+    assert created["user_id"] is None, "Bot 运行不应依赖真实 User"
+
+    worker = _worker(app, provider)
+    async with WSClient(app, bob["tokens"]["access_token"]) as bob_ws:
+        run_id = str(await _claim())
+        await worker.process(uuid.UUID(run_id))
+
+        deltas = await bob_ws.wait_count("message.delta", 2)
+        assert [d["data"]["chunk"] for d in deltas] == ["你好，", "我是 Bot"]
+        assert all(d["data"]["bot_id"] == str(bot_id) for d in deltas), "流式事件必须带真实 Bot"
+
+        failed = await bob_ws.wait_for("message.failed")
+        assert failed["data"]["error"]["code"] == ErrorCode.BOT_REPLY_ENCRYPT_FAILED
+        assert failed["data"]["partial"] == "你好，我是 Bot"
+
+    run = await _run_status(client, bob, run_id)
+    assert run["status"] == "failed"
+    assert run["error_code"] == ErrorCode.BOT_REPLY_ENCRYPT_FAILED
+
+
+@pytest.mark.integration
+async def test_bot_run_encrypt_reply_exception_fails_run(
+    app: Any, client: AsyncClient
+) -> None:
+    """加密适配器抛出异常（而非返回 None）时，任务同样明确失败。"""
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    conversation_id = await _direct(client, alice, bob)
+    bot_id = uuid.uuid4()
+
+    def encrypt(_bot: uuid.UUID, _conversation: uuid.UUID, _plaintext: str) -> dict[str, Any]:
+        raise RuntimeError("crypto adapter broken")
+
+    set_bot_crypto(CallbackBotCrypto(encrypt=encrypt))
+    provider = FakeProvider(["回复"])
+
+    response = await _create_bot_run(
+        client,
+        conversation_id=conversation_id,
+        bot_id=bot_id,
+        messages=[{"role": "user", "content": "hi"}],
+    )
+    assert response.status_code == 202, response.text
+
+    run_id = str(await _claim())
+    await _worker(app, provider).process(uuid.UUID(run_id))
+
+    run = await _run_status(client, bob, run_id)
+    assert run["status"] == "failed"
+    assert run["error_code"] == ErrorCode.BOT_REPLY_ENCRYPT_FAILED
+
+
 @pytest.mark.integration
 async def test_user_run_requires_client_finalize(app: Any, client: AsyncClient) -> None:
-    """用户 AI 保持客户端定稿：Worker 后进入 awaiting_finalize 且 can_auto_finalize=False。"""
+    """用户 AI 保持客户端定稿：进入 awaiting_finalize 且不再携带 can_auto_finalize 字段。"""
     alice = await _register(client, "alice")
     bob = await _register(client, "bob")
     conversation_id = await _direct(client, alice, bob)
@@ -544,11 +595,9 @@ async def test_user_run_requires_client_finalize(app: Any, client: AsyncClient) 
         await _worker(app, FakeProvider(["用户回复"])).process(uuid.UUID(run_id))
         required = await bob_ws.wait_for("ai.finalize_required")
         assert required["data"]["actor_type"] == "user"
-        assert required["data"]["can_auto_finalize"] is False
+        assert "can_auto_finalize" not in required["data"]
 
     run = await _run_status(client, bob, run_id)
     assert run["status"] == "awaiting_finalize"
-
-
 async def _noop() -> None:  # pragma: no cover - 保留 asyncio 导入用途
     await asyncio.sleep(0)

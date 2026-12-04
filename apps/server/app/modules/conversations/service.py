@@ -209,6 +209,8 @@ class ConversationService:
         authz.require(member.role, "conversation.member_add")
         if conversation.type != "group":
             raise ConflictError("只有群聊支持邀请成员（单聊请直接建会话）")
+        # 同一请求里重复的 ID 只处理一次：旧实现会在复合主键上触发 IntegrityError（500）
+        member_ids = list(dict.fromkeys(member_ids))
         existing = await self._repo.list_members(conversation_id)
         rows_by_id = {
             member.principal_id: member for member in existing if member.principal_type == "user"
@@ -385,6 +387,16 @@ class ConversationService:
             for member in members
             if member.left_at is None and member.principal_type == "bot"
         ]
+
+    async def require_bot_member(self, conversation_id: uuid.UUID, bot_id: uuid.UUID) -> None:
+        """校验 Bot 是该会话的活跃成员（M2-BOT 绑定/解绑时维护该成员行）。
+
+        Bot 运行入口只有一个内部令牌，若不再校验「Bot ↔ 会话」绑定，
+        持令牌方就能对任意会话以任意 Bot 身份发言。
+        """
+        member = await self._repo.get_member(conversation_id, "bot", bot_id)
+        if member is None or member.left_at is not None:
+            raise ForbiddenError("Bot 不在该会话中")
 
     async def mark_own_read(self, conversation_id: uuid.UUID, user_id: uuid.UUID, seq: int) -> int:
         """把发送者自己的已读游标推进到刚发出的消息（「发送即已读」）。

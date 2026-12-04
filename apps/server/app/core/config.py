@@ -128,6 +128,9 @@ class Settings(BaseSettings):
     ai_bot_internal_token: SecretStr | None = None
     #: 已废弃（保留兼容）：Bot 始终由服务端定稿，该开关不再影响行为
     ai_bot_auto_finalize: bool = True
+    #: 创建 Bot 运行时是否要求 Bot 是该会话的活跃成员（M2-BOT 绑定后才有成员行）。
+    #: 默认开启：单靠内部令牌不足以防止对任意会话发起 Bot 运行。
+    ai_bot_require_conversation_membership: bool = True
     #: 服务端持有的 OpenAI 兼容 Provider API Key（Bot 运行使用；不返回客户端/写日志）
     ai_provider_api_key: str | None = None
 

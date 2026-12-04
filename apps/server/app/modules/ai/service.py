@@ -147,6 +147,8 @@ class AIRunService:
           （`bot_crypto.get_bot_crypto()`）从会话密文解密。
         """
         await self._conversations.require_active(conversation_id)
+        if self._settings.ai_bot_require_conversation_membership:
+            await self._conversations.require_bot_member(conversation_id, bot.bot_id)
         provider_name = bot.provider or payload.provider or self._settings.ai_provider
         self._providers.build(provider_name)  # 验证 provider 名称
         model = (

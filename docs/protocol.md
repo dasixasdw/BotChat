@@ -321,6 +321,7 @@ sequenceDiagram
 | `PROVIDER_ERROR` | — | — | LLM 厂商错误 | ✅ |
 | `QUOTA_EXCEEDED` | 429 | — | AI 配额用尽 | ❌ |
 | `CONTEXT_TOO_LONG` | 422 | — | 上下文超模型窗口 | ❌（需清空/截断） |
+| `BOT_CONTEXT_UNAVAILABLE` | 409 | — | Bot 无法解密会话上下文（无 Bot 密钥/格式不支持） | ❌ |
 | `CANCELLED` | — | — | 用户取消 | ❌ |
 | `PROTOCOL_VERSION_UNSUPPORTED` | — | 4400 | 协议版本不支持 | ❌（升级客户端） |
 | `AUTH_TIMEOUT` | — | 4401 | 首帧鉴权超时 | ❌ |

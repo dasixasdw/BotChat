@@ -392,7 +392,6 @@ export type V16 = number;
 export type ActorType = string;
 export type BotId1 = string | null;
 export type BotName = string | null;
-export type CanAutoFinalize = boolean;
 export type Content = string;
 export type ConversationId7 = string;
 export type DraftId3 = string;
@@ -956,7 +955,6 @@ export interface AIFinalizeRequiredData {
   actor_type?: ActorType;
   bot_id?: BotId1;
   bot_name?: BotName;
-  can_auto_finalize?: CanAutoFinalize;
   content: Content;
   conversation_id: ConversationId7;
   draft_id: DraftId3;
