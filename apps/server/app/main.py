@@ -31,6 +31,7 @@ from app.core.storage import prepare_storage_root
 from app.core.tasking import InlineTaskQueue
 from app.modules.ai.bridge import AIRedisEventBridge
 from app.modules.ai.worker import AIRunWorker
+from app.modules.presence import reset_presence_service
 from app.modules.realtime import register_event_handlers, unregister_event_handlers
 from app.modules.realtime.manager import get_connection_manager
 from app.modules.users.principal import UserPrincipalProvider
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # 实时推送：订阅 messages 的领域事件（message.created / message.read）。
         # 先清空再注册，保证同一进程内多次 create_app（测试）不会重复订阅。
         reset_event_bus()
+        reset_presence_service()
         register_event_handlers()
 
         task_queue = InlineTaskQueue()

@@ -36,6 +36,7 @@ from app.modules.ai import AIRunService
 from app.modules.conversations import ConversationService
 from app.modules.identity import IdentityService
 from app.modules.messages import MessageSendRequest, MessageService
+from app.modules.presence import get_presence_service
 from app.modules.realtime.manager import Connection, get_connection_manager
 from app.modules.realtime.protocol import (
     WS_CLOSE_AUTH_FAILED,
@@ -152,6 +153,9 @@ async def handle_connection(websocket: WebSocket, settings: Settings) -> None:
 
     connection = Connection(websocket=websocket, user_id=user.id)
     manager.register(connection)
+    presence = get_presence_service(settings)
+    with contextlib.suppress(Exception):
+        await presence.set_online(user.id)
 
     # ---------------- 3. 事件循环 ----------------
     try:
@@ -167,6 +171,8 @@ async def handle_connection(websocket: WebSocket, settings: Settings) -> None:
         logger.exception("ws_loop_error", user_id=str(user.id))
     finally:
         manager.unregister(connection)
+        with contextlib.suppress(Exception):
+            await get_presence_service(settings).set_offline(user.id)
 
 
 async def _safe_send(websocket: WebSocket, payload: dict[str, object]) -> None:
@@ -183,6 +189,9 @@ async def _dispatch(connection: Connection, raw: object, settings: Settings) -> 
         return
 
     try:
+        # 任何一帧都视为心跳：续期在线 TTL（不广播）
+        with contextlib.suppress(Exception):
+            await get_presence_service(settings).touch(connection.user_id)
         await _route(connection, event, settings)
     except AppError as exc:
         logger.info(

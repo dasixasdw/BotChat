@@ -1671,6 +1671,56 @@
         "title": "NotificationSummaryOut",
         "type": "object"
       },
+      "PresenceListOut": {
+        "description": "一组用户的在线状态（会话成员列表用）。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PresenceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PresenceListOut",
+        "type": "object"
+      },
+      "PresenceOut": {
+        "description": "单个用户的在线状态。",
+        "properties": {
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最近一次在线时间（离线时可展示「最后在线」）",
+            "title": "Last Seen At"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "online"
+        ],
+        "title": "PresenceOut",
+        "type": "object"
+      },
       "PublicKeyOut": {
         "description": "公开密钥查询结果。",
         "properties": {
@@ -3552,6 +3602,56 @@
         ]
       }
     },
+    "/api/v1/conversations/{conversation_id}/presence": {
+      "get": {
+        "operationId": "get_conversation_presence_api_v1_conversations__conversation_id__presence_get",
+        "parameters": [
+          {
+            "description": "会话 ID",
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "description": "会话 ID",
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresenceListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "查询会话成员的在线状态",
+        "tags": [
+          "presence"
+        ]
+      }
+    },
     "/api/v1/conversations/{conversation_id}/read": {
       "post": {
         "operationId": "mark_read_api_v1_conversations__conversation_id__read_post",
@@ -4571,6 +4671,56 @@
         "summary": "获取用户公开资料",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}/presence": {
+      "get": {
+        "operationId": "get_user_presence_api_v1_users__user_id__presence_get",
+        "parameters": [
+          {
+            "description": "目标用户 ID",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "目标用户 ID",
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresenceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "查询用户在线状态（自己或有共同会话的用户）",
+        "tags": [
+          "presence"
         ]
       }
     },

@@ -300,6 +300,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{conversation_id}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询会话成员的在线状态 */
+        get: operations["get_conversation_presence_api_v1_conversations__conversation_id__presence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations/{conversation_id}/read": {
         parameters: {
             query?: never;
@@ -583,6 +600,23 @@ export interface paths {
         };
         /** 获取用户公开资料 */
         get: operations["get_user_api_v1_users__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询用户在线状态（自己或有共同会话的用户） */
+        get: operations["get_user_presence_api_v1_users__user_id__presence_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1399,6 +1433,32 @@ export interface components {
              * @description 所有会话未读总数（不含免打扰过滤）
              */
             total_unread: number;
+        };
+        /**
+         * PresenceListOut
+         * @description 一组用户的在线状态（会话成员列表用）。
+         */
+        PresenceListOut: {
+            /** Items */
+            items: components["schemas"]["PresenceOut"][];
+        };
+        /**
+         * PresenceOut
+         * @description 单个用户的在线状态。
+         */
+        PresenceOut: {
+            /**
+             * Last Seen At
+             * @description 最近一次在线时间（离线时可展示「最后在线」）
+             */
+            last_seen_at?: string | null;
+            /** Online */
+            online: boolean;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
         };
         /**
          * PublicKeyOut
@@ -2485,6 +2545,38 @@ export interface operations {
             };
         };
     };
+    get_conversation_presence_api_v1_conversations__conversation_id__presence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 会话 ID */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresenceListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     mark_read_api_v1_conversations__conversation_id__read_post: {
         parameters: {
             query?: never;
@@ -3052,6 +3144,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_presence_api_v1_users__user_id__presence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 目标用户 ID */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresenceOut"];
                 };
             };
             /** @description Validation Error */

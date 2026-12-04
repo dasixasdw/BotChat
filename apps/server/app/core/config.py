@@ -115,6 +115,13 @@ class Settings(BaseSettings):
     #: 内联 AI Worker 开关；关闭后 API 仍可创建 queued run，由独立 worker 消费。
     ai_worker_enabled: bool = True
     ai_worker_poll_seconds: float = Field(default=0.5, gt=0, le=60)
+    # --- 在线状态（M2-PRES）---
+    presence_enabled: bool = True
+    #: 在线状态 TTL：连接期间心跳续期；断线后最多这么久变为离线
+    presence_ttl_seconds: int = Field(default=60, ge=5, le=3600)
+    #: 最近一次在线时间的保留时长（离线展示「最后在线」）
+    presence_last_seen_ttl_seconds: int = Field(default=7 * 24 * 60 * 60, ge=60)
+
     # --- Bot 运行（M2-AI 为 M2-BOT 提供的接入能力）---
     #: Bot 专用 Run 入口的内部令牌；为空表示该入口关闭（fail-closed）
     ai_bot_internal_token: SecretStr | None = None

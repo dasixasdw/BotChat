@@ -37,6 +37,8 @@ from app.modules.realtime.schemas import (
     PingClientEvent,
     PongData,
     PongServerEvent,
+    PresenceUpdateData,
+    PresenceUpdateServerEvent,
     ReceiptReadData,
     ReceiptReadServerEvent,
     TypingServerData,
@@ -284,6 +286,19 @@ def typing_event(
     return make_event(
         TypingServerEvent,
         TypingServerData(conversation_id=conversation_id, user_id=user_id, state=state),
+    )
+
+
+def presence_update_event(
+    *,
+    user_id: uuid.UUID,
+    online: bool,
+    last_seen_at: datetime | None = None,
+) -> PresenceUpdateServerEvent:
+    """在线状态变化（仅推给有共同会话的成员）。"""
+    return make_event(
+        PresenceUpdateServerEvent,
+        PresenceUpdateData(user_id=user_id, online=online, last_seen_at=last_seen_at),
     )
 
 

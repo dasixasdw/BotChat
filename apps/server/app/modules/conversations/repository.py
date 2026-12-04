@@ -7,6 +7,7 @@ from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.modules.conversations.models import Conversation, ConversationMember
 
@@ -191,6 +192,43 @@ class ConversationRepository:
         )
         rows = list((await self._session.execute(statement)).scalars())
         return {row.conversation_id: row for row in rows}
+
+    async def has_shared_conversation(self, user_a: uuid.UUID, user_b: uuid.UUID) -> bool:
+        """两人是否在同一个未退出的会话里（presence 查询授权用）。"""
+        first = aliased(ConversationMember)
+        second = aliased(ConversationMember)
+        statement = (
+            select(first.conversation_id)
+            .join(second, second.conversation_id == first.conversation_id)
+            .where(
+                first.principal_type == "user",
+                first.principal_id == user_a,
+                first.left_at.is_(None),
+                second.principal_type == "user",
+                second.principal_id == user_b,
+                second.left_at.is_(None),
+            )
+            .limit(1)
+        )
+        return (await self._session.execute(statement)).first() is not None
+
+    async def peer_user_ids(self, user_id: uuid.UUID) -> list[uuid.UUID]:
+        """与该用户有共同会话的活跃用户（presence 广播范围）。"""
+        mine = select(ConversationMember.conversation_id).where(
+            ConversationMember.principal_type == "user",
+            ConversationMember.principal_id == user_id,
+            ConversationMember.left_at.is_(None),
+        )
+        statement = (
+            select(ConversationMember.principal_id)
+            .where(
+                ConversationMember.conversation_id.in_(mine),
+                ConversationMember.principal_type == "user",
+                ConversationMember.left_at.is_(None),
+            )
+            .distinct()
+        )
+        return list((await self._session.execute(statement)).scalars().all())
 
     async def flush(self) -> None:
         await self._session.flush()
