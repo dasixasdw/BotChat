@@ -6,7 +6,7 @@
 历史消息无法回填真实展示名，`sender_display_name` 落空串、`sender_avatar_url` 落 NULL；
 客户端对空展示名需回退到 `sender_id` 对应的本地资料。
 
-Revision ID: 20261204_1500_message_sender_identity
+Revision ID: 20261204_1500_sender_identity
 Revises: 20261204_1400_ai_run_bot_fk
 """
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "20261204_1500_message_sender_identity"
+revision = "20261204_1500_sender_identity"
 down_revision = "20261204_1400_ai_run_bot_fk"
 branch_labels = None
 depends_on = None
