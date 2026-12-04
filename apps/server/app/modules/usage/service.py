@@ -76,6 +76,8 @@ class UsageService:
             raise ValidationError("token 用量不能为 0")
 
         start, _end = month_period()
+        # 先锁定用户行再求和，避免并发 run 同时通过配额检查（M3-USAGE-5）
+        await self._repo.lock_user(user.id)
         used = await self._repo.sum_tokens_since(user.id, start)
         quota = self._settings.usage_monthly_token_quota
         # quota=0 表示不限量（只在明确配置上限时校验）

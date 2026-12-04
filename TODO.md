@@ -285,7 +285,7 @@
       设/撤管理员、退群已完成；**改群名/公告/头像编辑未实现**
 - [~] M3-GROUP-C3 成员事件：已订阅 `conversation.member.*` / `conversation.updated` 并刷新会话/成员面板；
       **被移出/退群后尚未禁用输入、未清空当前会话；公告仅在成员面板打开时刷新**
-- [ ] M3-GROUP-C4 退出后重新邀请：服务端 `add_members` 目前跳过已存在行，不会把 `left_at` 置空，
+- [x] M3-GROUP-C4 退出后重新邀请：服务端 `add_members` 现在会重新激活 `left_at` 非空的成员，
       邀请会“成功但成员不恢复”；需服务端重新激活或 UI 明确提示
 - [ ] M3-GROUP-C5 群资料编辑 UI：群名/公告/头像编辑（服务端 `PATCH /conversations/{id}` 已支持）
 - [ ] M3-GROUP-C6 被移出/主动退群后的客户端处理：禁用输入、清理当前会话、提示失去访问
@@ -372,7 +372,7 @@
       设置页「用量与配额」：本月已用 / 配额 / 剩余 + 进度条（≥70% 琥珀、≥90% 红）+ 按 Bot 明细；
       配额为 0 时显示"未设置配额上限"
 - [ ] M3-USAGE-4 管理端跨用户用量查询（需先引入全局 admin 角色）
-- [ ] M3-USAGE-5 配额并发原子性：当前 `sum` 后再 `add`，并发 AI run 可超限
+- [x] M3-USAGE-5 配额并发原子性：`record()` 先用 `SELECT … FOR UPDATE` 锁用户行，再求和 + 写入
 
 ### M3-OPS · 限流、审计与 outbox（🚧）
 
@@ -697,3 +697,12 @@ ruff / mypy / contracts:check 全通过。
 > 风险排查详情见 2026-12-04 的审查记录（限流绕过、上传/WS DoS、SQLite 迁移、CSP、
 > 依赖漏洞、配额竞态等）；对应任务已落在 M2-AI-7、M3-FILES-5、M3-OPS-5、M3-RELEASE-5、
 > X-CI-3/4、X-SQLITE-1、X-DEP-1、X-SEC-2。
+
+---
+
+## 实现记录 · 2026-12-04（服务端小项：重新邀请 / 配额原子性）
+
+- **M3-GROUP-C4**：`ConversationService.add_members` 不再对「已退出（`left_at` 非空）」的成员直接跳过，
+  而是重置 `left_at = NULL` 并刷新 `joined_at`；重新邀请后成员可正常收发消息。
+- **M3-USAGE-5**：`UsageService.record` 在求和前执行 `SELECT users.id … FOR UPDATE`，
+  同一用户的并发 AI run 在配额检查上串行化（PostgreSQL 行锁；SQLite 由写事务串行化）。

@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.usage.models import UsageRecord
+from app.modules.users import User
 
 
 class UsageRepository:
@@ -42,6 +43,10 @@ class UsageRepository:
         self._session.add(record)
         await self._session.flush()
         return record
+
+    async def lock_user(self, user_id: uuid.UUID) -> None:
+        """串行化同一用户的配额检查（PG 行锁；SQLite 由写事务串行化）。"""
+        await self._session.execute(select(User.id).where(User.id == user_id).with_for_update())
 
     async def sum_tokens_since(self, user_id: uuid.UUID, since: datetime) -> int:
         """某用户在 `since` 之后的 token 总量（配额计算）。"""

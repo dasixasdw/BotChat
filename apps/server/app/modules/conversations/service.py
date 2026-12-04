@@ -210,14 +210,24 @@ class ConversationService:
         if conversation.type != "group":
             raise ConflictError("只有群聊支持邀请成员（单聊请直接建会话）")
         existing = await self._repo.list_members(conversation_id)
-        active_ids = {m.principal_id for m in existing if m.left_at is None}
+        rows_by_id = {
+            member.principal_id: member for member in existing if member.principal_type == "user"
+        }
+        active_ids = {mid for mid, row in rows_by_id.items() if row.left_at is None}
         newcomers = [mid for mid in member_ids if mid not in active_ids]
         if len(active_ids) + len(newcomers) > _MAX_GROUP_MEMBERS:
             raise ConflictError(f"群成员上限 {_MAX_GROUP_MEMBERS} 人")
 
+        now = datetime.now(UTC)
         for target_id in member_ids:
-            if await self._repo.get_member(conversation_id, "user", target_id) is not None:
+            row = rows_by_id.get(target_id)
+            if row is not None and row.left_at is None:
                 continue  # 已在会话中，幂等跳过
+            if row is not None:
+                # 曾经退出/被移出：重新激活，而不是当成「已存在」跳过
+                row.left_at = None
+                row.joined_at = now
+                continue
             if await self._users.find_by_id(target_id) is None:
                 raise NotFoundError(f"用户不存在: {target_id}")
             await self._repo.add_member(
