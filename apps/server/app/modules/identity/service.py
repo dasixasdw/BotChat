@@ -19,6 +19,7 @@ from app.core.security import (
     refresh_token_expiry,
     verify_password,
 )
+from app.modules.audit import AuditService
 from app.modules.identity.models import AuthSession
 from app.modules.identity.repository import IdentityRepository
 from app.modules.identity.schemas import (
@@ -53,6 +54,9 @@ class IdentityService:
         except IntegrityError as exc:
             await self._session.rollback()
             raise ConflictError("用户名已被占用") from exc
+        await AuditService(self._session).record(
+            action="auth.register", actor_id=user.id, target_type="user", target_id=user.id
+        )
         return AuthResponse(user=UserOut.model_validate(user), tokens=tokens)
 
     async def login(self, payload: LoginRequest) -> AuthResponse:
@@ -69,6 +73,9 @@ class IdentityService:
         tokens = await self._start_session(user.id)
         await self._session.refresh(user)
         await self._session.commit()
+        await AuditService(self._session).record(
+            action="auth.login", actor_id=user.id, target_type="user", target_id=user.id
+        )
         return AuthResponse(user=UserOut.model_validate(user), tokens=tokens)
 
     async def refresh(self, refresh_token: str) -> TokenPair:

@@ -31,6 +31,7 @@ from app.core.storage import prepare_storage_root
 from app.core.tasking import InlineTaskQueue
 from app.modules.ai.bridge import AIRedisEventBridge
 from app.modules.ai.worker import AIRunWorker
+from app.modules.audit import register_audit_handlers, unregister_audit_handlers
 from app.modules.presence import reset_presence_service
 from app.modules.realtime import register_event_handlers, unregister_event_handlers
 from app.modules.realtime.manager import get_connection_manager
@@ -76,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         reset_event_bus()
         reset_presence_service()
         register_event_handlers()
+        register_audit_handlers()
 
         task_queue = InlineTaskQueue()
         await task_queue.start()
@@ -101,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             unregister_event_handlers()
+            unregister_audit_handlers()
             if ai_worker is not None:
                 await ai_worker.stop()
             if ai_event_bridge is not None:
