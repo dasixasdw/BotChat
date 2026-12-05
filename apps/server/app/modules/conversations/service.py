@@ -185,6 +185,7 @@ class ConversationService:
             # updated_at 由数据库 onupdate 生成，UPDATE 后属性会过期；
             # 异步会话里必须在 async 上下文刷新，否则序列化时触发懒加载报 MissingGreenlet。
             await self._session.refresh(conversation)
+            recipients = await self._event_recipients(conversation.id)
             await get_event_bus().publish(
                 DomainEvent(
                     event_type=EVENT_CONVERSATION_UPDATED,
@@ -194,6 +195,7 @@ class ConversationService:
                         title=changed.get("title"),
                         avatar_url=changed.get("avatar_url"),
                         announcement=changed.get("announcement"),
+                        recipient_ids=recipients,
                     ),
                 )
             )
@@ -241,6 +243,7 @@ class ConversationService:
         await self._repo.flush()
         await self._session.commit()
         if newcomers:
+            recipients = await self._event_recipients(conversation_id)
             await get_event_bus().publish(
                 DomainEvent(
                     event_type=EVENT_MEMBER_JOINED,
@@ -248,6 +251,7 @@ class ConversationService:
                         conversation_id=conversation_id,
                         actor_id=user.id,
                         member_ids=newcomers,
+                        recipient_ids=recipients,
                     ),
                 )
             )
@@ -270,6 +274,7 @@ class ConversationService:
         await self._repo.flush()
         await self._session.commit()
         is_self_leave = member_id == user.id
+        recipients = await self._event_recipients(conversation_id, member_id)
         await get_event_bus().publish(
             DomainEvent(
                 event_type=EVENT_MEMBER_LEFT if is_self_leave else EVENT_MEMBER_REMOVED,
@@ -278,12 +283,14 @@ class ConversationService:
                         conversation_id=conversation_id,
                         member_id=member_id,
                         actor_id=user.id,
+                        recipient_ids=recipients,
                     )
                     if is_self_leave
                     else MemberRemovedPayload(
                         conversation_id=conversation_id,
                         member_id=member_id,
                         actor_id=user.id,
+                        recipient_ids=recipients,
                     )
                 ),
             )
@@ -314,6 +321,7 @@ class ConversationService:
         target.role = role
         await self._repo.flush()
         await self._session.commit()
+        recipients = await self._event_recipients(conversation_id, member_id)
         await get_event_bus().publish(
             DomainEvent(
                 event_type=EVENT_MEMBER_ROLE_CHANGED,
@@ -322,6 +330,7 @@ class ConversationService:
                     member_id=member_id,
                     actor_id=user.id,
                     role=role,
+                    recipient_ids=recipients,
                 ),
             )
         )
@@ -471,6 +480,21 @@ class ConversationService:
             raise ForbiddenError("你不是该会话的成员")
         authz.require(member.role, action)
         return conversation, member
+
+    async def _event_recipients(
+        self, conversation_id: uuid.UUID, *extra: uuid.UUID
+    ) -> list[uuid.UUID]:
+        """成员/群资料事件的广播对象：活跃用户成员 + 显式追加（如被移除者本人）。
+
+        事件发布方一次性算好接收者，realtime 回调只做投递、不再查库。
+        """
+        members = await self._repo.list_members(conversation_id)
+        active = [
+            member.principal_id
+            for member in members
+            if member.left_at is None and member.principal_type == "user"
+        ]
+        return list(dict.fromkeys([*active, *extra]))
 
     @staticmethod
     def _to_out(

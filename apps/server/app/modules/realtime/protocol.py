@@ -20,6 +20,14 @@ from app.modules.realtime.schemas import (
     AuthOkData,
     AuthOkServerEvent,
     ClientEventV1,
+    ConversationMemberChangedData,
+    ConversationMemberJoinedServerEvent,
+    ConversationMemberLeftServerEvent,
+    ConversationMemberRemovedServerEvent,
+    ConversationMemberRoleChangedData,
+    ConversationMemberRoleChangedServerEvent,
+    ConversationUpdatedData,
+    ConversationUpdatedServerEvent,
     ErrorServerEvent,
     MessageAckData,
     MessageAckServerEvent,
@@ -297,6 +305,88 @@ def presence_update_event(
     return make_event(
         PresenceUpdateServerEvent,
         PresenceUpdateData(user_id=user_id, online=online, last_seen_at=last_seen_at),
+    )
+
+
+def conversation_member_joined_event(
+    *,
+    conversation_id: uuid.UUID,
+    member_ids: list[uuid.UUID],
+    actor_id: uuid.UUID,
+    role: str = "member",
+) -> ConversationMemberJoinedServerEvent:
+    """成员入群（含重新邀请恢复的成员）。"""
+    return make_event(
+        ConversationMemberJoinedServerEvent,
+        ConversationMemberChangedData(
+            conversation_id=conversation_id,
+            member_ids=member_ids,
+            actor_id=actor_id,
+            role=role,
+        ),
+    )
+
+
+def conversation_member_left_event(
+    *, conversation_id: uuid.UUID, member_id: uuid.UUID, actor_id: uuid.UUID
+) -> ConversationMemberLeftServerEvent:
+    """本人主动退群；也投递给退群者本人，便于客户端清理会话。"""
+    return make_event(
+        ConversationMemberLeftServerEvent,
+        ConversationMemberChangedData(
+            conversation_id=conversation_id,
+            member_ids=[member_id],
+            actor_id=actor_id,
+        ),
+    )
+
+
+def conversation_member_removed_event(
+    *, conversation_id: uuid.UUID, member_id: uuid.UUID, actor_id: uuid.UUID
+) -> ConversationMemberRemovedServerEvent:
+    """被群主/管理员移出；被移除者本人也会收到，用于禁用输入并退出会话。"""
+    return make_event(
+        ConversationMemberRemovedServerEvent,
+        ConversationMemberChangedData(
+            conversation_id=conversation_id,
+            member_ids=[member_id],
+            actor_id=actor_id,
+        ),
+    )
+
+
+def conversation_member_role_changed_event(
+    *, conversation_id: uuid.UUID, member_id: uuid.UUID, actor_id: uuid.UUID, role: str
+) -> ConversationMemberRoleChangedServerEvent:
+    return make_event(
+        ConversationMemberRoleChangedServerEvent,
+        ConversationMemberRoleChangedData(
+            conversation_id=conversation_id,
+            member_id=member_id,
+            actor_id=actor_id,
+            role=role,
+        ),
+    )
+
+
+def conversation_updated_event(
+    *,
+    conversation_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    title: str | None = None,
+    avatar_url: str | None = None,
+    announcement: str | None = None,
+) -> ConversationUpdatedServerEvent:
+    """群资料变更（群名 / 头像 / 公告）。"""
+    return make_event(
+        ConversationUpdatedServerEvent,
+        ConversationUpdatedData(
+            conversation_id=conversation_id,
+            actor_id=actor_id,
+            title=title,
+            avatar_url=avatar_url,
+            announcement=announcement,
+        ),
     )
 
 

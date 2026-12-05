@@ -120,4 +120,49 @@ describe('MemberListDialog：成员管理 + 权限门控', () => {
     await waitFor(() => expect(screen.getByText('Alice')).toBeTruthy());
     expect(listMembers).toHaveBeenCalledTimes(2);
   });
+
+  it('群主可以打开群资料弹窗并保存（M3-GROUP-C5）', async () => {
+    const updateConversation = vi.fn().mockResolvedValue({
+      ...MEMBERS,
+      id: 'c1',
+      title: '新群名',
+      announcement: '新公告',
+    });
+    setup('owner', { updateConversation }, 'alice');
+    await waitFor(() => expect(screen.getByText('Alice')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('群资料'));
+    await waitFor(() => expect(screen.getByLabelText('群名称')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText('群名称'), { target: { value: '新群名' } });
+    fireEvent.change(screen.getByLabelText('群公告'), { target: { value: '新公告' } });
+    fireEvent.click(screen.getAllByText('保存')[0] as HTMLElement);
+
+    await waitFor(() =>
+      expect(updateConversation).toHaveBeenCalledWith('c1', {
+        title: '新群名',
+        announcement: '新公告',
+        avatar_url: null,
+      }),
+    );
+    await waitFor(() => expect(screen.getByText('新群名')).toBeTruthy());
+  });
+
+  it('普通成员看不到群资料入口', async () => {
+    setup('member');
+    await waitFor(() => expect(screen.getByText('Alice')).toBeTruthy());
+    expect(screen.queryByText('群资料')).toBeNull();
+  });
+
+  it('主动退群后通知父组件退出会话，且不再刷新成员列表（M3-GROUP-C6）', async () => {
+    const onLeft = vi.fn();
+    const { removeMember, listMembers } = setup('member', { onLeft }, 'bob');
+    await waitFor(() => expect(screen.getByText('Alice')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('退出群聊'));
+
+    await waitFor(() => expect(removeMember).toHaveBeenCalledWith('c1', 'bob'));
+    await waitFor(() => expect(onLeft).toHaveBeenCalled());
+    expect(listMembers).toHaveBeenCalledTimes(1);
+  });
 });

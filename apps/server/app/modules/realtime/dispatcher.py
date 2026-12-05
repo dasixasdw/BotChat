@@ -29,6 +29,18 @@ from app.modules.ai import (
     AIFinalizedPayload,
     AIFinalizeRequiredPayload,
 )
+from app.modules.conversations import (
+    EVENT_CONVERSATION_UPDATED,
+    EVENT_MEMBER_JOINED,
+    EVENT_MEMBER_LEFT,
+    EVENT_MEMBER_REMOVED,
+    EVENT_MEMBER_ROLE_CHANGED,
+    ConversationUpdatedPayload,
+    MemberJoinedPayload,
+    MemberLeftPayload,
+    MemberRemovedPayload,
+    MemberRoleChangedPayload,
+)
 from app.modules.messages import (
     EVENT_MESSAGE_CREATED,
     EVENT_MESSAGE_READ,
@@ -40,6 +52,11 @@ from app.modules.realtime.manager import get_connection_manager
 from app.modules.realtime.protocol import (
     ai_finalize_required_event,
     build_message_object,
+    conversation_member_joined_event,
+    conversation_member_left_event,
+    conversation_member_removed_event,
+    conversation_member_role_changed_event,
+    conversation_updated_event,
     dump,
     message_completed_event,
     message_created_event,
@@ -233,6 +250,90 @@ async def _on_presence_update(event: DomainEvent) -> None:
     )
 
 
+async def _on_member_joined(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, MemberJoinedPayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            conversation_member_joined_event(
+                conversation_id=payload.conversation_id,
+                member_ids=payload.member_ids,
+                actor_id=payload.actor_id,
+                role=payload.role,
+            )
+        ),
+    )
+
+
+async def _on_member_left(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, MemberLeftPayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            conversation_member_left_event(
+                conversation_id=payload.conversation_id,
+                member_id=payload.member_id,
+                actor_id=payload.actor_id,
+            )
+        ),
+    )
+
+
+async def _on_member_removed(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, MemberRemovedPayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            conversation_member_removed_event(
+                conversation_id=payload.conversation_id,
+                member_id=payload.member_id,
+                actor_id=payload.actor_id,
+            )
+        ),
+    )
+
+
+async def _on_member_role_changed(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, MemberRoleChangedPayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            conversation_member_role_changed_event(
+                conversation_id=payload.conversation_id,
+                member_id=payload.member_id,
+                actor_id=payload.actor_id,
+                role=payload.role,
+            )
+        ),
+    )
+
+
+async def _on_conversation_updated(event: DomainEvent) -> None:
+    payload = event.payload
+    if not isinstance(payload, ConversationUpdatedPayload):
+        return
+    await get_connection_manager().send_to_users(
+        payload.recipient_ids,
+        dump(
+            conversation_updated_event(
+                conversation_id=payload.conversation_id,
+                actor_id=payload.actor_id,
+                title=payload.title,
+                avatar_url=payload.avatar_url,
+                announcement=payload.announcement,
+            )
+        ),
+    )
+
+
 def register_event_handlers() -> None:
     """应用启动时调用；`create_app` 会先 reset_event_bus，避免重复订阅。"""
     bus = get_event_bus()
@@ -243,6 +344,11 @@ def register_event_handlers() -> None:
     bus.subscribe(EVENT_AI_FAILED, _on_ai_failed)
     bus.subscribe(EVENT_AI_FINALIZED, _on_ai_finalized)
     bus.subscribe(EVENT_PRESENCE_UPDATE, _on_presence_update)
+    bus.subscribe(EVENT_MEMBER_JOINED, _on_member_joined)
+    bus.subscribe(EVENT_MEMBER_LEFT, _on_member_left)
+    bus.subscribe(EVENT_MEMBER_REMOVED, _on_member_removed)
+    bus.subscribe(EVENT_MEMBER_ROLE_CHANGED, _on_member_role_changed)
+    bus.subscribe(EVENT_CONVERSATION_UPDATED, _on_conversation_updated)
 
 
 def unregister_event_handlers() -> None:
@@ -254,6 +360,11 @@ def unregister_event_handlers() -> None:
     bus.unsubscribe(EVENT_AI_FAILED, _on_ai_failed)
     bus.unsubscribe(EVENT_AI_FINALIZED, _on_ai_finalized)
     bus.unsubscribe(EVENT_PRESENCE_UPDATE, _on_presence_update)
+    bus.unsubscribe(EVENT_MEMBER_JOINED, _on_member_joined)
+    bus.unsubscribe(EVENT_MEMBER_LEFT, _on_member_left)
+    bus.unsubscribe(EVENT_MEMBER_REMOVED, _on_member_removed)
+    bus.unsubscribe(EVENT_MEMBER_ROLE_CHANGED, _on_member_role_changed)
+    bus.unsubscribe(EVENT_CONVERSATION_UPDATED, _on_conversation_updated)
 
 
 __all__ = ["register_event_handlers", "unregister_event_handlers"]

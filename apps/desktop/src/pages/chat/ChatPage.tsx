@@ -183,6 +183,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
       document.hasFocus(),
   );
   const [memberDialog, setMemberDialog] = useState<ConversationOut | null>(null);
+  const [conversationNotice, setConversationNotice] = useState<string | null>(null);
   const [botDialog, setBotDialog] = useState<ConversationOut | null>(null);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const runtimeStatus = useRuntimeStore((state) => state.status);
@@ -760,6 +761,24 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   }
 
   // 群成员/群资料事件：重新同步会话列表；若成员面板正开着，刷新面板数据。
+  /** 被移出/主动退群：退出当前会话、清理本地状态并给出提示（M3-GROUP-C6）。 */
+  const handleConversationLeft = useCallback((conversationId: string, reason: 'removed' | 'left') => {
+    setConversations((prev) => prev.filter((item) => item.id !== conversationId));
+    setMessagesByConversation((prev) => {
+      if (!(conversationId in prev)) return prev;
+      const next = { ...prev };
+      delete next[conversationId];
+      return next;
+    });
+    if (selectedConversationIdRef.current === conversationId) {
+      setSelectedConversationId(null);
+      setDraft('');
+    }
+    setMemberDialog((prev) => (prev !== null && prev.id === conversationId ? null : prev));
+    setBotDialog((prev) => (prev !== null && prev.id === conversationId ? null : prev));
+    setConversationNotice(reason === 'removed' ? '你已被移出该群聊' : '你已退出该群聊');
+  }, []);
+
   useEffect(() => {
     return subscribeServerEvents((event) => {
       const eventType = event.type;
@@ -834,6 +853,29 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
         return;
       }
 
+      // 成员变更（M3-GROUP-C3）：本人被移出/退群时立刻退出会话，不等下一次同步
+      if (
+        eventType === 'conversation.member.removed' ||
+        eventType === 'conversation.member.left'
+      ) {
+        const data = event.data as
+          | { conversation_id?: string; member_ids?: string[] }
+          | undefined;
+        const selfId = useAuthStore.getState().user?.id;
+        if (
+          typeof data?.conversation_id === 'string' &&
+          Array.isArray(data.member_ids) &&
+          selfId !== undefined &&
+          data.member_ids.includes(selfId)
+        ) {
+          handleConversationLeft(
+            data.conversation_id,
+            eventType === 'conversation.member.removed' ? 'removed' : 'left',
+          );
+          return;
+        }
+      }
+
       if (typeof eventType !== 'string' || !eventType.startsWith('conversation.')) return;
       startSync();
       const data = event.data as { conversation_id?: string } | undefined;
@@ -846,7 +888,15 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
         })
         .catch(() => undefined);
     });
-  }, [startSync]);
+  }, [startSync, handleConversationLeft]);
+
+  // 离线期间被移出/会话被删除：同步结果里不再有当前会话 → 退出并提示（M3-GROUP-C6）
+  useEffect(() => {
+    if (selectedConversationId === null) return;
+    if (conversationStatus !== 'success') return;
+    if (conversations.some((conversation) => conversation.id === selectedConversationId)) return;
+    handleConversationLeft(selectedConversationId, 'removed');
+  }, [conversations, conversationStatus, selectedConversationId, handleConversationLeft]);
 
   // Bot 流式草稿（M2-UI-3/4）：delta 追加、completed 移除、failed 标记；纯 UI 内存态，不进 sync/缓存。
   useEffect(() => {
@@ -933,6 +983,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     }
   }
 
+  /** 被移出/主动退群：退出当前会话、清理本地状态并给出提示（M3-GROUP-C6）。 */
   const currentMessages = getMessagesForConversation(messagesByConversation, selectedConversationId);
   const currentDrafts = getDraftsForConversation(draftsByConversation, selectedConversationId);
 
@@ -1032,13 +1083,26 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
               </button>
             </div>
           ) : null}
+          {conversationNotice !== null ? (
+            <div className="mb-2 flex items-center justify-between rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              <span>{conversationNotice}</span>
+              <button
+                type="button"
+                onClick={() => setConversationNotice(null)}
+                aria-label="关闭提示"
+              >
+                ✕
+              </button>
+            </div>
+          ) : null}
           <Composer
             value={draft}
             onChange={setDraft}
             onSend={handleSend}
             onFiles={handleSendFiles}
             maxLength={2000}
-            placeholder="输入消息…"
+            disabled={activeConversation === null}
+            placeholder={activeConversation === null ? '选择一个会话开始聊天' : '输入消息…'}
           />
         </div>
       </main>
@@ -1055,8 +1119,10 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
           myRole={memberDialog.my_role}
           title={memberDialog.title}
           announcement={memberDialog.announcement}
+          avatarUrl={memberDialog.avatar_url}
           onClose={() => setMemberDialog(null)}
           onChanged={() => startSync()}
+          onLeft={() => handleConversationLeft(memberDialog.id, 'left')}
         />
       ) : null}
       {botDialog !== null ? (

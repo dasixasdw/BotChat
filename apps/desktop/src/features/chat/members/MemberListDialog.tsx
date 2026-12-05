@@ -1,8 +1,12 @@
-import type { MemberOut, PublicUser } from '@botchat/api-client';
+import type { ConversationOut, MemberOut, PublicUser } from '@botchat/api-client';
 import { Button } from '@botchat/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { apiClient } from '../../auth/api';
+import {
+  ConversationSettingsDialog,
+  type ConversationUpdateInput,
+} from '../conversations/ConversationSettingsDialog';
 import { can, roleLabel } from '../permissions';
 import { InviteMembersDialog } from './InviteMembersDialog';
 
@@ -12,9 +16,12 @@ export interface MemberListDialogProps {
   myRole: string;
   title?: string | null;
   announcement?: string | null;
+  avatarUrl?: string | null;
   onClose: () => void;
   /** 成员变更后回调（父组件用于刷新会话列表/成员数）。 */
   onChanged?: () => void;
+  /** 本人退群/被移出后回调（父组件用于退出会话、禁用输入）。 */
+  onLeft?: () => void;
   /** 测试注入 */
   listMembers?: (conversationId: string) => Promise<MemberOut[]>;
   getUsersBatch?: (userIds: string[]) => Promise<PublicUser[]>;
@@ -24,6 +31,10 @@ export interface MemberListDialogProps {
     memberId: string,
     role: 'admin' | 'member',
   ) => Promise<MemberOut>;
+  updateConversation?: (
+    conversationId: string,
+    payload: ConversationUpdateInput,
+  ) => Promise<ConversationOut>;
 }
 
 type LoadStatus = 'loading' | 'success' | 'error';
@@ -46,12 +57,15 @@ export function MemberListDialog({
   myRole,
   title,
   announcement,
+  avatarUrl,
   onClose,
   onChanged,
+  onLeft,
   listMembers,
   getUsersBatch,
   removeMember,
   updateMemberRole,
+  updateConversation,
 }: MemberListDialogProps) {
   const doListMembers = useMemo(
     () => listMembers ?? ((id: string) => apiClient.listMembers(id)),
@@ -74,6 +88,9 @@ export function MemberListDialog({
   const [error, setError] = useState<string | null>(null);
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
   const [showInvite, setShowInvite] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [displayTitle, setDisplayTitle] = useState<string | null>(title ?? null);
+  const [displayNotice, setDisplayNotice] = useState<string | null>(announcement ?? null);
 
   const reload = useCallback(async () => {
     setStatus('loading');
@@ -100,11 +117,23 @@ export function MemberListDialog({
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    setDisplayTitle(title ?? null);
+  }, [title]);
+
+  useEffect(() => {
+    setDisplayNotice(announcement ?? null);
+  }, [announcement]);
+
   async function handleRemove(memberId: string) {
     setBusyMemberId(memberId);
     setError(null);
     try {
       await doRemove(conversationId, memberId);
+      if (memberId === currentUserId) {
+        onLeft?.();
+        return;
+      }
       await reload();
       onChanged?.();
     } catch (cause) {
@@ -132,6 +161,7 @@ export function MemberListDialog({
   const canRemove = can(myRole, 'conversation.member_remove');
   const canChangeRole = can(myRole, 'member.role_change');
   const canLeave = myRole !== 'owner';
+  const canEditProfile = can(myRole, 'conversation.update');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
@@ -139,7 +169,7 @@ export function MemberListDialog({
         <header className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold text-slate-100">
-              {title !== null && title !== undefined && title.length > 0 ? title : '群成员'}
+              {displayTitle !== null && displayTitle.length > 0 ? displayTitle : '群成员'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               我的角色：{roleLabel(myRole)} · {members.length} 人
@@ -155,10 +185,10 @@ export function MemberListDialog({
           </button>
         </header>
 
-        {announcement !== null && announcement !== undefined && announcement.length > 0 ? (
+        {displayNotice !== null && displayNotice.length > 0 ? (
           <div className="border-b border-slate-800 bg-slate-950/40 px-5 py-3">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">群公告</p>
-            <p className="mt-1 whitespace-pre-wrap text-xs text-slate-300">{announcement}</p>
+            <p className="mt-1 whitespace-pre-wrap text-xs text-slate-300">{displayNotice}</p>
           </div>
         ) : null}
 
@@ -246,6 +276,11 @@ export function MemberListDialog({
 
         <footer className="flex items-center justify-between gap-2 border-t border-slate-800 px-5 py-3">
           <div className="flex gap-2">
+            {canEditProfile ? (
+              <Button variant="secondary" onClick={() => setShowSettings(true)}>
+                群资料
+              </Button>
+            ) : null}
             {canInvite ? (
               <Button variant="secondary" onClick={() => setShowInvite(true)}>
                 邀请成员
@@ -266,6 +301,22 @@ export function MemberListDialog({
           </Button>
         </footer>
       </div>
+
+      {showSettings ? (
+        <ConversationSettingsDialog
+          conversationId={conversationId}
+          title={displayTitle}
+          announcement={displayNotice}
+          avatarUrl={avatarUrl}
+          onClose={() => setShowSettings(false)}
+          onSaved={(conversation) => {
+            setDisplayTitle(conversation.title ?? null);
+            setDisplayNotice(conversation.announcement ?? null);
+            onChanged?.();
+          }}
+          updateConversation={updateConversation}
+        />
+      ) : null}
 
       {showInvite ? (
         <InviteMembersDialog

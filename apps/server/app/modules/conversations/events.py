@@ -37,6 +37,7 @@ class ConversationUpdatedPayload(BaseModel):
     title: str | None = None
     avatar_url: str | None = None
     announcement: str | None = None
+    recipient_ids: list[uuid.UUID] = Field(default_factory=list)
     occurred_at: datetime = Field(default_factory=_now)
 
 
@@ -45,6 +46,7 @@ class MemberJoinedPayload(BaseModel):
     actor_id: uuid.UUID
     member_ids: list[uuid.UUID]
     role: str = "member"
+    recipient_ids: list[uuid.UUID] = Field(default_factory=list)
     occurred_at: datetime = Field(default_factory=_now)
 
 
@@ -54,6 +56,7 @@ class MemberLeftPayload(BaseModel):
     conversation_id: uuid.UUID
     member_id: uuid.UUID
     actor_id: uuid.UUID
+    recipient_ids: list[uuid.UUID] = Field(default_factory=list)
     occurred_at: datetime = Field(default_factory=_now)
 
 
@@ -63,6 +66,7 @@ class MemberRemovedPayload(BaseModel):
     conversation_id: uuid.UUID
     member_id: uuid.UUID
     actor_id: uuid.UUID
+    recipient_ids: list[uuid.UUID] = Field(default_factory=list)
     occurred_at: datetime = Field(default_factory=_now)
 
 
@@ -71,6 +75,7 @@ class MemberRoleChangedPayload(BaseModel):
     member_id: uuid.UUID
     actor_id: uuid.UUID
     role: str
+    recipient_ids: list[uuid.UUID] = Field(default_factory=list)
     occurred_at: datetime = Field(default_factory=_now)
 
 
