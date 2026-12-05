@@ -385,16 +385,19 @@ export function FilesPage() {
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         {formatBytes(file.size)} · {formatDateTime(file.created_at)}
                         {file.expires_at !== null ? ' · 有缓存期限' : ''}
+                        {file.conversation_id != null ? ' · 仅会话成员可下载' : ''}
                       </p>
                     </div>
                     <div className="flex shrink-0 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyAddress(file.id)}
-                        className="rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:border-slate-600"
-                      >
-                        复制地址
-                      </button>
+                      {file.conversation_id == null ? (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAddress(file.id)}
+                          className="rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:border-slate-600"
+                        >
+                          复制地址
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => {
@@ -405,16 +408,18 @@ export function FilesPage() {
                       >
                         下载
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void handleRotate(file);
-                        }}
-                        className="rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-400 hover:border-slate-600"
-                        title="旧分享地址立即失效"
-                      >
-                        重置链接
-                      </button>
+                      {file.conversation_id == null ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleRotate(file);
+                          }}
+                          className="rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-400 hover:border-slate-600"
+                          title="旧分享地址立即失效"
+                        >
+                          重置链接
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => {

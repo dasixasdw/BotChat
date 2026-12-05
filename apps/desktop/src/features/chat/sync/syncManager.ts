@@ -44,12 +44,23 @@ export function mergeMessagesByConversation(
     );
     const mergedSynced = syncedMessages.map((message) => {
       const prev = message.id != null ? localById.get(message.id) : undefined;
-      if (prev != null && message.decrypt_state === 'pending') {
-        if (prev.decrypt_state === 'decrypted' || prev.decrypt_state === 'failed') {
-          return { ...message, content: prev.content, decrypt_state: prev.decrypt_state };
-        }
+      if (prev == null) return message;
+      const merged = { ...message };
+      if (
+        message.decrypt_state === 'pending' &&
+        (prev.decrypt_state === 'decrypted' || prev.decrypt_state === 'failed')
+      ) {
+        merged.content = prev.content;
+        merged.decrypt_state = prev.decrypt_state;
       }
-      return message;
+      // 文件消息的文件密钥/元数据只存在于客户端，同步快照里没有；用本地缓存补齐，
+      // 否则重新同步后发送者自己也无法解密下载（M3-FILES-CHAT-9/12）。
+      if (merged.file == null && prev.file != null) {
+        merged.kind = prev.kind;
+        merged.file = prev.file;
+        merged.content = prev.content;
+      }
+      return merged;
     });
     const syncedServerIds = new Set(
       mergedSynced.map((message) => message.id).filter((id): id is string => id != null),

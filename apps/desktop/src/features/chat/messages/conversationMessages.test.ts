@@ -6,6 +6,7 @@ import {
   getMessagesForConversation,
   prependHistoryMessages,
   updateMessageDecrypt,
+  updateMessageFileByClientId,
   updateMessageSendState,
 } from './conversationMessages';
 import { buildMockMessagesByConversation } from './mockMessages';
@@ -220,5 +221,41 @@ describe('prependHistoryMessages', () => {
     const result = prependHistoryMessages(map, 'c1', older);
     expect(result.c1?.map((m) => m.seq)).toEqual([1, 2, null]);
     expect(result.c1?.[2]?.send_state).toBe('sending');
+  });
+});
+
+describe('updateMessageFileByClientId（M3-FILES-CHAT-12）', () => {
+  it('按 client_msg_id 回填文件元数据，发送者可直接下载', () => {
+    const map = {
+      c1: [msg({ client_msg_id: 'cm-1', kind: 'file', content: 'a.pdf', file: undefined })],
+    };
+    const file = {
+      fileId: 'file-1',
+      name: 'a.pdf',
+      size: 3,
+      mime: 'application/pdf',
+      keyB64: 'k',
+      ivB64: 'i',
+      sha256: 's',
+    };
+    const next = updateMessageFileByClientId(map, 'c1', 'cm-1', file);
+    expect(next.c1?.[0]?.file).toEqual(file);
+    expect(next.c1?.[0]?.kind).toBe('file');
+    expect(next.c1?.[0]?.content).toBe('a.pdf');
+    // 不可变：原映射不变
+    expect(map.c1[0]?.file).toBeUndefined();
+  });
+
+  it('找不到 client_msg_id 时原样返回', () => {
+    const map = { c1: [msg({ client_msg_id: 'other' })] };
+    const file = {
+      fileId: 'f',
+      name: 'a.pdf',
+      size: 1,
+      mime: 'application/pdf',
+      keyB64: 'k',
+      ivB64: 'i',
+    };
+    expect(updateMessageFileByClientId(map, 'c1', 'missing', file)).toBe(map);
   });
 });

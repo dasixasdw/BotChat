@@ -116,6 +116,29 @@ export function updateMessageFile(
   return { ...map, [conversationId]: nextMessages };
 }
 
+/** 发送端上传完成后回填本地文件元数据（按 client_msg_id 定位，发送者可直接下载）。 */
+export function updateMessageFileByClientId(
+  map: MessagesByConversation,
+  conversationId: string,
+  client_msg_id: string,
+  file: ChatFileMeta,
+): MessagesByConversation {
+  const messages = map[conversationId];
+  if (messages == null) return map;
+  const index = messages.findIndex((message) => message.client_msg_id === client_msg_id);
+  if (index === -1) return map;
+  const target = messages[index];
+  if (target == null) return map;
+  const nextMessages = messages.slice();
+  nextMessages[index] = {
+    ...target,
+    kind: 'file',
+    file,
+    content: file.name,
+  };
+  return { ...map, [conversationId]: nextMessages };
+}
+
 /** 更新同步消息的解密结果（按服务端 id 定位）。 */
 export function updateMessageDecrypt(
   map: MessagesByConversation,

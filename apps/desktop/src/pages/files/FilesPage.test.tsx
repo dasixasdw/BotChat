@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -61,5 +61,40 @@ describe('FilesPage', () => {
       expect(screen.getByText('季度报告.pdf')).toBeInTheDocument();
     });
     expect(screen.getByText(/2\.0 KB \/ 4\.0 KB/)).toBeInTheDocument();
+  });
+
+  it('会话内文件不提供分享入口，并提示仅成员可下载（M3-FILES-CHAT-14）', async () => {
+    listFiles.mockResolvedValue({
+      items: [
+        {
+          id: '2f0f8f2e-0d4b-4b2c-9d1e-2c3a4b5c6d7e',
+          owner_id: '00000000-0000-0000-0000-000000000001',
+          filename: '群文件.pdf',
+          content_type: 'application/pdf',
+          size: 1024,
+          ciphertext_sha256: 'b'.repeat(64),
+          created_at: '2026-12-02T10:00:00Z',
+          expires_at: null,
+          conversation_id: 'c1',
+        },
+      ],
+      total_bytes: 1024,
+      quota_bytes: 4096,
+    });
+
+    render(
+      <MemoryRouter>
+        <FilesPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('群文件.pdf')).toBeInTheDocument();
+    });
+    const row = screen.getByText('群文件.pdf').closest('li') as HTMLElement;
+    expect(within(row).queryByText('复制地址')).toBeNull();
+    expect(within(row).queryByText('重置链接')).toBeNull();
+    expect(within(row).getByText(/仅会话成员可下载/)).toBeInTheDocument();
+    expect(within(row).getByText('下载')).toBeInTheDocument();
   });
 });

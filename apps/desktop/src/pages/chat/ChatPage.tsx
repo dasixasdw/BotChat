@@ -35,6 +35,7 @@ import {
   prependHistoryMessages,
   updateMessageDecrypt,
   updateMessageFile,
+  updateMessageFileByClientId,
   updateMessageSendState,
   type MessagesByConversation,
 } from '../../features/chat/messages/conversationMessages';
@@ -191,6 +192,8 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
   const draftsByConversation = useStreamingStore((state) => state.draftsByConversation);
   const notificationsEnabled = useNotificationSettings((state) => state.enabled);
   const retryingRef = useRef<Set<string>>(new Set());
+  // client_msg_id → file_id：上传完成后待 ACK 回填 message_id（M3-FILES-CHAT-12）
+  const pendingFileLinksRef = useRef<Map<string, string>>(new Map());
   const decryptingRef = useRef<Set<string>>(new Set());
   const aiOpRef = useRef<Map<string, { runId: string; type: 'cancel' | 'retry' }>>(new Map());
   const peerTitleCacheRef = useRef<Map<string, string>>(new Map());
@@ -323,6 +326,12 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
             setMessagesByConversation((prev) =>
               ackMessage(prev, item.conversation_id, item.client_msg_id, sent),
             );
+          }
+          // ACK 后把文件绑定到消息（message_id 回填），失败不阻塞发送（M3-FILES-CHAT-12）
+          const fileId = pendingFileLinksRef.current.get(item.client_msg_id);
+          if (fileId != null) {
+            pendingFileLinksRef.current.delete(item.client_msg_id);
+            void apiClient.linkFile(fileId, sent.id).catch(() => undefined);
           }
           return {
             client_msg_id: sent.client_msg_id ?? item.client_msg_id,
@@ -641,9 +650,22 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
       void (async () => {
         try {
           // 1. 本地加密 → 上传密文（带 conversation_id）
-          const { envelopeText } = await uploadEncryptedFileForChat(file, conversationId);
+          const { envelopeText, payload } = await uploadEncryptedFileForChat(file, conversationId);
           if (gen !== sessionGenerationRef.current) return;
           if (useAuthStore.getState().user?.id !== userId) return;
+          // 回填发送者本地的文件元数据（含文件密钥），否则自己也无法下载（M3-FILES-CHAT-9/12）
+          pendingFileLinksRef.current.set(clientMsgId, payload.fileId);
+          setMessagesByConversation((prev) =>
+            updateMessageFileByClientId(prev, conversationId, clientMsgId, {
+              fileId: payload.fileId,
+              name: payload.name,
+              size: payload.size,
+              mime: payload.mime,
+              keyB64: payload.k,
+              ivB64: payload.iv,
+              sha256: payload.sha256,
+            }),
+          );
           // 2. 文件元数据 + 文件密钥放进消息信封（按会话成员逐人加密）
           const envelope = await encryptMessageForSend(envelopeText, conversationId, userId);
           if (gen !== sessionGenerationRef.current) return;

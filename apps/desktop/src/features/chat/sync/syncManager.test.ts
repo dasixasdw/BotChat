@@ -103,6 +103,44 @@ describe('mergeMessagesByConversation', () => {
     expect(merged.c1?.[0]?.decrypt_state).toBe('decrypted');
   });
 
+  it('保留本地文件消息的文件密钥元数据（M3-FILES-CHAT-12）', () => {
+    const file = {
+      fileId: 'file-1',
+      name: 'a.pdf',
+      size: 3,
+      mime: 'application/pdf',
+      keyB64: 'k',
+      ivB64: 'i',
+    };
+    const synced = {
+      c1: [
+        msg({
+          id: 'm1',
+          seq: 1,
+          kind: 'file',
+          content: '[加密消息]',
+          decrypt_state: 'pending',
+        }),
+      ],
+    };
+    const local = {
+      c1: [
+        msg({
+          id: 'm1',
+          seq: 1,
+          kind: 'file',
+          file,
+          content: 'a.pdf',
+          decrypt_state: 'decrypted',
+        }),
+      ],
+    };
+    const merged = mergeMessagesByConversation(synced, local);
+    expect(merged.c1?.[0]?.file).toEqual(file);
+    expect(merged.c1?.[0]?.kind).toBe('file');
+    expect(merged.c1?.[0]?.content).toBe('a.pdf');
+  });
+
   it('保留不在同步结果中的 sent 历史消息', () => {
     const synced = { c1: [msg({ id: 'm2', seq: 2 })] };
     const local = {
