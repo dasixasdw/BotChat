@@ -21,33 +21,36 @@ NSIS *-setup.exe（当前用户安装、免管理员）或 MSI（机器级安装
 
 ## 当前状态
 
-**M0/M1 已完成，M2 AI 与 M3 主体能力已合入 `main`**：Monorepo、认证链路、数据模型与迁移、实时通信契约、
+**M0/M1/M2 已完成，M3 主体能力已合入 `main`**：Monorepo、认证链路、数据模型与迁移、实时通信契约、
 契约生成流水线、桌面端、安装与签名流水线、CI 均已落地并有自动化验证。
 
 - **M1 已完成**：服务端 conversations / messages / realtime / sync、会话内权限矩阵、E2EE 公钥分发与密文信封、
   桌面聊天 UI（会话列表/消息流/输入框/本地缓存/断线重连）、client-core（连接状态机、串行同步、outbox）、
   M1-SEC 客户端安全存储，以及 E2E（消息收发、断线重连补拉、E2EE）均已完成并在 CI 覆盖。
-- **M2 AI / 运行记录已完成**：OpenAI-compatible Provider、上下文裁剪、流式 Run、取消/超时/重试、独立 worker 与运行记录；
-  `presence`、`bots` 与会话内 Bot UI 仍待做。
-- **M3 主体已完成**：群聊（服务端 + 客户端主体）、文件传输、会话内文件主链路、通知、usage、REST 限流与 sync N+1。
-  审计/WS 限流/自动更新/托盘角标/发布加固仍在进行。
-- **验证快照（2026-12-04）**：服务端 **164 tests**、桌面端 **307 tests**（39 个测试文件）、主分支 CI **8/8 success**。
-  完整任务状态见 **[TODO.md](TODO.md)**。
+- **M2 已完成**：AI 流式运行与运行记录、`presence` 在线状态、`bots` 模块（Bot/BotKey CRUD、密钥托管、
+  会话绑定、`@bot`/全部消息/指令触发策略）、Bot 管理与会话内流式 UI；Bot 以真实 Principal 参与 E2EE，
+  运行由服务端自动定稿（缺密钥时明确失败，不回退成静默等待）。
+- **M3 主体已完成**：群聊（服务端 + 客户端主体）、文件传输、会话内文件主链路、通知、usage、
+  REST/WS 限流（按客户端 IP）、审计日志、事件重试/死信、请求体上限、上传配额并发控制与 sync N+1。
+  自动更新、托盘角标、发布加固与部分客户端细节仍在进行。
+- **验证快照（2026-12-05）**：服务端 **247 tests**（47 个测试文件）、桌面端 **453 tests**（50 个测试文件）、
+  主分支 CI **8/8 success**（含 Desktop shell Rust、Contracts、E2E、E2EE）。完整任务状态见 **[TODO.md](TODO.md)**。
 
 | 已完成 | 进行中 / 待开发（详见 TODO.md） |
 | --- | --- |
-| Monorepo 工程底座（pnpm workspace + uv + CI） | 🚧 M2：presence、Bot 管理、Bot 绑定/流式 UI |
-| 服务端 core（配置、日志、DB、Redis 降级、事件总线、任务队列、存储抽象、REST 限流） | 🚧 M3：审计、WS 限流、自动更新、托盘角标、发布加固 |
-| 认证：注册、登录、JWT、refresh 轮换、单端登录、登出 | ⬜ M4：RAG 知识库、工具调用/MCP、多端复用 |
+| Monorepo 工程底座（pnpm workspace + uv + CI） | 🚧 M3 发布侧：自动更新、托盘角标、强制签名、指标/告警 |
+| 服务端 core（配置、日志、DB、Redis 降级、事件总线（重试/死信）、任务队列、存储抽象、REST/WS 限流） | 🚧 M3 客户端细节：群资料编辑 UI、被移出/退群后的输入禁用与清理 |
+| 认证：注册、登录、JWT、refresh 轮换、单端登录、登出 | ⬜ M4：RAG 知识库、工具调用/MCP、多 Bot 编排、多端复用 |
 | 用户资料与 Principal 主体抽象 | ⬜ 管理端跨用户用量查询（需先引入全局 admin） |
-| 数据模型与 Alembic 迁移（含 `users.public_key` E2EE 扩展） | ⬜ SQLite Alembic 兼容（当前 `files_chat` 迁移失败） |
+| 数据模型与 Alembic 迁移（含 `users.public_key` E2EE 扩展、bots/audit 表） | ⬜ SQLite 迁移 CI（迁移本身已兼容，缺 CI 覆盖） |
 | M1 服务端：conversations / messages / realtime / sync、群聊、会话内权限矩阵、E2EE 密文信封与公钥分发 | |
 | M1 桌面端：会话列表、消息流、输入框、发送状态、本地缓存、断线重连、E2EE 算法设置 | |
 | M2 AI / 运行记录：OpenAI-compatible Provider、流式 Run、取消/超时/重试、`ai_runs` 与独立 worker | |
+| M2 Bot / presence：Bot CRUD + 密钥托管、会话绑定与触发策略、在线状态与 `presence.update` 广播 | |
 | M3 群聊：建群、成员邀请/移除/角色、群发加密、成员事件；服务端群资料字段 | |
 | M3 文件：独立文件传输（AES-256-GCM、内容寻址缓存、分享地址、`/files` 页面）与会话内文件主链路 | |
 | M3 通知 / usage：未读聚合、桌面通知、窗口角标、token 计量、月度配额与设置页用量 | |
-| M3-OPS：REST 限流（Redis/内存）、sync/after N+1 优化、429 契约 | |
+| M3-OPS：REST/WS 限流（按 IP）、审计日志、事件重试/死信、请求体上限、上传配额行锁 | |
 | 契约流水线：OpenAPI + WS Schema → TypeScript 类型，CI 防漂移 | |
 | 安装与分发：MSI/NSIS、WebView2 自动安装、签名流水线、Draft Release | |
 
@@ -61,15 +64,16 @@ NSIS *-setup.exe（当前用户安装、免管理员）或 MSI（机器级安装
 
 | 模块 | 职责 | 状态 | TODO |
 | --- | --- | --- | --- |
-| core / identity / users | 基础设施、认证、用户资料与 Principal；REST 限流 | ✅ 已完成（WS 限流待 M3-OPS-5） | M3-OPS |
+| core / identity / users | 基础设施、认证、用户资料与 Principal；REST/WS 限流 | ✅ 已完成 | M3-OPS |
 | conversations | 会话、成员、群聊、置顶/免打扰、已读游标、列表聚合 | ✅ 已完成（M1-CONV / M3-GROUP 服务端） | M1-CONV / M3-GROUP |
-| messages | 消息写入、`seq`、幂等、历史分页、已读、撤回、文件消息 | ✅ 已完成（M1-MSG） | M1-MSG |
-| realtime | WS 契约与鉴权、`message.send`/`read`、`typing` 投递与 E2EE 密文信道 | ✅ 已完成（M1-RT） | M1-RT |
+| messages | 消息写入、`seq`、幂等、历史分页、已读、撤回、文件消息、发送者身份快照 | ✅ 已完成（M1-MSG） | M1-MSG |
+| realtime | WS 契约与鉴权、`message.send`/`read`、`typing`、连接上限/频率/发送超时与 E2EE 密文信道 | ✅ 已完成（M1-RT / M3-OPS-5） | M1-RT / M3-OPS |
 | sync | 增量同步、离线补拉（`/sync/state` + `/sync/after`，分页/游标过期全量重建） | ✅ 已完成（M1-SYNC） | M1-SYNC |
-| presence | 在线状态、输入中 | ⬜ 待开发（M2） | M2-PRES |
-| bots | Bot CRUD、会话绑定、触发策略 | ⬜ 待开发（M2） | M2-BOT |
+| presence | 在线状态、`presence.update` 广播、在线查询 | ✅ 已完成（多实例 Redis 一致性待测） | M2-PRES |
+| bots | Bot CRUD、密钥托管、会话绑定、触发策略 | ✅ 已完成（M2-BOT） | M2-BOT |
+| audit | 审计日志：登录/注册、成员变更、撤回（best-effort，仅元数据） | ✅ 已完成（M3-OPS-2） | M3-OPS |
 | ai | Provider、上下文、流式运行、取消/重试与运行记录 | ✅ 已完成（M2-AI / M2-RUN） | M2-AI / M2-RUN |
-| usage | token 计量（用户/Bot/会话维度）、月度配额与 `QUOTA_EXCEEDED`、设置页用量展示 | 🚧 主链路完成（管理端跨用户、配额原子性待做） | M3-USAGE |
+| usage | token 计量（用户/Bot/会话维度）、月度配额与 `QUOTA_EXCEEDED`、创建前预检 | 🚧 主链路完成（管理端跨用户待做） | M3-USAGE |
 | files | 文件密文缓存（内容寻址、配额、分享令牌）+ 会话内文件 | ✅ 独立文件传输 / 🚧 会话内文件主链路（link/进度/重试待补） | M3-FILES / M3-FILES-CHAT |
 | notifications | 未读聚合与 `notification.unread` 事件；桌面通知与角标 | 🚧 主链路完成（托盘角标待做） | M3-NOTIFY |
 | moderation | 内容安全钩子 | ⬜ 待开发（M4） | M4-MOD |
@@ -90,8 +94,8 @@ NSIS *-setup.exe（当前用户安装、免管理员）或 MSI（机器级安装
 | client-core | 连接状态机、串行同步、outbox、缓存抽象、断网恢复协调器 | ✅ 已完成（M1-CC） | — |
 | 安全存储 | 敏感数据加密落盘：Tauri 走 Windows DPAPI，Web 走 WebCrypto 仓库；旧版明文自动迁移 | ✅ 已完成（M1-SEC） | M1-SEC |
 | crypto | 客户端 E2EE：ML-KEM / **PolarLAC（真实 WASM，实验性）** 可切换 + HKDF + AES-256-GCM 信封 v2；端到端链路 CI 覆盖 | ✅ 已完成（M1-E2EE；PolarLAC 生产需谨慎） | M1-E2EE |
-| Bot 管理 / 会话内 Run UI | Bot 配置页、会话内绑定、流式草稿气泡、运行错误展示 | 🚧 独立 AI 助手页已有流式对话；Bot 管理/会话内 Run UI 待做 | M2-UI |
-| AI 助手 / AI Run | OpenAI-compatible Provider、Ollama 兜底、上下文裁剪、流式草稿、取消/超时/重试、运行记录 | ✅ M2-AI / M2-RUN 完成（Bot 绑定待 M2-BOT） | M2-AI / M2-RUN |
+| Bot 管理 / 会话内 Run UI | Bot 配置页、会话内绑定、提及触发、流式草稿气泡、运行错误与重试 | ✅ 已完成（M2-UI） | M2-UI |
+| AI 助手 / AI Run | OpenAI-compatible Provider、Ollama 兜底、上下文裁剪、流式草稿、取消/超时/重试、运行记录 | ✅ M2-AI / M2-RUN 完成（含 Bot 会话绑定与触发） | M2-AI / M2-RUN |
 | 用量与配额 | 本月已用/配额/剩余、进度条、按 Bot 明细 | 🚧 主链路完成（管理端跨用户待做） | M3-USAGE |
 | 设置 / 通知 / 托盘 / 自动更新 | 桌面体验与发布能力 | 🚧 通知与设置完成；托盘角标、自动更新、强制签名待做 | M3-NOTIFY / M3-RELEASE |
 | shared / api-client / ws-protocol / ui | 共享常量、REST 客户端（领域方法 + 401 自动刷新）、WS 协议、设计系统骨架 | ✅ 骨架完成 | — |
@@ -243,6 +247,15 @@ AI_REQUEST_TIMEOUT_SECONDS=60
 
 例如 DeepSeek 可设置为 `AI_API_BASE_URL=https://api.deepseek.com/v1` 和
 `AI_DEFAULT_MODEL=deepseek-chat`。生产环境必须通过 HTTPS 暴露 BotChat 服务端，避免 SK 在客户端到服务端之间明文传输。
+
+Bot 运行使用**服务端侧凭证**，与会话内用户 SK 分离：
+
+```dotenv
+AI_PROVIDER_API_KEY=sk-...        # Bot 调用 Provider 的凭证（不下发客户端）
+BOT_MASTER_KEY=<base64 32 字节>    # Bot E2EE 私钥的主密钥
+AI_BOT_INTERNAL_TOKEN=<随机串>     # 仅服务间调用 POST /ai/bots/runs；留空即关闭该入口
+```
+
 详细说明见 [docs/AI.md](docs/AI.md)。
 
 ### 5. 构建安装包
@@ -304,8 +317,8 @@ node scripts/smoke.mjs         # 服务端启动后的端到端冒烟（注册/�
 | --- | --- | --- |
 | M0 | 工程底座、认证链路、数据模型、契约流水线、桌面骨架、安装与签名、CI | ✅ 已完成 |
 | M1 | 单聊会话、消息收发（WS）、`seq`/幂等、离线补拉、已读、桌面聊天界面 | ✅ 已完成（服务端 + 桌面 + E2E，[TODO.md](TODO.md)） |
-| M2 | Bot 管理与会话绑定、OpenAI 兼容 Provider、流式回复、运行记录 | 🚧 AI / 运行记录完成；presence、Bot 管理/绑定/UI 待做 |
-| M3 | 群聊、附件、通知、限流、审计、自动更新 | 🚧 群聊/文件/通知/usage/REST 限流主体完成；审计、WS 限流、自动更新、托盘与发布加固待做 |
+| M2 | Bot 管理与会话绑定、OpenAI 兼容 Provider、流式回复、运行记录、在线状态 | ✅ 已完成（AI/RUN + presence + Bot 管理/绑定/UI） |
+| M3 | 群聊、附件、通知、限流、审计、自动更新 | 🚧 群聊/文件/通知/usage/限流/审计完成；自动更新、托盘与发布加固待做 |
 | M4 | RAG 知识库、工具调用/MCP、多 Bot 编排、Web/移动端复用 | ⬜ 待开发（长期） |
 
 ---

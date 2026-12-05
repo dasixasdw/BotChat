@@ -9,7 +9,7 @@
 ## 使用方式
 
 - **状态图例**：`- [ ]` 未开始 · `- [~]` 部分完成/有已知缺口 · `- [x]` 已完成；模块标题的 🚧 / ⬜ 表示「进行中 / 未开始」。
-- **核对日期**：2026-12-04（对照 `main` 代码与 CI 实际实现，见文末「状态核对记录」）。
+- **核对日期**：2026-12-05（对照 `main` `f21c7b8` 的代码、CI 与测试结果，见文末「状态核对记录 · 2026-12-05」）。
 - **任务编号**：`<里程碑>-<模块缩写>-<序号>`，例如 `M1-CONV-2`。
 - **认领**：在 Issue/PR 中注明任务编号；高冲突区（契约、迁移、`realtime`、`client-core`）建议先沟通再动手。
 - **完成标准**：默认遵循 [Definition of Done](docs/collaboration.md#9-definition-of-donepr-合并前)（测试、契约、迁移、文档齐备）。
@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | M1 | conversations ✅ · messages ✅ · realtime ✅ · sync ✅ · client-core ✅ · 聊天界面 / e2e ✅ | ✅ 已完成（服务端 + 桌面 + E2E） |
 | M2 | presence · bots · ai（流式）· 运行记录 · Bot 管理 UI | ✅ 已完成（统一 Worker + Bot 集成 + E2EE + 流式 UI） |
-| M3 | 群聊 · 附件 · 通知 · usage · 限流/审计 · 自动更新/发布 | 🚧 群聊/文件/通知/usage/限流主体完成；审计 · 自动更新 · WS 限流 · 发布加固待做 |
+| M3 | 群聊 · 附件 · 通知 · usage · 限流/审计 · 自动更新/发布 | 🚧 群聊/文件/通知/usage/限流/审计主体完成；自动更新、托盘角标、发布加固与部分客户端缺口待做 |
 | M4 | 内容安全 · RAG · 工具调用/MCP · 多 Bot 编排 · Web/移动复用 | ⬜ 长期 |
 
 ---
@@ -205,11 +205,11 @@
 
 ---
 
-## M2 · Bot/AI 流式接入（🚧 AI / 运行记录完成；Bot、presence、Bot UI 待做）
+## M2 · Bot/AI 流式接入（✅ 已完成：AI/RUN + presence + Bot 管理/绑定/会话内 UI）
 
 目标：会话内可添加 Bot，发送消息即刻触发 AI 流式回复，取消/失败行为明确。
 
-### M2-PRES · presence 在线状态（🚧）
+### M2-PRES · presence 在线状态（✅ 2026-12-04；M2-PRES-4 多实例一致性待 Redis CI）
 
 - **路径**：`apps/server/app/modules/presence/`（新建）
 - **任务**：
@@ -293,7 +293,7 @@
 
 ---
 
-## M3 · 可用性加固与发布（🚧 进行中：群聊/文件/通知/usage/限流主体完成）
+## M3 · 可用性加固与发布（🚧 群聊/文件/通知/usage/限流/审计主体完成；自动更新、托盘与发布加固待做）
 
 ### M3-GROUP · 群聊（🚧 服务端 ✅ / 客户端主体完成，仍有缺口）
 
@@ -417,7 +417,7 @@
 - [x] M3-OPS-3 outbox/事件可靠性：投递失败重试与死信记录
       `EventBus` 单 handler 失败自动重试一次并记入有界死信队列（结构化日志 + `dead_letters()`）；
       持久化死信表待引入 admin 角色后补
-- [~] M3-OPS-4 测试：限流边界已覆盖；审计字段完整性待 OPS-2
+- [~] M3-OPS-4 测试：限流边界（REST/WS）与审计主链路已覆盖；消息撤回审计用例待补
 - [~] M3-OPS-5 限流与滥用防护加固：请求体上限、按 IP 限流、WS 连接/消息限流、限制慢消费者已完成；
       `FORWARDED_ALLOW_IPS` 仍是 `*`（仅适合反代隔离部署），全局磁盘水位/清理未做
 
@@ -475,12 +475,12 @@
       `docs/protocol.md` 与兼容性说明仍需持续同步
 - [ ] X-CONTRACT-2 契约兼容性检查（新增字段/事件向后兼容，破坏性变更走版本化）
 - [~] X-MIGRATION-1 迁移 `upgrade` / `downgrade` 与 CI `alembic check` 已在 PG 覆盖；
-      **SQLite 仍因 `create_foreign_key` 失败**，见 X-SQLITE-1
+      SQLite 迁移本身已兼容（`files_chat` 改 batch、revision id 长度已修正），但**缺 SQLite 迁移 CI**，见 X-SQLITE-1
 - [~] X-TEST-1 关键链路已有 pytest/vitest/e2e；真实 Tauri UI E2E、桌面截图清单未纳入 CI
 - [~] X-OBS-1 结构化日志与 `request_id` 已有；`conversation_id` / `run_id` 跨模块关联与指标/告警未完成
 - [ ] X-DOCS-1 功能完成时同步 README 模块状态、architecture §16 与本清单勾选（README 仍有多处过期）
-- [~] X-SEC-1 安全基线复查：已完成一轮代码/依赖/配置审计（2026-12-04），
-      但限流绕过、上传/WS DoS、CSP 等修复尚未落地
+- [~] X-SEC-1 安全基线复查：限流绕过、上传/WS DoS、配额竞态、生产密钥强制项已修复；
+      剩余 Tauri CSP、依赖审计、`FORWARDED_ALLOW_IPS` 收紧（见 X-SEC-2 / X-DEP-1 / M3-OPS-5）
 - [x] X-CI-1 `apps/gateway` 编译检查纳入 CI（`cargo fmt --check` + `cargo check --locked`）
 - [x] X-CI-2 E2E smoke 纳入 CI（SQLite 服务端 + `scripts/smoke.mjs`）
 - [ ] X-CI-3 `main` 分支保护：要求 CI 通过、禁止 force push、至少 1 个 review
@@ -817,3 +817,38 @@ ruff / mypy / contracts:check 全通过。
   - WS 单用户连接上限 `ws_max_connections_per_user`（默认 5），超出返回错误并关闭；
   - WS 入站事件频率限制 `ws_max_events_per_second`（默认 30/s，滑动窗口），超限返回 `RATE_LIMITED`；
   - WS 发送超时 `ws_send_timeout_seconds`（默认 5s），慢消费者被断开，避免阻塞广播。
+
+---
+
+## 状态核对记录 · 2026-12-05
+
+对照 `main` `f21c7b8`（含 M2 Bot/UI 集成与 #19/#20/#21 合并）的代码、CI 与测试结果：
+
+**已完成（本轮新增）**
+- **M2**：`presence`（M2-PRES-1/2/3）、`bots`（CRUD / 密钥托管 / 会话绑定 / 触发策略）、
+  Bot 管理与会话内流式 UI；Bot 运行统一走 Worker + 服务端 E2EE，Bot **始终服务端定稿**。
+- **M3-OPS-1**：WS 连接上限、入站频率、发送超时；限流标识改按客户端 IP；请求体上限 `http_max_body_bytes`。
+- **M3-OPS-2**：`audit_logs` 表 + best-effort 审计（登录/注册/成员移除/角色变更/撤回）。
+- **M3-OPS-3**：事件单 handler 重试 + 有界死信队列（`dead_letters()`）。
+- **M2-AI-7**：Provider 远端强制 HTTPS（loopback 例外）、生产强制 `AI_RUN_ENCRYPTION_KEY`、
+  run 创建前配额预检；部署侧已把该密钥接入 compose / `.env.prod.example` / DEPLOY.md。
+- **未读语义**：只有「窗口打开且在前台看到」才推进已读游标；后台保持未读，回到前台补标。
+- **迁移修复**：`files_chat` 改 batch（SQLite 兼容）；上游超长 revision id（37 字符）已缩短到
+  `20261204_1500_sender_identity`，消除 PG `varchar(32)` 失败与双 head。
+
+**验证快照**
+- 后端 `pytest`：**247 tests / 47 个测试文件**；`ruff check` / `ruff format --check` / `mypy` 通过。
+- 前端 `apps/desktop`：**50 个测试文件 / 453 tests**；`tsc` / `eslint` 通过。
+- 主分支 CI：**8/8 success**（`f21c7b8`，含 Desktop shell Rust、Contracts、E2E、E2EE、E2E smoke）。
+- 迁移：单头 `20261205_1200_audit_logs`；SQLite 上 `upgrade → downgrade -1 → upgrade` 通过。
+- 契约：`contracts:check` 无漂移。
+
+**仍未完成 / 已知缺口**
+- M2-PRES-4：多实例 Redis 一致性、过期广播未测（本机/CI 无 Redis）。
+- M3-GROUP：群名/公告/头像编辑 UI；被移出/退群后的输入禁用与会话清理；重新邀请是否恢复原角色待产品确认。
+- M3-FILES-CHAT：`message_id` 未回填、发送者自下载无效、同步后 `file` 元数据丢失、进度/取消/失败重试缺失。
+- M3-OPS-5：`FORWARDED_ALLOW_IPS` 仍为 `*`；全局磁盘水位/清理未做。
+- M3-RELEASE：自动更新、托盘角标、强制代码签名、指标/告警未做。
+- M3-USAGE：Bot 运行的 token 用量尚未入账（`start_bot` 未传触发用户，`user_id` 为空即跳过记账）。
+- X：SQLite 迁移 CI、main 分支保护、PR 阶段 Rust、依赖审计、Tauri CSP。
+- 工程：约 24 个文件仍为 CRLF（与 `.gitattributes` 不符），待单独归一 PR + CI 守卫。
