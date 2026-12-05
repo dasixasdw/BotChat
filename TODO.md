@@ -293,9 +293,9 @@
 
 ---
 
-## M3 · 可用性加固与发布（🚧 群聊/文件/通知/usage/限流/审计主体完成；自动更新、托盘与发布加固待做）
+## M3 · 可用性加固与发布（🚧 群聊/限流/审计/通知主体完成；会话内文件细节、自动更新、托盘与发布加固待做）
 
-### M3-GROUP · 群聊（🚧 服务端 ✅ / 客户端主体完成，仍有缺口）
+### M3-GROUP · 群聊（✅ 2026-12-05：服务端 + 客户端）
 
 - [x] M3-GROUP-1 群会话创建、成员邀请/移除、群主/管理员角色校验
 - [x] M3-GROUP-2 群消息广播、成员事件（`conversation.member.*`）契约与实现
@@ -304,16 +304,18 @@
 
 - [x] M3-GROUP-C1 群发加密：发送时拉取会话全部成员 → 逐个取公钥 → 多接收者信封
       （`E2eeClient.encrypt` 的 keys 含自己与每位成员）；移除单聊限制，保留单聊公钥缓存/断网降级
-- [~] M3-GROUP-C2 群管理 UI：`NewConversationDialog` 群聊模式、成员列表、邀请、移除、
-      设/撤管理员、退群已完成；**改群名/公告/头像编辑未实现**
-- [~] M3-GROUP-C3 成员事件：已订阅 `conversation.member.*` / `conversation.updated` 并刷新会话/成员面板；
-      **被移出/退群后尚未禁用输入、未清空当前会话；公告仅在成员面板打开时刷新**
+- [x] M3-GROUP-C2 群管理 UI：`NewConversationDialog` 群聊模式、成员列表、邀请、移除、
+      设/撤管理员、退群；**改群名/公告/头像编辑已补齐**（`ConversationSettingsDialog`，owner/admin 可见）
+- [x] M3-GROUP-C3 成员/群资料事件：服务端 `dispatcher` 订阅 `conversation.member.*` 与
+      `conversation.updated` 并下发 WS（收件人随事件下发，被移除者本人也收到）；
+      客户端刷新会话列表/成员面板，群公告与群名变更实时生效
 - [x] M3-GROUP-C4 退出后重新邀请：`add_members` 会重新激活 `left_at` 非空的成员并刷新 `joined_at`，
       重新邀请后成员可正常收发消息（`test_group_reinvite_api.py` 覆盖）
-- [ ] M3-GROUP-C5 群资料编辑 UI：群名/公告/头像编辑（服务端 `PATCH /conversations/{id}` 已支持）
-- [ ] M3-GROUP-C6 被移出/主动退群后的客户端处理：禁用输入、清理当前会话、提示失去访问
-- **验收现状**：可建群、拉人、发群消息且全员可解密；被移除者失去服务端访问；
-  群名/公告/成员变化实时生效（公告编辑 UI 与成员移除后的 UI 门控仍缺）。
+- [x] M3-GROUP-C5 群资料编辑 UI：群名/公告/头像编辑（`PATCH /conversations/{id}`）
+- [x] M3-GROUP-C6 被移出/主动退群后的客户端处理：收到本人移除/退群事件或同步后会话消失时，
+      禁用输入（清空选中会话）、清理消息与草稿、关闭相关弹窗并提示「已被移出/已退出」
+- **验收现状**：可建群、拉人、发群消息且全员可解密；被移除者失去服务端访问且客户端立即退出会话；
+  群名/公告/成员变化通过 WS 事件实时生效。
 
 ### M3-FILES · 文件传输（✅ 2026-12-02）
 
@@ -321,19 +323,18 @@
 - [x] M3-FILES-2 上传/下载 REST + 配额与大小限制 + 分享令牌（轮换即失效）
 - [x] M3-FILES-3 客户端加密（AES-256-GCM）与桌面端上传 UI（拖入 / 选文件 / 地址输入）
 - [x] M3-FILES-4 测试：越权下载、大小/配额限制、令牌轮换、缓存引用计数回收
-- [~] M3-FILES-5 配额原子性与磁盘水位：上传 body 前置限制、并发配额原子扣减已完成；全局磁盘水位/清理待做
+- [~] M3-FILES-5 配额原子性与磁盘水位：上传 body 前置限制、并发配额原子扣减、
+  全局磁盘水位（`FILES_DISK_HIGH_WATERMARK_BYTES`，超限 413）已完成；缓存过期/孤儿清理策略待做
 
-### M3-FILES-CHAT · 会话内文件传输（🚧 主链路完成，客户端仍有缺口）
+### M3-FILES-CHAT · 会话内文件传输（🚧 主链路与重试已完成，进度/取消/清理待做）
 
-> 现状：`kind=file` 消息、会话绑定、成员下载鉴权、客户端加密上传/下载已落地；
-> 但 `message_id` 回填、同步后的文件元数据、发送者自下载、进度/重试/取消仍有缺口。
+> 现状：`kind=file` 消息、会话绑定、成员下载鉴权、客户端加密上传/下载、发送者自下载、
+> `message_id` 回填、同步后文件元数据保留、失败重试已落地；进度/取消与孤儿密文清理仍有缺口。
 
 **服务端**
 
-- [~] M3-FILES-CHAT-1 数据模型：`files` 增加 `conversation_id`（可空）与 `message_id`（可空）；
-      消息 `kind` 扩展 `file`；迁移与索引已有。
-      **缺口**：桌面端从未调用 `POST /files/{id}/link`，`message_id` 实际一直为空；
-      迁移在 SQLite 上因 `create_foreign_key` 失败，见 X-SQLITE-1
+- [x] M3-FILES-CHAT-1 数据模型：`files` 增加 `conversation_id`（可空）与 `message_id`（可空）；
+      消息 `kind` 扩展 `file`；迁移与索引已有；桌面端 ACK 后调用 `POST /files/{id}/link` 回填 `message_id`
 - [x] M3-FILES-CHAT-2 访问控制：会话内文件**仅会话活跃成员**可下载；
       被移出/主动退群后 403；非成员 403/404（fail-closed）；独立传输仍保留 owner + 分享令牌
 - [x] M3-FILES-CHAT-3 文件消息契约：`kind=file` 的消息 `content` 仍为客户端加密信封，信封内引用
@@ -345,25 +346,25 @@
 
 **桌面端**
 
-- [~] M3-FILES-CHAT-6 输入框「+」入口：已支持多选文件；**未做**弹出菜单、待发送列表、
-      上传进度、取消、失败重试（加号直接打开系统文件选择器）
+- [~] M3-FILES-CHAT-6 输入框「+」入口：已支持多选文件与失败重试；**未做**弹出菜单、待发送列表、上传进度、取消
 - [~] M3-FILES-CHAT-7 拖拽发送：仅 Composer 区域支持高亮/多文件；聊天消息区尚未接入
-- [~] M3-FILES-CHAT-8 发送链路：加密 → 上传（带 `conversation_id`）→ 逐人包裹 → `kind=file` → outbox 已通；
-      **缺口**：上传失败/断网直接标记失败且不可重试；未调用 `linkFile`；失败后已上传密文成为孤儿
-- [~] M3-FILES-CHAT-9 文件消息气泡：文件名/大小/图标/发送中/下载已实现；
-      **缺口**：无上传进度、失败不可重试；发送者自己的文件元数据未回填，点击下载无效；
-      重新同步后可能丢失 `file` 元数据
+- [~] M3-FILES-CHAT-8 发送链路：加密 → 上传（带 `conversation_id`）→ 逐人包裹 → `kind=file` → outbox；
+      失败保留原始 File 可重试；**缺口**：失败时已上传密文仍会成为孤儿（需清理/配额回收）
+- [~] M3-FILES-CHAT-9 文件消息气泡：文件名/大小/图标/发送中/下载、上传后回填发送者元数据（可直接下载）、
+      同步后保留 `file` 元数据；**缺**上传进度
 - [x] M3-FILES-CHAT-10 成员变化处理：发送时按当前成员包裹；被移出成员不能下载新文件；
       新成员看不到历史文件密钥；解密失败时提示“加入群聊前的消息可能缺少密钥”
-- [~] M3-FILES-CHAT-11 客户端测试：`chatFile`/Composer/MessageBubble 单测存在；
-      **缺** ChatPage 发送/接收/下载、同步合并、`linkFile`、失败重试的集成测试
-- [ ] M3-FILES-CHAT-12 文件消息链路修复：上传后回填发送者本地 `file` 元数据；ACK 后调用 `linkFile`；
+- [~] M3-FILES-CHAT-11 客户端测试：`chatFile`/Composer/MessageBubble 单测、文件元数据回填/同步保留/
+      分享入口语义单测已补；**缺** ChatPage 上传/下载/重试的端到端集成测试
+- [x] M3-FILES-CHAT-12 文件消息链路修复：上传后回填发送者本地 `file` 元数据；ACK 后调用 `linkFile`；
       `mergeMessagesByConversation` 保留 `file/kind`；补同步后仍可下载的回归测试
-- [ ] M3-FILES-CHAT-13 文件发送体验：进度、取消、失败重试、孤儿密文清理/配额回收
-- [ ] M3-FILES-CHAT-14 会话文件在 `/files` 分享页的语义：会话文件目前生成 share 链接但非成员下载 403，
-      需隐藏分享入口或明确“仅成员可下载”
+- [~] M3-FILES-CHAT-13 文件发送体验：失败重试（保留原始 File 重走加密/上传）已完成；
+      进度、取消、孤儿密文清理/配额回收待做
+- [x] M3-FILES-CHAT-14 会话文件在 `/files` 分享页的语义：会话内文件隐藏分享/重置入口，
+      并提示「仅会话成员可下载」
 
-**验收现状**：主链路可用；进度/取消/重试、发送者自下载、同步稳定性、`message_id` 回填尚未达到验收标准。
+**验收现状**：主链路可用；发送者自下载、同步后文件元数据、`message_id` 回填、失败重试已达标；
+上传进度/取消与孤儿密文清理仍未完成。
 
 **非目标（后续）**：图片/视频缩略图与预览、断点续传、病毒扫描、发送前压缩。
 
@@ -417,9 +418,9 @@
 - [x] M3-OPS-3 outbox/事件可靠性：投递失败重试与死信记录
       `EventBus` 单 handler 失败自动重试一次并记入有界死信队列（结构化日志 + `dead_letters()`）；
       持久化死信表待引入 admin 角色后补
-- [~] M3-OPS-4 测试：限流边界（REST/WS）与审计主链路已覆盖；消息撤回审计用例待补
-- [~] M3-OPS-5 限流与滥用防护加固：请求体上限、按 IP 限流、WS 连接/消息限流、限制慢消费者已完成；
-      `FORWARDED_ALLOW_IPS` 仍是 `*`（仅适合反代隔离部署），全局磁盘水位/清理未做
+- [x] M3-OPS-4 测试：限流边界（REST/WS）、审计主链路与消息撤回审计用例已覆盖
+- [~] M3-OPS-5 限流与滥用防护加固：请求体上限、按 IP 限流、WS 连接/消息限流、限制慢消费者、
+      全局磁盘水位已完成；`FORWARDED_ALLOW_IPS` 仍是 `*`（仅适合反代隔离部署），文件清理策略未做
 
 ### M3-RELEASE · 自动更新与发布（🚧）
 
@@ -822,14 +823,20 @@ ruff / mypy / contracts:check 全通过。
 
 ## 状态核对记录 · 2026-12-05
 
-对照 `main` `f21c7b8`（含 M2 Bot/UI 集成与 #19/#20/#21 合并）的代码、CI 与测试结果：
+对照 `main` 最新主干（M2 Bot/UI 集成 + #19/#20/#21 + M3-GROUP / 会话内文件 / OPS 收尾）的代码、CI 与测试结果：
 
 **已完成（本轮新增）**
 - **M2**：`presence`（M2-PRES-1/2/3）、`bots`（CRUD / 密钥托管 / 会话绑定 / 触发策略）、
   Bot 管理与会话内流式 UI；Bot 运行统一走 Worker + 服务端 E2EE，Bot **始终服务端定稿**。
+- **M3-GROUP**：`conversation.member.*` / `conversation.updated` 由 dispatcher 广播到 WS（收件人随事件下发，
+  被移除者本人也收到）；新增群资料编辑弹窗（群名/公告/头像）；被移出/主动退群后立即退出会话、
+  清空消息草稿、禁用输入并提示。
+- **M3-FILES-CHAT**：上传后回填发送者文件元数据、ACK 后 `linkFile` 回填 `message_id`、
+  同步合并保留 `file/kind`、失败保留原始 File 重试、`/files` 页对会话文件隐藏分享入口。
 - **M3-OPS-1**：WS 连接上限、入站频率、发送超时；限流标识改按客户端 IP；请求体上限 `http_max_body_bytes`。
-- **M3-OPS-2**：`audit_logs` 表 + best-effort 审计（登录/注册/成员移除/角色变更/撤回）。
+- **M3-OPS-2**：`audit_logs` 表 + best-effort 审计（登录/注册/成员移除/角色变更/撤回），撤回审计用例已补。
 - **M3-OPS-3**：事件单 handler 重试 + 有界死信队列（`dead_letters()`）。
+- **M3-FILES-5**：全局磁盘水位 `FILES_DISK_HIGH_WATERMARK_BYTES`（超限 413，带 `scope=server`）。
 - **M2-AI-7**：Provider 远端强制 HTTPS（loopback 例外）、生产强制 `AI_RUN_ENCRYPTION_KEY`、
   run 创建前配额预检；部署侧已把该密钥接入 compose / `.env.prod.example` / DEPLOY.md。
 - **未读语义**：只有「窗口打开且在前台看到」才推进已读游标；后台保持未读，回到前台补标。
@@ -837,18 +844,18 @@ ruff / mypy / contracts:check 全通过。
   `20261204_1500_sender_identity`，消除 PG `varchar(32)` 失败与双 head。
 
 **验证快照**
-- 后端 `pytest`：**247 tests / 47 个测试文件**；`ruff check` / `ruff format --check` / `mypy` 通过。
-- 前端 `apps/desktop`：**50 个测试文件 / 453 tests**；`tsc` / `eslint` 通过。
-- 主分支 CI：**8/8 success**（`f21c7b8`，含 Desktop shell Rust、Contracts、E2E、E2EE、E2E smoke）。
+- 后端 `pytest`：**251 tests / 48 个测试文件**；`ruff check` / `ruff format --check` / `mypy` 通过。
+- 前端 `apps/desktop`：**51 个测试文件 / 463 tests**；`tsc` / `eslint` 通过。
+- 主分支 CI：最近一次完整跑 **8/8 success**；本轮收尾提交由 CI 复验。
 - 迁移：单头 `20261205_1200_audit_logs`；SQLite 上 `upgrade → downgrade -1 → upgrade` 通过。
 - 契约：`contracts:check` 无漂移。
 
 **仍未完成 / 已知缺口**
 - M2-PRES-4：多实例 Redis 一致性、过期广播未测（本机/CI 无 Redis）。
-- M3-GROUP：群名/公告/头像编辑 UI；被移出/退群后的输入禁用与会话清理；重新邀请是否恢复原角色待产品确认。
-- M3-FILES-CHAT：`message_id` 未回填、发送者自下载无效、同步后 `file` 元数据丢失、进度/取消/失败重试缺失。
-- M3-OPS-5：`FORWARDED_ALLOW_IPS` 仍为 `*`；全局磁盘水位/清理未做。
+- M3-GROUP：重新邀请是否恢复原角色待产品确认（当前保留原角色）。
+- M3-FILES-CHAT：上传进度/取消、孤儿密文清理/配额回收、ChatPage 端到端集成测试。
+- M3-OPS-5：`FORWARDED_ALLOW_IPS` 仍为 `*`（仅适合反代隔离部署）；文件缓存过期/孤儿清理策略未做。
 - M3-RELEASE：自动更新、托盘角标、强制代码签名、指标/告警未做。
 - M3-USAGE：Bot 运行的 token 用量尚未入账（`start_bot` 未传触发用户，`user_id` 为空即跳过记账）。
 - X：SQLite 迁移 CI、main 分支保护、PR 阶段 Rust、依赖审计、Tauri CSP。
-- 工程：约 24 个文件仍为 CRLF（与 `.gitattributes` 不符），待单独归一 PR + CI 守卫。
+- 工程：仍有 CRLF 文件（与 `.gitattributes` 不符），待单独归一 PR + CI 守卫。

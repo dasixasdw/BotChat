@@ -73,6 +73,13 @@ class FileRepository:
         )
         return int((await self._session.execute(statement)).scalar_one())
 
+    async def sum_all_bytes(self) -> int:
+        """全站有效密文总字节数（全局磁盘水位，M3-FILES-5）。"""
+        statement = select(func.coalesce(func.sum(FileObject.size), 0)).where(
+            FileObject.deleted_at.is_(None)
+        )
+        return int((await self._session.execute(statement)).scalar_one())
+
     async def count_active_by_storage_key(self, storage_key: str) -> int:
         """同一密文对象的有效引用数（用于回收物理对象）。"""
         statement = select(func.count()).where(

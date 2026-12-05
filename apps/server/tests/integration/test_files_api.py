@@ -264,3 +264,21 @@ async def test_metadata_endpoint_and_unknown_file(client: AsyncClient) -> None:
 
     missing = await client.get(f"{API}/files/{uuid.uuid4()}", headers=alice["headers"])
     assert missing.status_code == 404
+
+
+@pytest.mark.integration
+async def test_global_disk_watermark_rejects_new_uploads(
+    client: AsyncClient, test_settings: Settings
+) -> None:
+    """全局磁盘水位：超过后拒绝上传并带上 scope=server（M3-FILES-5）。"""
+    test_settings.files_disk_high_watermark_bytes = 1024
+    alice = await _register(client, "alice")
+    payload = _ciphertext("watermark") * 10  # 1280 字节 > 水位
+
+    response = await _upload(client, alice, payload)
+
+    assert response.status_code == 413, response.text
+    body = response.json()
+    assert body["code"] == "QUOTA_EXCEEDED"
+    assert body["detail"]["scope"] == "server"
+    assert body["detail"]["quota_bytes"] == 1024

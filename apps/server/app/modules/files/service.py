@@ -143,6 +143,23 @@ class FileService:
                 detail={"used_bytes": used, "quota_bytes": quota, "size": size},
             )
 
+        # 全局磁盘水位：超过后拒绝新上传，避免把服务器磁盘写满（M3-FILES-5）
+        watermark = self._settings.files_disk_high_watermark_bytes
+        if watermark > 0:
+            total = await self._repo.sum_all_bytes()
+            if total + size > watermark:
+                raise AppError(
+                    ErrorCode.QUOTA_EXCEEDED,
+                    "服务端存储空间不足，请稍后再试或联系管理员",
+                    status_code=413,
+                    detail={
+                        "scope": "server",
+                        "used_bytes": total,
+                        "quota_bytes": watermark,
+                        "size": size,
+                    },
+                )
+
         if conversation_id is not None:
             # 会话内文件：上传者必须是该会话的活跃成员（fail-closed）
             await self._conversations.require_member(

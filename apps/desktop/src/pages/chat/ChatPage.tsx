@@ -619,11 +619,61 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     })();
   }
 
+  // 文件发送失败后可重试：保留原始 File（发送成功即释放），重试复用同一条上传/加密链路
+  const pendingFilesRef = useRef<Map<string, File>>(new Map());
+
+  function startFileSend(file: File, conversationId: string, clientMsgId: string) {
+    const userId = useAuthStore.getState().user?.id;
+    if (userId == null) return;
+    const gen = sessionGenerationRef.current;
+    pendingFilesRef.current.set(clientMsgId, file);
+    void (async () => {
+      try {
+        // 1. 本地加密 → 上传密文（带 conversation_id，服务端内容寻址去重）
+        const { envelopeText, payload } = await uploadEncryptedFileForChat(file, conversationId);
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        // 2. 回填发送者本地的文件元数据（含文件密钥），否则自己也无法下载（M3-FILES-CHAT-9/12）
+        pendingFileLinksRef.current.set(clientMsgId, payload.fileId);
+        setMessagesByConversation((prev) =>
+          updateMessageFileByClientId(prev, conversationId, clientMsgId, {
+            fileId: payload.fileId,
+            name: payload.name,
+            size: payload.size,
+            mime: payload.mime,
+            keyB64: payload.k,
+            ivB64: payload.iv,
+            sha256: payload.sha256,
+          }),
+        );
+        // 3. 文件元数据 + 文件密钥放进消息信封（按会话成员逐人加密）
+        const envelope = await encryptMessageForSend(envelopeText, conversationId, userId);
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        // 4. 入队 + 冲刷（断网时留在 outbox，重连后自动发送）
+        const enqueued = await enqueueMessage({
+          client_msg_id: clientMsgId,
+          conversation_id: conversationId,
+          kind: 'file',
+          content: envelope,
+        });
+        if (!enqueued) throw new Error('连接未就绪');
+        await flushOutbox();
+        pendingFilesRef.current.delete(clientMsgId);
+      } catch {
+        if (gen !== sessionGenerationRef.current) return;
+        if (useAuthStore.getState().user?.id !== userId) return;
+        setMessagesByConversation((prev) =>
+          updateMessageSendState(prev, conversationId, clientMsgId, 'failed'),
+        );
+      }
+    })();
+  }
+
   function handleSendFiles(files: File[]) {
     if (user === null || selectedConversationId === null) return;
     const conversationId = selectedConversationId;
     const userId = user.id;
-    const gen = sessionGenerationRef.current;
     for (const file of files) {
       const clientMsgId = createClientId();
       const optimistic: ChatMessage = {
@@ -647,46 +697,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
       setMessagesByConversation((prev) =>
         appendMessageToConversation(prev, conversationId, optimistic),
       );
-      void (async () => {
-        try {
-          // 1. 本地加密 → 上传密文（带 conversation_id）
-          const { envelopeText, payload } = await uploadEncryptedFileForChat(file, conversationId);
-          if (gen !== sessionGenerationRef.current) return;
-          if (useAuthStore.getState().user?.id !== userId) return;
-          // 回填发送者本地的文件元数据（含文件密钥），否则自己也无法下载（M3-FILES-CHAT-9/12）
-          pendingFileLinksRef.current.set(clientMsgId, payload.fileId);
-          setMessagesByConversation((prev) =>
-            updateMessageFileByClientId(prev, conversationId, clientMsgId, {
-              fileId: payload.fileId,
-              name: payload.name,
-              size: payload.size,
-              mime: payload.mime,
-              keyB64: payload.k,
-              ivB64: payload.iv,
-              sha256: payload.sha256,
-            }),
-          );
-          // 2. 文件元数据 + 文件密钥放进消息信封（按会话成员逐人加密）
-          const envelope = await encryptMessageForSend(envelopeText, conversationId, userId);
-          if (gen !== sessionGenerationRef.current) return;
-          if (useAuthStore.getState().user?.id !== userId) return;
-          // 3. 入队 + 冲刷（断网时留在 outbox，重连后自动发送）
-          const enqueued = await enqueueMessage({
-            client_msg_id: clientMsgId,
-            conversation_id: conversationId,
-            kind: 'file',
-            content: envelope,
-          });
-          if (!enqueued) throw new Error('连接未就绪');
-          await flushOutbox();
-        } catch {
-          if (gen !== sessionGenerationRef.current) return;
-          if (useAuthStore.getState().user?.id !== userId) return;
-          setMessagesByConversation((prev) =>
-            updateMessageSendState(prev, conversationId, clientMsgId, 'failed'),
-          );
-        }
-      })();
+      startFileSend(file, conversationId, clientMsgId);
     }
   }
 
@@ -706,6 +717,19 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     if (clientMsgId == null || message.send_state !== 'failed') return;
     const conversationId = selectedConversationId;
     if (conversationId == null || user === null) return;
+    // 文件消息：复用保留的 File 重新走上传/加密链路；原始文件已释放时提示重发
+    if (message.kind === 'file') {
+      const file = pendingFilesRef.current.get(clientMsgId);
+      if (file == null) {
+        setFileNotice('文件已失效，请重新选择文件发送');
+        return;
+      }
+      setMessagesByConversation((prev) =>
+        updateMessageSendState(prev, conversationId, clientMsgId, 'sending'),
+      );
+      startFileSend(file, conversationId, clientMsgId);
+      return;
+    }
     if (retryingRef.current.has(clientMsgId)) return;
     retryingRef.current.add(clientMsgId);
     const gen = sessionGenerationRef.current;

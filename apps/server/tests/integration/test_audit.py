@@ -92,3 +92,46 @@ async def test_member_removal_and_role_change_are_audited(client: AsyncClient) -
     assert remove_row.actor_id == uuid.UUID(alice["user"]["id"])
     assert remove_row.target_id == uuid.UUID(carol["user"]["id"])
     assert remove_row.conversation_id == uuid.UUID(conversation_id)
+
+
+def _envelope(recipients: list[str]) -> dict[str, Any]:
+    return {
+        "v": 1,
+        "alg": "P256-ECDH-HKDF-SHA256+A256GCM",
+        "body": {"iv": "aXYtMDAwMDAwMDA=", "ct": "Y3Q"},
+        "keys": {rid: {"epk": "ZXBr", "iv": "aXY=", "ct": "dw=="} for rid in recipients},
+    }
+
+
+@pytest.mark.integration
+async def test_message_recall_is_audited(client: AsyncClient) -> None:
+    """撤回经领域事件写入审计（M3-OPS-2 / M3-OPS-4）。"""
+    alice = await _register(client, "alice")
+    bob = await _register(client, "bob")
+    created = await client.post(
+        f"{API}/conversations",
+        json={"type": "direct", "member_ids": [bob["user"]["id"]]},
+        headers=alice["headers"],
+    )
+    conversation_id = created.json()["id"]
+
+    sent = await client.post(
+        f"{API}/conversations/{conversation_id}/messages",
+        json={
+            "client_msg_id": f"m-{uuid.uuid4().hex[:10]}",
+            "content": _envelope([alice["user"]["id"], bob["user"]["id"]]),
+        },
+        headers=alice["headers"],
+    )
+    assert sent.status_code == 201, sent.text
+    message_id = sent.json()["id"]
+
+    recalled = await client.post(f"{API}/messages/{message_id}/recall", headers=alice["headers"])
+    assert recalled.status_code == 200, recalled.text
+
+    rows = await _audit_rows()
+    recall_row = next(row for row in rows if row.action == "message.recalled")
+    assert recall_row.actor_id == uuid.UUID(alice["user"]["id"])
+    assert recall_row.target_id == uuid.UUID(message_id)
+    assert recall_row.conversation_id == uuid.UUID(conversation_id)
+    assert recall_row.target_type == "message"
