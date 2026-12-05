@@ -88,6 +88,20 @@ class FileRepository:
         )
         return int((await self._session.execute(statement)).scalar_one())
 
+    async def list_expired(self, *, before: datetime, limit: int = 200) -> list[FileObject]:
+        """到期且未删除的文件（后台清理用，M3-FILES-5）。"""
+        statement = (
+            select(FileObject)
+            .where(
+                FileObject.deleted_at.is_(None),
+                FileObject.expires_at.is_not(None),
+                FileObject.expires_at <= before,
+            )
+            .order_by(FileObject.expires_at)
+            .limit(limit)
+        )
+        return list((await self._session.execute(statement)).scalars().all())
+
     async def set_message_id(self, record: FileObject, message_id: uuid.UUID) -> None:
         """回填文件关联的消息 ID。"""
         record.message_id = message_id

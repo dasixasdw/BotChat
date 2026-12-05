@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import structlog
@@ -20,14 +20,14 @@ from app import models as _models  # noqa: F401  确保所有 ORM 模型注册�
 from app.api.router import api_router, root_router
 from app.api.ws import router as ws_router
 from app.core.config import Settings, get_settings
-from app.core.db import Base, dispose_engine, get_engine, init_engine
+from app.core.db import Base, dispose_engine, get_engine, get_sessionmaker, init_engine
 from app.core.errors import install_exception_handlers
 from app.core.events import get_event_bus, reset_event_bus
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.principals import get_principal_registry, reset_principal_registry
 from app.core.ratelimit import RateLimitMiddleware
 from app.core.redis import close_redis, init_redis
-from app.core.storage import prepare_storage_root
+from app.core.storage import LocalDiskStorage, prepare_storage_root
 from app.core.tasking import InlineTaskQueue
 from app.modules.ai.bot_crypto import set_bot_crypto
 from app.modules.ai.bridge import AIRedisEventBridge
@@ -39,12 +39,36 @@ from app.modules.bots import (
     unregister_trigger_handlers,
 )
 from app.modules.bots.principal import BotPrincipalProvider
+from app.modules.files import FileService
 from app.modules.presence import reset_presence_service
 from app.modules.realtime import register_event_handlers, unregister_event_handlers
 from app.modules.realtime.manager import get_connection_manager
 from app.modules.users.principal import UserPrincipalProvider
 
 logger = structlog.get_logger(__name__)
+
+
+async def _files_cleanup_loop(settings: Settings) -> None:
+    """过期文件清理：启动即跑一轮，之后按周期执行（M3-FILES-5）。
+
+    默认关闭（`FILES_CLEANUP_INTERVAL_SECONDS=0`）；生产由 compose 显式开启。
+    """
+    storage = await asyncio.to_thread(
+        lambda: LocalDiskStorage(Path(settings.files_storage_root).resolve())
+    )
+    while True:
+        try:
+            async with get_sessionmaker()() as session:
+                cleaned = await FileService(session, settings, storage).cleanup_expired(
+                    limit=settings.files_cleanup_batch_size
+                )
+            if cleaned:
+                logger.info("files_cleanup_done", cleaned=cleaned)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("files_cleanup_failed")
+        await asyncio.sleep(settings.files_cleanup_interval_seconds)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -75,6 +99,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.error("files_storage_unavailable", error=str(exc))
             raise
         logger.info("files_storage_ready", root=str(storage_root))
+
+        cleanup_task: asyncio.Task[None] | None = None
+        if app_settings.files_cleanup_interval_seconds > 0:
+            cleanup_task = asyncio.create_task(_files_cleanup_loop(app_settings))
+            app.state.files_cleanup_task = cleanup_task
 
         reset_principal_registry()
         get_principal_registry().register(UserPrincipalProvider())
@@ -131,6 +160,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await ai_worker.stop()
             if ai_event_bridge is not None:
                 await ai_event_bridge.stop()
+            if cleanup_task is not None:
+                cleanup_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await cleanup_task
             await task_queue.stop()
             await close_redis()
             await dispose_engine()

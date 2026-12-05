@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     files_user_quota_bytes: int = Field(default=512 * 1024 * 1024, gt=0)
     #: 全局密文存储水位（字节；0=不限制）。超过后拒绝新上传，避免磁盘写满（M3-FILES-5）
     files_disk_high_watermark_bytes: int = Field(default=0, ge=0)
+    #: 过期文件后台清理周期（秒；0=不启动）。单轮最多清理 files_cleanup_batch_size 条
+    files_cleanup_interval_seconds: int = Field(default=0, ge=0)
+    files_cleanup_batch_size: int = Field(default=200, ge=1, le=1000)
     #: 服务端密文缓存保留天数（0=不过期，靠用户主动删除）
     files_retention_days: int = Field(default=0, ge=0)
 

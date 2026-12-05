@@ -85,6 +85,9 @@ services:
       AI_PROVIDER: ${AI_PROVIDER:-openai-compatible}
       AI_FALLBACK_TO_OLLAMA: ${AI_FALLBACK_TO_OLLAMA:-false}
       AI_WORKER_ENABLED: ${AI_WORKER_ENABLED:-true}
+      # 过期文件后台清理（0=关闭）；单轮批量上限
+      FILES_CLEANUP_INTERVAL_SECONDS: ${FILES_CLEANUP_INTERVAL_SECONDS:-3600}
+      FILES_CLEANUP_BATCH_SIZE: ${FILES_CLEANUP_BATCH_SIZE:-200}
     volumes:
       - botchat_files_prod:/data
     ports:

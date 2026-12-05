@@ -268,6 +268,26 @@ class FileService:
         await self._repo.commit()
         logger.info("file_deleted", file_id=str(file_id), owner_id=str(user.id))
 
+    async def cleanup_expired(self, *, limit: int = 200) -> int:
+        """回收过期文件：软删记录，引用计数归零时删除物理密文（M3-FILES-5）。
+
+        由后台周期任务调用；返回本轮清理条数。
+        """
+        now = datetime.now(UTC)
+        expired = await self._repo.list_expired(before=now, limit=limit)
+        cleaned = 0
+        for record in expired:
+            record.deleted_at = now
+            await self._repo.flush()
+            remaining = await self._repo.count_active_by_storage_key(record.storage_key)
+            if remaining == 0:
+                await self._storage.delete(record.storage_key)
+            cleaned += 1
+        if cleaned:
+            await self._repo.commit()
+            logger.info("files_cleanup", cleaned=cleaned)
+        return cleaned
+
     async def rotate_share(self, *, user: User, file_id: uuid.UUID) -> FileShareOut:
         """轮换分享令牌：旧地址立即失效（用于地址泄漏后止损）。"""
         record = await self._repo.get_active(file_id)

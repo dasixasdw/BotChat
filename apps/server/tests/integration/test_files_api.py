@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,9 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.config import Settings
+from app.core.db import get_sessionmaker
+from app.core.storage import LocalDiskStorage
+from app.modules.files import FileObject, FileService
 
 API = "/api/v1"
 
@@ -282,3 +287,33 @@ async def test_global_disk_watermark_rejects_new_uploads(
     assert body["code"] == "QUOTA_EXCEEDED"
     assert body["detail"]["scope"] == "server"
     assert body["detail"]["quota_bytes"] == 1024
+
+
+@pytest.mark.integration
+async def test_expired_files_are_cleaned_up(client: AsyncClient, test_settings: Settings) -> None:
+    """过期文件由清理任务软删并回收物理密文（M3-FILES-5）。"""
+    alice = await _register(client, "alice")
+    payload = _ciphertext("cleanup-expired")
+    uploaded = await _upload(client, alice, payload)
+    assert uploaded.status_code == 201, uploaded.text
+    file_id = uuid.UUID(uploaded.json()["file"]["id"])
+
+    async with get_sessionmaker()() as session:
+        record = await session.get(FileObject, file_id)
+        assert record is not None
+        record.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        await session.commit()
+
+    storage = await asyncio.to_thread(
+        lambda: LocalDiskStorage(Path(test_settings.files_storage_root).resolve())
+    )
+    async with get_sessionmaker()() as session:
+        cleaned = await FileService(session, test_settings, storage).cleanup_expired()
+    assert cleaned == 1
+
+    async with get_sessionmaker()() as session:
+        record = await session.get(FileObject, file_id)
+        assert record is not None and record.deleted_at is not None
+
+    # 引用归零：物理密文对象被删除
+    assert _stored_objects(test_settings) == []

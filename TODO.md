@@ -323,8 +323,9 @@
 - [x] M3-FILES-2 上传/下载 REST + 配额与大小限制 + 分享令牌（轮换即失效）
 - [x] M3-FILES-3 客户端加密（AES-256-GCM）与桌面端上传 UI（拖入 / 选文件 / 地址输入）
 - [x] M3-FILES-4 测试：越权下载、大小/配额限制、令牌轮换、缓存引用计数回收
-- [~] M3-FILES-5 配额原子性与磁盘水位：上传 body 前置限制、并发配额原子扣减、
-  全局磁盘水位（`FILES_DISK_HIGH_WATERMARK_BYTES`，超限 413）已完成；缓存过期/孤儿清理策略待做
+- [x] M3-FILES-5 配额原子性与磁盘水位：上传 body 前置限制、并发配额原子扣减、
+  全局磁盘水位（`FILES_DISK_HIGH_WATERMARK_BYTES`，超限 413）、过期文件后台清理
+  （`FILES_CLEANUP_INTERVAL_SECONDS`）已完成；失败上传的孤儿密文需客户端上报清理
 
 ### M3-FILES-CHAT · 会话内文件传输（🚧 主链路与重试已完成，进度/取消/清理待做）
 
@@ -359,7 +360,7 @@
 - [x] M3-FILES-CHAT-12 文件消息链路修复：上传后回填发送者本地 `file` 元数据；ACK 后调用 `linkFile`；
       `mergeMessagesByConversation` 保留 `file/kind`；补同步后仍可下载的回归测试
 - [~] M3-FILES-CHAT-13 文件发送体验：失败重试（保留原始 File 重走加密/上传）已完成；
-      进度、取消、孤儿密文清理/配额回收待做
+      进度、取消待做；失败上传的孤儿密文清理需客户端上报（服务端无法从密文信封识别引用）
 - [x] M3-FILES-CHAT-14 会话文件在 `/files` 分享页的语义：会话内文件隐藏分享/重置入口，
       并提示「仅会话成员可下载」
 
@@ -846,7 +847,7 @@ ruff / mypy / contracts:check 全通过。
   `20261204_1500_sender_identity`，消除 PG `varchar(32)` 失败与双 head。
 
 **验证快照**
-- 后端 `pytest`：**251 tests / 48 个测试文件**；`ruff check` / `ruff format --check` / `mypy` 通过。
+- 后端 `pytest`：**252 tests / 48 个测试文件**；`ruff check` / `ruff format --check` / `mypy` 通过。
 - 前端 `apps/desktop`：**51 个测试文件 / 463 tests**；`tsc` / `eslint` 通过。
 - 主分支 CI：最近一次完整跑 **8/8 success**；本轮收尾提交由 CI 复验。
 - 迁移：单头 `20261205_1200_audit_logs`；SQLite 上 `upgrade → downgrade -1 → upgrade` 通过。
@@ -856,7 +857,7 @@ ruff / mypy / contracts:check 全通过。
 - M2-PRES-4：多实例 Redis 一致性、过期广播未测（本机/CI 无 Redis）。
 - M3-GROUP：重新邀请是否恢复原角色待产品确认（当前保留原角色）。
 - M3-FILES-CHAT：上传进度/取消、孤儿密文清理/配额回收、ChatPage 端到端集成测试。
-- M3-OPS-5：文件缓存过期/孤儿清理策略未做（`FORWARDED_ALLOW_IPS` 已默认收敛）。
+- M3-OPS-5：失败上传的孤儿密文清理需客户端上报（`FORWARDED_ALLOW_IPS` 已默认收敛）。
 - M3-RELEASE：自动更新、托盘角标、强制代码签名、指标/告警未做。
 - M3-USAGE：管理端跨用户查询仍需全局 admin 角色（M3-USAGE-4）。
 - X：SQLite 迁移 CI、main 分支保护、PR 阶段 Rust、依赖审计、Tauri CSP。
