@@ -6,7 +6,7 @@
  * - `draft_id` 是归并键；`message.failed` 无 `draft_id` 时按 `run_id` 回退定位。
  */
 import { create } from 'zustand';
-import type { MessageDeltaData, MessageFailedData } from '@botchat/ws-protocol';
+import type { MessageDeltaData, MessageFailedData } from '@robochat/ws-protocol';
 
 import type {
   DraftsByConversation,

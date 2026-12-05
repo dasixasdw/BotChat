@@ -1,4 +1,4 @@
-import type { MemberOut, Schemas } from '@botchat/api-client';
+import type { MemberOut, Schemas } from '@robochat/api-client';
 
 import type { ParsedMention } from '../composer/mentionParser';
 

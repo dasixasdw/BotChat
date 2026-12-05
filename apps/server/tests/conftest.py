@@ -32,7 +32,7 @@ def storage_root() -> Iterator[Path]:
     不使用 pytest 的 `tmp_path`：它按 0o700 创建目录，在 Windows 受限令牌下
     会变成"自己也无权列出"的目录（WinError 5），故这里用默认权限自建临时目录。
     """
-    root = Path(tempfile.gettempdir()) / f"botchat-files-{uuid.uuid4().hex}"
+    root = Path(tempfile.gettempdir()) / f"robochat-files-{uuid.uuid4().hex}"
     root.mkdir()
     try:
         yield root

@@ -1,5 +1,5 @@
-import type { BotListOut, BotOut, BotTrigger, MemberOut } from '@botchat/api-client';
-import { Button } from '@botchat/ui';
+import type { BotListOut, BotOut, BotTrigger, MemberOut } from '@robochat/api-client';
+import { Button } from '@robochat/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { apiClient } from '../../auth/api';

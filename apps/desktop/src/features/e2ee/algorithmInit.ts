@@ -1,4 +1,4 @@
-import { listKemAlgorithms, loadPolarLacProviders } from '@botchat/crypto';
+import { listKemAlgorithms, loadPolarLacProviders } from '@robochat/crypto';
 import { create } from 'zustand';
 
 export type WasmInitStatus = 'idle' | 'loading' | 'ready' | 'failed';

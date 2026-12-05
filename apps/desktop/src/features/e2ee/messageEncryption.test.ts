@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { E2eeClient } from '@botchat/crypto';
-import { ApiError } from '@botchat/shared';
+import { E2eeClient } from '@robochat/crypto';
+import { ApiError } from '@robochat/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {

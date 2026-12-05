@@ -1,5 +1,5 @@
-import type { FileOut } from '@botchat/api-client';
-import { formatDateTime } from '@botchat/shared';
+import type { FileOut } from '@robochat/api-client';
+import { formatDateTime } from '@robochat/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -331,13 +331,13 @@ export function FilesPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
             <h2 className="text-sm font-semibold text-slate-100">用文件地址取回</h2>
             <p className="mt-1 text-xs text-slate-500">
-              粘贴 `botchat://file/…` 或服务端下载地址。`#k=` 之后的密钥不会发送到服务端。
+              粘贴 `robochat://file/…` 或服务端下载地址。`#k=` 之后的密钥不会发送到服务端。
             </p>
             <div className="mt-3 flex gap-2">
               <input
                 value={addressInput}
                 onChange={(event) => setAddressInput(event.target.value)}
-                placeholder="botchat://file/<id>?s=...#k=..."
+                placeholder="robochat://file/<id>?s=...#k=..."
                 className="min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs text-slate-200 outline-none placeholder:text-slate-600 focus:border-indigo-500/60"
                 aria-label="文件地址"
               />

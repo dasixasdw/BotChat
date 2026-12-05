@@ -1,7 +1,7 @@
-# BotChat 通信网关（Rust，实验性原型）
+# RoboChat 通信网关（Rust，实验性原型）
 
 > 状态：**实验性原型，非默认部署**。正式唯一的 WebSocket 入口是 `apps/server` 的 `/ws`。
-> 本模块**必须显式设置 `BOTCHAT_GATEWAY_EXPERIMENTAL=1` 才能启动**，默认只监听 `127.0.0.1`，
+> 本模块**必须显式设置 `ROBOCHAT_GATEWAY_EXPERIMENTAL=1` 才能启动**，默认只监听 `127.0.0.1`，
 > 不参与 Docker/Release/默认部署，**禁止在生产环境与 server `/ws` 同时对外暴露**。
 > 决策记录：[ADR-0005：WS 入口收敛](../../docs/adr/0005-ws-entrypoint.md)。
 
@@ -48,29 +48,29 @@
 pnpm dev:server:sqlite
 
 # 2) 另开终端，显式开启实验模块
-$env:BOTCHAT_GATEWAY_EXPERIMENTAL = "1"
+$env:ROBOCHAT_GATEWAY_EXPERIMENTAL = "1"
 $env:GATEWAY_PORT = "8001"           # 可选
 $env:GATEWAY_BIND = "127.0.0.1"      # 默认值，不建议对外
-$env:BOTCHAT_API_BASE = "http://127.0.0.1:8000"   # 可选
+$env:ROBOCHAT_API_BASE = "http://127.0.0.1:8000"   # 可选
 cargo run --manifest-path apps/gateway/Cargo.toml --release
 
 # 健康检查：http://127.0.0.1:8001/healthz
 ```
 
-未设置 `BOTCHAT_GATEWAY_EXPERIMENTAL=1` 时，进程会打印说明并以退出码 2 拒绝启动。
+未设置 `ROBOCHAT_GATEWAY_EXPERIMENTAL=1` 时，进程会打印说明并以退出码 2 拒绝启动。
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `BOTCHAT_GATEWAY_EXPERIMENTAL` | 无（**必填**） | 设为 `1` / `true` 才允许启动 |
+| `ROBOCHAT_GATEWAY_EXPERIMENTAL` | 无（**必填**） | 设为 `1` / `true` 才允许启动 |
 | `GATEWAY_BIND` | `127.0.0.1` | 监听地址（实验模块不建议对外暴露） |
 | `GATEWAY_PORT` | `8001` | 监听端口 |
-| `BOTCHAT_API_BASE` | `http://127.0.0.1:8000` | 业务服务地址 |
+| `ROBOCHAT_API_BASE` | `http://127.0.0.1:8000` | 业务服务地址 |
 
 根脚本：
 
 ```powershell
 pnpm gateway:check   # cargo fmt --check + cargo check（CI 同款）
-pnpm gateway:dev     # cargo run（debug；同样需要先设置 BOTCHAT_GATEWAY_EXPERIMENTAL=1）
+pnpm gateway:dev     # cargo run（debug；同样需要先设置 ROBOCHAT_GATEWAY_EXPERIMENTAL=1）
 ```
 
 ## 待办（实验性，不阻塞主线）

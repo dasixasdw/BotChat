@@ -53,7 +53,7 @@ def export_contracts(out_dir: Path = DEFAULT_OUT_DIR) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="导出 BotChat 跨端契约")
+    parser = argparse.ArgumentParser(description="导出 RoboChat 跨端契约")
     parser.add_argument(
         "--out",
         type=Path,

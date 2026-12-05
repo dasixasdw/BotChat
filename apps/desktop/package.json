@@ -1,9 +1,9 @@
 {
-  "name": "@botchat/desktop",
+  "name": "@robochat/desktop",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "BotChat 桌面客户端（Tauri 2 + React）",
+  "description": "RoboChat 桌面客户端（Tauri 2 + React）",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -12,12 +12,12 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@botchat/api-client": "workspace:*",
-    "@botchat/client-core": "workspace:*",
-    "@botchat/crypto": "workspace:*",
-    "@botchat/shared": "workspace:*",
-    "@botchat/ui": "workspace:*",
-    "@botchat/ws-protocol": "workspace:*",
+    "@robochat/api-client": "workspace:*",
+    "@robochat/client-core": "workspace:*",
+    "@robochat/crypto": "workspace:*",
+    "@robochat/shared": "workspace:*",
+    "@robochat/ui": "workspace:*",
+    "@robochat/ws-protocol": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-notification": "^2.8.1",

@@ -69,6 +69,6 @@ apps/gateway/target/
 *.db-shm
 *.db-wal
 *.db-journal
-botchat-dev.db*
+robochat-dev.db*
 uv-smoke.db*
 verify.db*

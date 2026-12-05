@@ -1,4 +1,4 @@
-import type { SyncMessage } from '@botchat/client-core';
+import type { SyncMessage } from '@robochat/client-core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createOwnedSyncEngine } from './engineFactory';

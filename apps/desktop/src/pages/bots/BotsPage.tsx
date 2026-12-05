@@ -1,5 +1,5 @@
-import type { BotListOut, BotOut } from '@botchat/api-client';
-import { Button } from '@botchat/ui';
+import type { BotListOut, BotOut } from '@robochat/api-client';
+import { Button } from '@robochat/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 

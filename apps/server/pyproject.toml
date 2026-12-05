@@ -1,8 +1,8 @@
 [project]
-name = "botchat-server"
+name = "robochat-server"
 version = "1.0.0"
 license = { text = "MIT" }
-description = "BotChat server: IM base + Bot/AI extension"
+description = "RoboChat server: IM base + Bot/AI extension"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [

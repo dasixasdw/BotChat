@@ -8,7 +8,7 @@
  *   3. `sendMessage()`：加密后 POST 到会话消息接口（服务端只存密文）
  *   4. `listDecryptedMessages()` / `decryptEnvelope()`：接收方按信封 `alg` 解密
  *
- * 传输层用最小接口注入（`E2eeTransport`），桌面端可传 `@botchat/api-client` 适配器，
+ * 传输层用最小接口注入（`E2eeTransport`），桌面端可传 `@robochat/api-client` 适配器，
  * 测试里也可以直接传 fetch 实现。
  */
 

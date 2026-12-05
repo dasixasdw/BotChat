@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { base64ToBytes } from '@botchat/crypto';
+import { base64ToBytes } from '@robochat/crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import {

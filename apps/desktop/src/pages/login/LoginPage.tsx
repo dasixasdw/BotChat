@@ -1,5 +1,5 @@
-import { ApiError, APP_NAME } from '@botchat/shared';
-import { Button } from '@botchat/ui';
+import { ApiError, APP_NAME } from '@robochat/shared';
+import { Button } from '@robochat/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 

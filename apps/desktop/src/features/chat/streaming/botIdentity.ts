@@ -1,4 +1,4 @@
-import type { MemberOut } from '@botchat/api-client';
+import type { MemberOut } from '@robochat/api-client';
 
 /** Bot 成员的身份快照（来自会话成员的 `meta`，供流式草稿展示 Bot 名称/头像）。 */
 export interface BotIdentity {

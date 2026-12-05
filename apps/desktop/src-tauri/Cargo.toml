@@ -1,13 +1,13 @@
 [package]
-name = "botchat-desktop"
+name = "robochat-desktop"
 version = "1.0.0"
 license = "MIT"
-description = "BotChat 桌面客户端（Tauri 2 壳层）"
-authors = ["BotChat"]
+description = "RoboChat 桌面客户端（Tauri 2 壳层）"
+authors = ["RoboChat"]
 edition = "2021"
 
 [lib]
-name = "botchat_desktop_lib"
+name = "robochat_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

@@ -1,4 +1,4 @@
-import { APP_VERSION } from '@botchat/shared';
+import { APP_VERSION } from '@robochat/shared';
 
 import { createWebSecureStorage } from '../secure-store';
 import type { PlatformAdapter, StorageAdapter } from './types';

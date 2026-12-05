@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { E2eeClient } from '@botchat/crypto';
+import { E2eeClient } from '@robochat/crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initializeE2ee, resetE2ee, useE2eeStore } from './e2eeManager';

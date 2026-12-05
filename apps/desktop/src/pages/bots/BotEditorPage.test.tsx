@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { BotOut } from '@botchat/api-client';
+import type { BotOut } from '@robochat/api-client';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';

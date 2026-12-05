@@ -136,7 +136,7 @@ pnpm lint          # eslint + ruff
 pnpm typecheck     # tsc + mypy
 pnpm test          # vitest + pytest
 pnpm contracts     # 导出 + 生成（提交前必跑）
-pnpm gateway:check # apps/gateway 的 cargo fmt/check（实验性原型；运行需 BOTCHAT_GATEWAY_EXPERIMENTAL=1）
+pnpm gateway:check # apps/gateway 的 cargo fmt/check（实验性原型；运行需 ROBOCHAT_GATEWAY_EXPERIMENTAL=1）
 pnpm smoke         # 服务端启动后的端到端冒烟
 pnpm verify        # 上面全部串起来（PR 前自检）
 ```
@@ -229,7 +229,7 @@ pnpm contracts
 | --- | --- |
 | `dev:infra` / `dev:infra:down` | 起/停 Docker Compose 开发依赖 |
 | `dev:server` | `uv run --directory apps/server uvicorn app.main:app --reload` |
-| `dev:desktop` | `pnpm --filter @botchat/desktop tauri dev` |
+| `dev:desktop` | `pnpm --filter @robochat/desktop tauri dev` |
 | `build:desktop` / `build:web` | Tauri 打包 / 仅前端构建 |
 | `contracts` / `contracts:check` | 导出契约 + 生成前端类型 / CI 零漂移校验 |
 | `db:migrate` / `db:downgrade` / `db:revision` / `db:offline-sql` | Alembic 升级、回滚、新建、离线 SQL |

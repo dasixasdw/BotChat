@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { Button } from '@botchat/ui';
+import { Button } from '@robochat/ui';
 
 import { ConversationItem } from './ConversationItem';
 import { sortConversations } from './conversationSort';

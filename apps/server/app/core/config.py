@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     )
 
     # --- 应用 ---
-    app_name: str = "BotChat"
+    app_name: str = "RoboChat"
     app_version: str = "1.0.0"
     environment: Literal["dev", "test", "staging", "prod"] = "dev"
     debug: bool = False
@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     )
 
     # --- 数据库 ---
-    database_url: str = "postgresql+asyncpg://botchat:botchat@127.0.0.1:5432/botchat"
+    database_url: str = "postgresql+asyncpg://robochat:robochat@127.0.0.1:5432/robochat"
     database_echo: bool = False
     database_pool_size: int = 10
     database_max_overflow: int = 20

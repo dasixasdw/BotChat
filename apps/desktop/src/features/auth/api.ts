@@ -1,4 +1,4 @@
-import { createApiClient, type AuthResponse, type UserOut } from '@botchat/api-client';
+import { createApiClient, type AuthResponse, type UserOut } from '@robochat/api-client';
 
 import { API_BASE_URL } from '../../shared/config';
 import { getAccessToken, getRefreshToken, flushAuthPersistence, useAuthStore } from './store';

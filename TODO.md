@@ -1,4 +1,4 @@
-# BotChat 开发任务清单（TODO）
+# RoboChat 开发任务清单（TODO）
 
 > 面向所有贡献者的公开任务板：按 **里程碑 → 模块** 组织，每一项都可直接拆成 Issue / PR。
 > 完成一项就把 `- [ ]` 改成 `- [x]`；提交信息与 PR 描述请引用任务编号（如 `M1-MSG-2`）。
@@ -86,7 +86,7 @@
   - 领域事件载荷补齐 `sender_display_name` / `sender_avatar_url` / `recipient_ids`，
     让 realtime 在事件回调里**不需要再查库**（避免在已提交事务的回调里嵌套事务）；
   - **WS 入口收敛（ADR-0005）**：正式唯一入口为 `apps/server` 的 `/ws`；`apps/gateway` 改为实验性原型，
-    必须 `BOTCHAT_GATEWAY_EXPERIMENTAL=1` 显式 opt-in、默认绑定 `127.0.0.1`、不参与发布/默认部署，
+    必须 `ROBOCHAT_GATEWAY_EXPERIMENTAL=1` 显式 opt-in、默认绑定 `127.0.0.1`、不参与发布/默认部署，
     禁止与正式入口同时对外暴露；新增架构守卫测试 `tests/architecture/test_ws_entrypoint.py` 防回归。
 
 ### M1-SYNC · sync 增量同步模块（✅ 已完成）
@@ -379,7 +379,7 @@
       `@tauri-apps/plugin-notification`（WebView2 无 Web Notification API）+ 浏览器 `Notification` 兜底；
       设置页新增通知开关与免打扰；会话静音 / 当前会话 / 窗口聚焦时不弹
 - [~] M3-NOTIFY-3 托盘未读角标与点击跳转
-      已做：窗口标题角标（`(3) BotChat`）+ 通知点击跳转会话（Tauri `onAction` / 浏览器回调）；
+      已做：窗口标题角标（`(3) RoboChat`）+ 通知点击跳转会话（Tauri `onAction` / 浏览器回调）；
       **未做**：系统托盘图标角标（需要 tauri `tray-icon` 特性 + 图标资源 + Rust 侧代码）；
       通知插件的 Rust 侧已由维护者补跑 `cargo check` 验证通过
 
@@ -563,9 +563,9 @@
   无令牌的其他登录用户一律 404（不暴露文件是否存在）；`POST /files/{id}/share` 轮换令牌，旧地址立即失效。
 - **客户端加密**（[`packages/crypto/src/file.ts`](packages/crypto/src/file.ts)）：
   每个文件随机 32B 密钥 + 12B IV，AES-256-GCM，AAD 绑定文件名（改名/换密文都会解密失败）。
-  新增子路径导出 `@botchat/crypto/file`、`@botchat/crypto/bytes`，桌面端不再打包 PolarLAC WASM
+  新增子路径导出 `@robochat/crypto/file`、`@robochat/crypto/bytes`，桌面端不再打包 PolarLAC WASM
   （产物 387KB → 369KB，构建告警消失）。
-- **分享地址**：`botchat://file/<id>?s=<shareToken>#k=<key>&i=<iv>&n=<name>&t=<mime>`。
+- **分享地址**：`robochat://file/<id>?s=<shareToken>#k=<key>&i=<iv>&n=<name>&t=<mime>`。
   密钥只放 URL 片段（浏览器不会随请求发送），服务端不可见；也接受
   `https://host/api/v1/files/<id>?s=...#k=...` 形式。本机按 fileId 把地址存进密钥环，便于再次复制。
 - **桌面端**（[`apps/desktop/src/pages/files/FilesPage.tsx`](apps/desktop/src/pages/files/FilesPage.tsx)）：
@@ -592,7 +592,7 @@
   `SecureStorageAdapter`（`get/set/remove/clear/isAvailable`）由 `platform.secure` 注入，
   业务代码不再把敏感数据直接写 localStorage。
 - **Tauri 系统级实现**（[`secure_store.rs`](apps/desktop/src-tauri/src/secure_store.rs)）：
-  Windows DPAPI（用户作用域 + 应用熵）加密 `%LOCALAPPDATA%\BotChat\secure\vault.bin`，
+  Windows DPAPI（用户作用域 + 应用熵）加密 `%LOCALAPPDATA%\RoboChat\secure\vault.bin`，
   临时文件 + 原子替换；`secure_storage_available/get/set/remove/clear` 注册进 `invoke_handler`。
 - **Web 兜底**（[`vault.ts`](apps/desktop/src/shared/secure-store/vault.ts)）：
   AES-256-GCM + 不可导出 `CryptoKey`（IndexedDB 持久化），密文与密钥分开存放；
@@ -614,7 +614,7 @@
   [`docker-entrypoint.sh`](deploy/docker-entrypoint.sh)（`AUTO_MIGRATE=true` 可自动迁移）；
   `exec` 启动保证 SIGTERM 直达 uvicorn；`--proxy-headers` 只信任 `FORWARDED_ALLOW_IPS`；
   新增 [`.dockerignore`](.dockerignore) 裁剪构建上下文。
-- **生产编排**（[`deploy/compose.prod.yml`](deploy/compose.prod.yml)）：新增 `botchat_files_prod` 具名卷、
+- **生产编排**（[`deploy/compose.prod.yml`](deploy/compose.prod.yml)）：新增 `robochat_files_prod` 具名卷、
   `FILES_STORAGE_ROOT=/data/storage`、`stop_grace_period: 30s`、`init: true`；`.env.prod.example`
   补充 Linux `openssl rand -base64 48` 生成示例。
 - **启动自检**（[`core/storage.py`](apps/server/app/core/storage.py)）：`prepare_storage_root` 在 lifespan

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 零依赖启动 BotChat 服务端（SQLite + 自动建表，仅开发/体验；Linux/macOS）
+# 零依赖启动 RoboChat 服务端（SQLite + 自动建表，仅开发/体验；Linux/macOS）
 #
 # 用法：
 #   ./scripts/dev-server-sqlite.sh            # 默认 8000 端口
@@ -19,13 +19,13 @@ if [ ! -d .venv ]; then
   uv sync --project "$server_dir"
 fi
 
-export DATABASE_URL="sqlite+aiosqlite:///$server_dir/botchat-dev.db"
+export DATABASE_URL="sqlite+aiosqlite:///$server_dir/robochat-dev.db"
 export AUTO_CREATE_TABLES=true
 export REDIS_URL=disabled
 export FILES_STORAGE_ROOT="$server_dir/storage"
 
-echo "> BotChat 服务端: http://127.0.0.1:$port"
-echo "> SQLite 数据库: $server_dir/botchat-dev.db"
+echo "> RoboChat 服务端: http://127.0.0.1:$port"
+echo "> SQLite 数据库: $server_dir/robochat-dev.db"
 echo "> 密文缓存目录: $server_dir/storage"
 echo "> API 文档: http://127.0.0.1:$port/api/v1/docs"
 

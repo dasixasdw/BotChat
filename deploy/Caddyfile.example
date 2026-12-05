@@ -1,4 +1,4 @@
-# BotChat 生产环境 Caddy 配置示例
+# RoboChat 生产环境 Caddy 配置示例
 #
 # 安装：sudo apt install caddy
 # 使用：复制到 /etc/caddy/Caddyfile，替换域名与邮箱，然后

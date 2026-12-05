@@ -522,7 +522,7 @@ SERVER_EVENT_MODELS: tuple[type[BaseModel], ...] = (
 def build_ws_contract() -> dict[str, Any]:
     """生成 JSON Schema（用于 contracts/ws-events.v1.json 与前端代码生成）。"""
     schema = WSContractV1.model_json_schema(ref_template="#/$defs/{model}")
-    schema["$id"] = "https://botchat.local/contracts/ws-events.v1.json"
+    schema["$id"] = "https://robochat.local/contracts/ws-events.v1.json"
     schema["title"] = "WSEventV1"
     schema["x-contract-version"] = 1
     return schema

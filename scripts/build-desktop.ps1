@@ -1,7 +1,7 @@
 ﻿# 兼容 Windows PowerShell 5.1 / PowerShell 7
 <#
 .SYNOPSIS
-    一键构建 BotChat Windows 桌面安装包（Tauri 2）
+    一键构建 RoboChat Windows 桌面安装包（Tauri 2）
 
 .DESCRIPTION
     预检环境（Node/pnpm/Rust MSVC/VS 工具链/WebView2）→ 安装依赖 → 构建前端 → 编译 Tauri → 输出安装包路径。
@@ -140,13 +140,13 @@ Write-Ok '前端依赖就绪'
 # ---------------------------------------------------------------------------
 $signingOverridePath = ''
 $effectiveThumbprint = $CertThumbprint
-if (-not $effectiveThumbprint -and $env:BOTCHAT_CERT_THUMBPRINT) { $effectiveThumbprint = $env:BOTCHAT_CERT_THUMBPRINT }
-if (-not $TimestampUrl -and $env:BOTCHAT_TIMESTAMP_URL) { $TimestampUrl = $env:BOTCHAT_TIMESTAMP_URL }
+if (-not $effectiveThumbprint -and $env:ROBOCHAT_CERT_THUMBPRINT) { $effectiveThumbprint = $env:ROBOCHAT_CERT_THUMBPRINT }
+if (-not $TimestampUrl -and $env:ROBOCHAT_TIMESTAMP_URL) { $TimestampUrl = $env:ROBOCHAT_TIMESTAMP_URL }
 
 if ($Sign -or $effectiveThumbprint) {
     Write-Step '配置代码签名'
     if (-not $effectiveThumbprint) {
-        Write-Warn '已请求签名，但未提供证书指纹（-CertThumbprint 或 BOTCHAT_CERT_THUMBPRINT），本次构建未签名版本。'
+        Write-Warn '已请求签名，但未提供证书指纹（-CertThumbprint 或 ROBOCHAT_CERT_THUMBPRINT），本次构建未签名版本。'
         Write-Warn '先生成开发证书：powershell -ExecutionPolicy Bypass -File scripts/generate-dev-cert.ps1'
     } else {
         $cert = Get-ChildItem 'Cert:\CurrentUser\My' -ErrorAction SilentlyContinue |
@@ -181,7 +181,7 @@ if ($ApiBaseUrl) {
     Write-Ok "已注入 VITE_API_BASE_URL=$ApiBaseUrl"
 }
 
-$tauriArgs = @('--filter', '@botchat/desktop', 'tauri', 'build')
+$tauriArgs = @('--filter', '@robochat/desktop', 'tauri', 'build')
 if ($Debug) { $tauriArgs += '--debug' }
 if ($signingOverridePath) { $tauriArgs += @('--config', $signingOverridePath) }
 if ($Bundles) { $tauriArgs += @('--bundles', $Bundles) }
@@ -193,7 +193,7 @@ if ($LASTEXITCODE -ne 0) { Fail 'Tauri 构建失败，请查看上方 cargo 输�
 # 这里对便携版 exe 补签一次，保证分发出去的 exe 也是有效签名。
 if ($signingOverridePath -and -not $Debug) {
     Write-Step '补签主程序（打包会破坏构建期签名）'
-    $releaseExe = Join-Path $root 'apps\desktop\src-tauri\target\release\botchat-desktop.exe'
+    $releaseExe = Join-Path $root 'apps\desktop\src-tauri\target\release\robochat-desktop.exe'
     if (Test-Path $releaseExe) {
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\sign-windows.ps1') -Thumbprint $effectiveThumbprint -Files $releaseExe
         if ($LASTEXITCODE -ne 0) { Write-Warn '主程序补签失败（安装包本身已由 Tauri 签名）' }
@@ -205,7 +205,7 @@ if ($signingOverridePath -and -not $Debug) {
 # ---------------------------------------------------------------------------
 $profile = if ($Debug) { 'debug' } else { 'release' }
 $bundleDir = Join-Path $root "apps\desktop\src-tauri\target\$profile\bundle"
-$exePath = Join-Path $root "apps\desktop\src-tauri\target\$profile\botchat-desktop.exe"
+$exePath = Join-Path $root "apps\desktop\src-tauri\target\$profile\robochat-desktop.exe"
 
 Write-Step '构建产物'
 if (Test-Path $exePath) { Write-Host "  可执行文件: $exePath" }

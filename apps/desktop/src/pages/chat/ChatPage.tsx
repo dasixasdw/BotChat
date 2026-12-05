@@ -1,9 +1,9 @@
-import type { ConversationOut, UserOut } from '@botchat/api-client';
-import type { CipherEnvelopeV2 } from '@botchat/crypto';
-import type { MessageAck, OutboxMessageInput, SyncEngine, SyncMessage } from '@botchat/client-core';
-import type { MessageCompletedData, MessageDeltaData, MessageFailedData } from '@botchat/ws-protocol';
-import { createClientId } from '@botchat/shared';
-import { Button } from '@botchat/ui';
+import type { ConversationOut, UserOut } from '@robochat/api-client';
+import type { CipherEnvelopeV2 } from '@robochat/crypto';
+import type { MessageAck, OutboxMessageInput, SyncEngine, SyncMessage } from '@robochat/client-core';
+import type { MessageCompletedData, MessageDeltaData, MessageFailedData } from '@robochat/ws-protocol';
+import { createClientId } from '@robochat/shared';
+import { Button } from '@robochat/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -472,7 +472,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
     conversationsRef.current = conversations;
   }, [conversations]);
 
-  // 未读角标（M3-NOTIFY-3）：窗口标题显示总未读（(3) BotChat），0 时还原
+  // 未读角标（M3-NOTIFY-3）：窗口标题显示总未读（(3) RoboChat），0 时还原
   useEffect(() => {
     const total = conversations.reduce((sum, item) => sum + Math.max(item.unread, 0), 0);
     setUnreadBadge(total);
@@ -883,7 +883,7 @@ export function ChatPage({ connectionStatus }: ChatPageProps = {}) {
               ? null
               : await decryptMessageContent(ciphertext, selfId).catch(() => null);
           notificationCoalescer.push({
-            title: conversation?.title ?? 'BotChat',
+            title: conversation?.title ?? 'RoboChat',
             body: buildNotificationBody({
               plaintext,
               senderName: message?.sender?.display_name ?? '',

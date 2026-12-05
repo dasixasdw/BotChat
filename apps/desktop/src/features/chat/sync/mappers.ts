@@ -1,4 +1,4 @@
-import type { SyncConversation, SyncMessage } from '@botchat/client-core';
+import type { SyncConversation, SyncMessage } from '@robochat/client-core';
 
 import { fallbackTitle, previewOf } from '../conversations/conversationMappers';
 import type { ConversationSummary } from '../conversations/types';

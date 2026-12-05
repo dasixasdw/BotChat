@@ -1,9 +1,9 @@
 /**
  * E2EE 端到端链路测试（真实服务端 + 两客户端）。
  *
- * 需要设置 `BOTCHAT_E2E_BASE_URL`（CI 的 e2ee-e2e job / 本地启动服务端后）才运行：
+ * 需要设置 `ROBOCHAT_E2E_BASE_URL`（CI 的 e2ee-e2e job / 本地启动服务端后）才运行：
  *
- *   BOTCHAT_E2E_BASE_URL=http://127.0.0.1:8000 pnpm --filter @botchat/crypto test:e2e
+ *   ROBOCHAT_E2E_BASE_URL=http://127.0.0.1:8000 pnpm --filter @robochat/crypto test:e2e
  *
  * 覆盖：注册 → 生成 KEM 身份 → 上报公钥 → 建会话 → 拉成员/对方公钥 →
  *      加密发送 → 服务端仅存密文 → 接收方解密历史 → WebSocket 实时密文解密 →
@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 
 import { E2eeSession, loadPolarLacProviders, type E2eeTransport } from '../src/index';
 
-const BASE = (process.env.BOTCHAT_E2E_BASE_URL ?? '').replace(/\/$/, '');
+const BASE = (process.env.ROBOCHAT_E2E_BASE_URL ?? '').replace(/\/$/, '');
 const describeE2E = BASE ? describe : describe.skip;
 
 interface RegisteredUser {

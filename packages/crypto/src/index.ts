@@ -1,4 +1,4 @@
-/** BotChat 客户端加密（E2EE）：ML-KEM / PolarLAC（可插拔）+ HKDF + AES-256-GCM。 */
+/** RoboChat 客户端加密（E2EE）：ML-KEM / PolarLAC（可插拔）+ HKDF + AES-256-GCM。 */
 
 export * from './aes';
 export * from './bundle';

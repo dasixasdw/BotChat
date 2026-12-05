@@ -13,7 +13,7 @@ import {
   parseEnvelope,
   type AnyWSEvent,
   type OutgoingEventInit,
-} from '@botchat/ws-protocol';
+} from '@robochat/ws-protocol';
 
 import { computeBackoff, type BackoffOptions } from './backoff';
 

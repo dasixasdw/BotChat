@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    botchat_desktop_lib::run();
+    robochat_desktop_lib::run();
 }

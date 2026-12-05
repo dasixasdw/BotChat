@@ -1,4 +1,4 @@
-import { SyncEngine, type SyncEngineSnapshot } from '@botchat/client-core';
+import { SyncEngine, type SyncEngineSnapshot } from '@robochat/client-core';
 
 /**
  * 创建绑定账号的同步引擎。

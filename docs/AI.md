@@ -1,6 +1,6 @@
 # AI API 接入
 
-BotChat 提供一层 OpenAI-compatible Chat Completions 代理。桌面端用户只需输入服务商 API Key，
+RoboChat 提供一层 OpenAI-compatible Chat Completions 代理。桌面端用户只需输入服务商 API Key，
 即可使用 OpenAI、DeepSeek、Qwen、vLLM 等兼容服务。
 
 除独立 AI 对话外，M2-AI / M2-RUN 还提供会话内异步 AI 运行：
@@ -16,9 +16,9 @@ BotChat 提供一层 OpenAI-compatible Chat Completions 代理。桌面端用户
   - Windows/Tauri 使用 DPAPI；
   - Web 使用 WebCrypto AES-256-GCM 仓库；
   - 安全存储不可用时只保存在进程内存，不写 `localStorage`。
-- 每次请求把 SK 放在 `X-AI-API-Key` 请求头；BotChat 服务端只在本请求内使用，不落库、不写日志。
-- 生产部署必须使用 HTTPS。BotChat 服务端只负责代理，不提供多人共享或服务端保存 Key 的能力。
-- 当前 HTTP 对话正文不会写入 BotChat 数据库，也不会进入 IM 消息记录。
+- 每次请求把 SK 放在 `X-AI-API-Key` 请求头；RoboChat 服务端只在本请求内使用，不落库、不写日志。
+- 生产部署必须使用 HTTPS。RoboChat 服务端只负责代理，不提供多人共享或服务端保存 Key 的能力。
+- 当前 HTTP 对话正文不会写入 RoboChat 数据库，也不会进入 IM 消息记录。
 
 ## 服务端配置
 
@@ -38,7 +38,7 @@ AI_RUN_MAX_ATTEMPTS=3
 AI_WORKER_ENABLED=true
 ```
 
-`AI_API_BASE_URL` 指向服务商根地址，BotChat 会请求：
+`AI_API_BASE_URL` 指向服务商根地址，RoboChat 会请求：
 
 ```text
 {AI_API_BASE_URL}/chat/completions
@@ -59,14 +59,14 @@ AI_WORKER_ENABLED=true
 
 ```http
 GET /api/v1/ai/config
-Authorization: Bearer <botchat-access-token>
+Authorization: Bearer <robochat-access-token>
 ```
 
 ### 非流式对话
 
 ```http
 POST /api/v1/ai/chat
-Authorization: Bearer <botchat-access-token>
+Authorization: Bearer <robochat-access-token>
 X-AI-API-Key: sk-...
 Content-Type: application/json
 ```
@@ -102,7 +102,7 @@ data: [DONE]
 
 ```http
 POST /api/v1/conversations/{conversation_id}/ai-runs
-Authorization: Bearer <botchat-access-token>
+Authorization: Bearer <robochat-access-token>
 X-AI-API-Key: sk-...
 ```
 

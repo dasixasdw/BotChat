@@ -9,9 +9,9 @@ describe('AES-256-GCM', () => {
     const key = randomBytes(32);
     const iv = randomBytes(12);
     const aad = utf8('aad');
-    const ciphertext = await aesGcmEncrypt(key, utf8('你好 BotChat'), { iv, additionalData: aad });
+    const ciphertext = await aesGcmEncrypt(key, utf8('你好 RoboChat'), { iv, additionalData: aad });
     const plaintext = await aesGcmDecrypt(key, ciphertext, { iv, additionalData: aad });
-    expect(new TextDecoder().decode(plaintext)).toBe('你好 BotChat');
+    expect(new TextDecoder().decode(plaintext)).toBe('你好 RoboChat');
 
     await expect(
       aesGcmDecrypt(key, ciphertext, { iv, additionalData: utf8('other') }),

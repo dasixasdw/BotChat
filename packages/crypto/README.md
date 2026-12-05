@@ -1,4 +1,4 @@
-# @botchat/crypto — 客户端端到端加密
+# @robochat/crypto — 客户端端到端加密
 
 平台无关的客户端 E2EE 核心：**KEM + HKDF-SHA256 + AES-256-GCM 信封 v2**。
 服务端只做结构校验与密文存储，不持有私钥/明文。
@@ -23,7 +23,7 @@ import {
   decryptMessageText,
   encryptMessage,
   getKemProvider,
-} from '@botchat/crypto';
+} from '@robochat/crypto';
 
 const alice = await createKemIdentity(['ml-kem-768']);
 const bob = await createKemIdentity(['ml-kem-768']);
@@ -56,7 +56,7 @@ const text = await decryptMessageText({
 ```ts
 const session = await E2eeSession.create({
   selfId: myUserId,
-  transport, // 实现 E2eeTransport（可用 @botchat/api-client 适配）
+  transport, // 实现 E2eeTransport（可用 @robochat/api-client 适配）
   algorithms: ["ml-kem-768"],
 });
 await session.publishIdentity();                       // 上报多算法公钥包
@@ -67,7 +67,7 @@ const messages = await session.listDecryptedMessages(conversationId); // 拉历�
 - `recipientsForConversation()`：拉会话成员 → 逐个取对方公钥 → 校验当前算法可用；
 - `sendMessage()`：服务端只收到 v2 密文信封（不含明文）；
 - `decryptEnvelope()` / `listDecryptedMessages()`：按信封 `alg` 自动解密；
-- 真实服务端 E2E：`BOTCHAT_E2E_BASE_URL=http://127.0.0.1:8000 pnpm --filter @botchat/crypto test:e2e`
+- 真实服务端 E2E：`ROBOCHAT_E2E_BASE_URL=http://127.0.0.1:8000 pnpm --filter @robochat/crypto test:e2e`
   （CI `e2ee-e2e` job：注册两账号 → 密钥分发 → 加密发送 → 历史/WS/增量同步解密 → 切换 PolarLAC）。
 
 ## 客户端算法切换（ML-KEM ↔ PolarLAC）
@@ -75,7 +75,7 @@ const messages = await session.listDecryptedMessages(conversationId); // 拉历�
 `E2eeClient` 持有一套**多算法身份**（公钥包可同时包含 ML-KEM 与 PolarLAC）：
 
 ```ts
-import { E2eeClient } from "@botchat/crypto";
+import { E2eeClient } from "@robochat/crypto";
 
 const client = await E2eeClient.create({
   selfId: myUserId,
@@ -103,10 +103,10 @@ await api.updatePublicKey({
 ## PolarLAC（真实 WASM 后端）
 
 PolarLAC 已由 PQCP 源码 + 最小 openHiTLS shim 编译为单文件 WASM（见
-`wasm/README.md`，含构建说明与 SHA256），随 `@botchat/crypto` 提供，可按需动态加载：
+`wasm/README.md`，含构建说明与 SHA256），随 `@robochat/crypto` 提供，可按需动态加载：
 
 ```ts
-import { E2eeClient, loadPolarLacProviders } from '@botchat/crypto';
+import { E2eeClient, loadPolarLacProviders } from '@robochat/crypto';
 
 await loadPolarLacProviders(); // LIGHT / 128 / 256
 const client = await E2eeClient.create({

@@ -9,8 +9,8 @@
 //!    `WebView2 error 0x800700AA（资源在使用中）` 静默崩溃。这里用命名互斥量提前
 //!    拦截并提示用户（创建前先 SetLastError(0)，避免误判）。
 //! 2. **启动失败可见**：GUI 程序没有控制台，初始化失败时用户只看到"点了没反应"。
-//!    catch panic 后弹窗 + 写日志到 `%LOCALAPPDATA%\BotChat\startup-error.log`。
-//! 3. **`--reset-webview-data` 修复参数**：删除 `%LOCALAPPDATA%\com.botchat.desktop`
+//!    catch panic 后弹窗 + 写日志到 `%LOCALAPPDATA%\RoboChat\startup-error.log`。
+//! 3. **`--reset-webview-data` 修复参数**：删除 `%LOCALAPPDATA%\com.robochat.desktop`
 //!    下的 WebView2 用户数据后重新启动，用于修复数据目录损坏/权限错乱导致的
 //!    "只有管理员能启动"或 `0x800700AA` 问题。
 //! 4. **管理员启动自愈**：若某次以管理员权限启动（常见于 MSI 安装后勾选"运行"、
@@ -94,7 +94,7 @@ mod windows_support {
     /// 注意：必须先 `SetLastError(0)`，否则线程上残留的旧错误码可能导致误判
     /// "已有实例"（曾出现过启动直接退出、无任何窗口的问题）。
     pub fn acquire_single_instance() -> Result<SingleInstanceGuard, u32> {
-        let name = to_wide("Local\\BotChat_SingleInstance");
+        let name = to_wide("Local\\RoboChat_SingleInstance");
         unsafe {
             SetLastError(0);
         }
@@ -115,7 +115,7 @@ mod windows_support {
 
     pub fn show_error(message: &str) {
         let text = to_wide(message);
-        let caption = to_wide("BotChat 启动失败");
+        let caption = to_wide("RoboChat 启动失败");
         unsafe {
             MessageBoxW(
                 std::ptr::null_mut(),
@@ -128,7 +128,7 @@ mod windows_support {
 
     pub fn show_info(message: &str) {
         let text = to_wide(message);
-        let caption = to_wide("BotChat");
+        let caption = to_wide("RoboChat");
         unsafe {
             MessageBoxW(
                 std::ptr::null_mut(),
@@ -214,19 +214,19 @@ mod windows_support {
 fn webview_data_dir() -> Option<std::path::PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(std::path::PathBuf::from)
-        .map(|base| base.join("com.botchat.desktop"))
+        .map(|base| base.join("com.robochat.desktop"))
 }
 
 /// 启动失败时把原因写入日志文件（GUI 无控制台时唯一可留存的证据）。
 ///
-/// 依次尝试 `%LOCALAPPDATA%\\BotChat`、`%TEMP%\\BotChat`，返回实际写入路径
+/// 依次尝试 `%LOCALAPPDATA%\\RoboChat`、`%TEMP%\\RoboChat`，返回实际写入路径
 /// 或失败原因，便于在错误弹窗里告诉用户去哪里看日志。
 fn write_startup_log(message: &str) -> String {
     let mut candidates: Vec<std::path::PathBuf> = Vec::new();
     if let Some(base) = std::env::var_os("LOCALAPPDATA") {
-        candidates.push(std::path::PathBuf::from(base).join("BotChat"));
+        candidates.push(std::path::PathBuf::from(base).join("RoboChat"));
     }
-    candidates.push(std::env::temp_dir().join("BotChat"));
+    candidates.push(std::env::temp_dir().join("RoboChat"));
 
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -253,9 +253,9 @@ fn write_startup_log(message: &str) -> String {
 fn report_startup_failure(message: &str) {
     let hint = [
         "常见原因：",
-        "1) 已有另一个 BotChat 实例在运行（同一 WebView2 数据目录只允许一个实例）；",
-        "2) 上次异常退出残留了 WebView2 进程（任务管理器结束 BotChat / msedgewebview2 后重试）；",
-        "3) 之前用管理员权限启动过，导致 WebView2 数据目录归管理员所有（管理员运行 scripts/fix-webview-permission.ps1，或删除 %LOCALAPPDATA%\\com.botchat.desktop 后普通权限启动）；",
+        "1) 已有另一个 RoboChat 实例在运行（同一 WebView2 数据目录只允许一个实例）；",
+        "2) 上次异常退出残留了 WebView2 进程（任务管理器结束 RoboChat / msedgewebview2 后重试）；",
+        "3) 之前用管理员权限启动过，导致 WebView2 数据目录归管理员所有（管理员运行 scripts/fix-webview-permission.ps1，或删除 %LOCALAPPDATA%\\com.robochat.desktop 后普通权限启动）；",
         "4) WebView2 Runtime 异常（在「应用和功能」中修复/重装 Microsoft Edge WebView2 Runtime）。",
     ]
     .join("\n");
@@ -269,31 +269,31 @@ fn report_startup_failure(message: &str) {
 /// 管理员权限启动时自愈：把 WebView2 数据目录 ACL 恢复为当前用户所有。
 ///
 /// 背景：若第一次启动是管理员令牌（MSI 安装后勾选"运行"、右键"以管理员身份运行"），
-/// `%LOCALAPPDATA%\com.botchat.desktop` 会归管理员所有；之后普通权限启动无法写入，
+/// `%LOCALAPPDATA%\com.robochat.desktop` 会归管理员所有；之后普通权限启动无法写入，
 /// 表现为"只有管理员能启动"。此处在创建 WebView2 之前修复目录权限。
 #[cfg(windows)]
 fn handle_elevated_startup() {
     if !windows_support::is_process_elevated() {
         return;
     }
-    eprintln!("[BotChat] 检测到以管理员权限启动");
+    eprintln!("[RoboChat] 检测到以管理员权限启动");
     let Some(dir) = webview_data_dir() else {
         return;
     };
     let _ = std::fs::create_dir_all(&dir);
     match windows_support::heal_webview_data_permissions(&dir) {
         Ok(detail) => {
-            eprintln!("[BotChat] WebView2 数据目录权限已修复: {detail}");
+            eprintln!("[RoboChat] WebView2 数据目录权限已修复: {detail}");
             windows_support::show_info(
-                "检测到 BotChat 以「管理员权限」启动。\n\n\
+                "检测到 RoboChat 以「管理员权限」启动。\n\n\
                  已自动把 WebView2 数据目录权限恢复为当前用户，避免之后普通权限无法启动。\n\n\
-                 建议：关闭 BotChat 后，用普通双击启动；日常不要以管理员身份运行。",
+                 建议：关闭 RoboChat 后，用普通双击启动；日常不要以管理员身份运行。",
             );
         }
         Err(error) => {
-            eprintln!("[BotChat] WebView2 数据目录权限修复失败: {error}");
+            eprintln!("[RoboChat] WebView2 数据目录权限修复失败: {error}");
             windows_support::show_error(&format!(
-                "检测到 BotChat 以「管理员权限」启动，但自动修复 WebView2 数据目录权限失败：\n{error}\n\n\
+                "检测到 RoboChat 以「管理员权限」启动，但自动修复 WebView2 数据目录权限失败：\n{error}\n\n\
                  请以管理员运行仓库脚本 scripts/fix-webview-permission.ps1，\n\
                  或手动删除以下目录后用普通权限启动：\n{}",
                 dir.display()
@@ -309,22 +309,22 @@ fn reset_webview_data_if_requested() -> bool {
         return false;
     }
     let Some(dir) = webview_data_dir() else {
-        eprintln!("[BotChat] 无法确定 LOCALAPPDATA，跳过 WebView2 数据重置");
+        eprintln!("[RoboChat] 无法确定 LOCALAPPDATA，跳过 WebView2 数据重置");
         return true;
     };
     match std::fs::remove_dir_all(&dir) {
-        Ok(()) => eprintln!("[BotChat] 已重置 WebView2 数据目录: {}", dir.display()),
+        Ok(()) => eprintln!("[RoboChat] 已重置 WebView2 数据目录: {}", dir.display()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            eprintln!("[BotChat] WebView2 数据目录无需重置（不存在）: {}", dir.display());
+            eprintln!("[RoboChat] WebView2 数据目录无需重置（不存在）: {}", dir.display());
         }
         Err(error) => {
             eprintln!(
-                "[BotChat] 重置 WebView2 数据目录失败: {} -> {error}",
+                "[RoboChat] 重置 WebView2 数据目录失败: {} -> {error}",
                 dir.display()
             );
             #[cfg(windows)]
             windows_support::show_error(&format!(
-                "重置 WebView2 数据目录失败：\n{}\n{error}\n\n请先结束所有 BotChat / msedgewebview2 进程，或手动删除该目录后重试。",
+                "重置 WebView2 数据目录失败：\n{}\n{error}\n\n请先结束所有 RoboChat / msedgewebview2 进程，或手动删除该目录后重试。",
                 dir.display()
             ));
         }
@@ -350,8 +350,8 @@ pub fn run() {
 
     #[cfg(windows)]
     if let Err(error_code) = instance_guard {
-        let message = "BotChat 已经在运行。\n\n请切换到已有窗口。\n如果看不到窗口：请在任务管理器中结束 BotChat / msedgewebview2 进程后重试。";
-        eprintln!("[BotChat] 单实例检测: 已有实例（错误码 {error_code}）");
+        let message = "RoboChat 已经在运行。\n\n请切换到已有窗口。\n如果看不到窗口：请在任务管理器中结束 RoboChat / msedgewebview2 进程后重试。";
+        eprintln!("[RoboChat] 单实例检测: 已有实例（错误码 {error_code}）");
         windows_support::show_info(message);
         return;
     }

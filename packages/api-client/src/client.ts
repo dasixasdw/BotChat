@@ -1,4 +1,4 @@
-import { ApiError, isApiErrorPayload } from '@botchat/shared';
+import { ApiError, isApiErrorPayload } from '@robochat/shared';
 
 import type { components } from './generated/schema';
 
@@ -95,7 +95,7 @@ interface RequestOptions {
 type FetchImpl = typeof fetch;
 
 /**
- * BotChat REST 客户端：类型全部来自 contracts/openapi.json 生成物。
+ * RoboChat REST 客户端：类型全部来自 contracts/openapi.json 生成物。
  * 只封装传输、错误归一化与 401 自动续期；业务逻辑放 features/ 层。
  */
 export class ApiClient {
@@ -595,7 +595,7 @@ export class ApiClient {
   // ------------------------------------------------------------ 文件传输
   /**
    * 上传客户端加密后的文件密文。
-   * `data` 是密文字节；调用方负责用 `@botchat/crypto` 的 `encryptFile` 先加密。
+   * `data` 是密文字节；调用方负责用 `@robochat/crypto` 的 `encryptFile` 先加密。
    */
   async uploadFile(input: UploadFileInput): Promise<FileUploadOut> {
     const search = new URLSearchParams({ filename: input.filename, sha256: input.sha256 });
@@ -641,10 +641,10 @@ export class ApiClient {
     });
     await this.ensureOk(response);
     const buffer = await response.arrayBuffer();
-    const encodedName = response.headers.get('X-Botchat-File-Name');
+    const encodedName = response.headers.get('X-Robochat-File-Name');
     return {
       data: new Uint8Array(buffer),
-      sha256: response.headers.get('X-Botchat-File-Sha256'),
+      sha256: response.headers.get('X-Robochat-File-Sha256'),
       filename: encodedName === null ? null : decodeURIComponent(encodedName),
     };
   }

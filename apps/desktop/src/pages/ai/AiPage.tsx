@@ -1,5 +1,5 @@
-import type { AIChatRequest, AIConfigOut } from '@botchat/api-client';
-import { Button } from '@botchat/ui';
+import type { AIChatRequest, AIConfigOut } from '@robochat/api-client';
+import { Button } from '@robochat/ui';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -12,7 +12,7 @@ import {
 } from '../../features/ai/config';
 import { consumeAIEventStream } from '../../features/ai/sse';
 
-const SYSTEM_PROMPT = '你是 BotChat 内置的 AI 助手。回答要准确、简洁，使用用户当前使用的语言。';
+const SYSTEM_PROMPT = '你是 RoboChat 内置的 AI 助手。回答要准确、简洁，使用用户当前使用的语言。';
 
 type ChatRole = 'user' | 'assistant';
 

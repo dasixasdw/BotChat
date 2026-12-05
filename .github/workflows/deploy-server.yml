@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "要部署的 tag（例如 v0.1.8）"
+        description: "要部署的 tag（例如 v1.0.0）"
         required: true
         type: string
 
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/botchat-server
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/robochat-server
   TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
 
 jobs:
@@ -96,9 +96,9 @@ jobs:
               printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             fi
 
-            BOTCHAT_SERVER_IMAGE="$IMAGE" bash scripts/deploy-server.sh "$TAG"
+            ROBOCHAT_SERVER_IMAGE="$IMAGE" bash scripts/deploy-server.sh "$TAG"
         env:
-          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/srv/botchat' }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/srv/robochat' }}
           TAG: ${{ env.TAG }}
           IMAGE: ${{ env.IMAGE_NAME }}:${{ env.TAG }}
           GHCR_USER: ${{ vars.GHCR_USER || github.actor }}

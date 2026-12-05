@@ -1,12 +1,12 @@
 """便携式服务端入口（供 PyInstaller 打包成 Windows 单文件 exe）。
 
 默认行为（零外部依赖）：
-- 数据库：exe 同目录下的 `botchat-server.db`（SQLite + 自动建表）
+- 数据库：exe 同目录下的 `robochat-server.db`（SQLite + 自动建表）
 - Redis：禁用（单实例降级模式）
 - 监听：127.0.0.1:8000
 
 可用命令行覆盖：
-    botchat-server.exe --host 0.0.0.0 --port 8000 --db D:\\data\\botchat.db
+    robochat-server.exe --host 0.0.0.0 --port 8000 --db D:\\data\\robochat.db
 
 环境变量仍按 `app.core.config.Settings` 生效（如 DATABASE_URL / JWT_SECRET / REDIS_URL）。
 生产环境请使用 PostgreSQL + Alembic（见 docs/BUILD.md）。
@@ -29,13 +29,13 @@ def _base_dir() -> Path:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="botchat-server",
-        description="BotChat 便携式服务端（默认 SQLite 零依赖模式）",
+        prog="robochat-server",
+        description="RoboChat 便携式服务端（默认 SQLite 零依赖模式）",
     )
     parser.add_argument("--host", default=None, help="监听地址（默认 127.0.0.1）")
     parser.add_argument("--port", type=int, default=None, help="监听端口（默认 8000）")
     parser.add_argument(
-        "--db", default=None, help="SQLite 数据库文件路径（默认 exe 同目录 botchat-server.db）"
+        "--db", default=None, help="SQLite 数据库文件路径（默认 exe 同目录 robochat-server.db）"
     )
     parser.add_argument("--redis-url", default=None, help="Redis 地址（默认禁用）")
     parser.add_argument(
@@ -54,7 +54,7 @@ def main() -> None:
     port = args.port or int(os.environ.get("PORT") or 8000)
 
     if not os.environ.get("DATABASE_URL"):
-        db_path = Path(args.db).expanduser() if args.db else base_dir / "botchat-server.db"
+        db_path = Path(args.db).expanduser() if args.db else base_dir / "robochat-server.db"
         db_path.parent.mkdir(parents=True, exist_ok=True)
         os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{db_path.as_posix()}"
         os.environ.setdefault("AUTO_CREATE_TABLES", "true")
@@ -68,7 +68,7 @@ def main() -> None:
     if args.no_auto_create:
         os.environ["AUTO_CREATE_TABLES"] = "false"
     if not os.environ.get("JWT_SECRET"):
-        print("[botchat-server] 警告：未设置 JWT_SECRET，将使用开发默认值（仅适合本机/内网测试）")
+        print("[robochat-server] 警告：未设置 JWT_SECRET，将使用开发默认值（仅适合本机/内网测试）")
     if not os.environ.get("ENVIRONMENT"):
         os.environ["ENVIRONMENT"] = "dev"
 
@@ -82,7 +82,7 @@ def main() -> None:
     app = create_app()
 
     print("=" * 64)
-    print(f"  BotChat 服务端 v{settings.app_version}（便携模式）")
+    print(f"  RoboChat 服务端 v{settings.app_version}（便携模式）")
     print(f"  数据源:   {mode}")
     print(f"  Redis:   {settings.redis_url or '已禁用（单实例降级）'}")
     print(f"  服务地址: http://{host}:{port}")

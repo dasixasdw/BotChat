@@ -1,6 +1,6 @@
 # 总体架构与项目结构
 
-> 文档版本：v1.1 · 适用：BotChat 首版（桌面客户端 + Python FastAPI 服务端）
+> 文档版本：v1.1 · 适用：RoboChat 首版（桌面客户端 + Python FastAPI 服务端）
 > 关联文档：[实时通信协议](./protocol.md) · [数据模型](./data-model.md) · [协作规范与里程碑](./collaboration.md) · [ADR](./adr/)
 >
 > 实现现状与规划差异见 [§16 当前实现状态](#16-当前实现状态)。
@@ -11,7 +11,7 @@
 
 ### 1.1 产品定位
 
-BotChat 是一个**桌面端聊天应用**：同一套会话/消息模型既承载「人 ↔ 人」的 IM 会话，也承载「人 ↔ Bot/AI」的对话。
+RoboChat 是一个**桌面端聊天应用**：同一套会话/消息模型既承载「人 ↔ 人」的 IM 会话，也承载「人 ↔ Bot/AI」的对话。
 
 关键设计判断：**Bot 不是外挂功能，而是会话中的一种成员主体（Principal）**。这样 IM 与 AI 共享消息主链路（存储、序号、投递、同步、已读、通知），只在「谁产生回复、回复如何流式产生」上分叉。后续增加群聊、多 Bot 协作、Bot 主动消息都不需要第二套消息体系。
 
@@ -122,7 +122,7 @@ flowchart LR
 选 Monorepo 的理由：契约与两端实现需要**原子变更**（改协议 + 改服务端 + 改客户端同一个 PR）；共享 TS 包需要 workspace；单人/多人开发都不增加额外运维成本。
 
 ```text
-BotChat/
+RoboChat/
 ├── apps/
 │   ├── desktop/                       # ① 桌面客户端（Tauri 2 + React + TS）
 │   │   ├── src/                       #    WebView 渲染进程（业务 UI，见 §7）
@@ -656,7 +656,7 @@ flowchart LR
 - **数据模型**：users、credentials、auth_sessions、conversations、conversation_members、messages + Alembic 迁移。
 - **M1 服务端（会话/消息）**：conversations / messages 模块、会话内权限矩阵（`core/authz.py`）、会话列表未读聚合、
   消息 `seq` / 幂等 / 分页 / 撤回、领域事件；E2EE 公钥分发（`users.public_key`）与密文信封结构校验。
-- **实验性通信层**：`apps/gateway`（Rust WS 网关；CI 仅编译检查；必须显式 `BOTCHAT_GATEWAY_EXPERIMENTAL=1`、默认只绑本机、不参与发布/默认部署，正式入口仍是 server `/ws`，见 ADR-0005）。
+- **实验性通信层**：`apps/gateway`（Rust WS 网关；CI 仅编译检查；必须显式 `ROBOCHAT_GATEWAY_EXPERIMENTAL=1`、默认只绑本机、不参与发布/默认部署，正式入口仍是 server `/ws`，见 ADR-0005）。
 - **实时通信**：WS v1 事件契约（20 个事件）、握手鉴权、心跳、连接管理、单实例保护、启动失败日志。
 - **契约流水线**：Pydantic → OpenAPI / WS JSON Schema → TypeScript 类型；CI 逐字节校验零漂移。
 - **桌面端**：Tauri 2 + React 19 + TypeScript + Tailwind；登录/注册、聊天占位页、平台适配层、平台无关 WS 客户端内核。

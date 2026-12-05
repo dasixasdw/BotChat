@@ -1,5 +1,5 @@
 {
-  "name": "@botchat/client-core",
+  "name": "@robochat/client-core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,8 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@botchat/shared": "workspace:*",
-    "@botchat/ws-protocol": "workspace:*"
+    "@robochat/shared": "workspace:*",
+    "@robochat/ws-protocol": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

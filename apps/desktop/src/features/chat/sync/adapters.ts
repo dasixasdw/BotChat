@@ -8,13 +8,13 @@ import {
   type SyncMessage,
   type SyncStateResponse,
   type SyncTransport,
-} from '@botchat/client-core';
+} from '@robochat/client-core';
 import type {
   ConversationOut,
   MessageOut,
   SyncAfterOut,
   SyncStateOut,
-} from '@botchat/api-client';
+} from '@robochat/api-client';
 
 import { apiClient } from '../../auth/api';
 import type { StorageAdapter } from '../../../shared/platform/types';

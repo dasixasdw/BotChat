@@ -1,5 +1,5 @@
-import type { ClientCacheState, SyncEngine, SyncEngineSnapshot, SyncTransport } from '@botchat/client-core';
-import { SyncEngine as RealSyncEngine } from '@botchat/client-core';
+import type { ClientCacheState, SyncEngine, SyncEngineSnapshot, SyncTransport } from '@robochat/client-core';
+import { SyncEngine as RealSyncEngine } from '@robochat/client-core';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ChatMessage } from '../messages/types';

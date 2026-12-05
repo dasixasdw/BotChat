@@ -1,10 +1,10 @@
-//! BotChat 通信网关（Rust，**实验性原型**）
+//! RoboChat 通信网关（Rust，**实验性原型**）
 //!
 //! ## 入口收敛（M1-RT-6 / ADR-0005）
 //!
 //! **正式唯一的 WebSocket 入口是 `apps/server` 的 `/ws`**（FastAPI realtime 模块）。
 //! 本服务只是验证「独立通信层」可行性的实验性原型：
-//! - 必须显式设置 `BOTCHAT_GATEWAY_EXPERIMENTAL=1` 才能启动；
+//! - 必须显式设置 `ROBOCHAT_GATEWAY_EXPERIMENTAL=1` 才能启动；
 //! - 默认只监听 `127.0.0.1`（`GATEWAY_BIND` 可改，但不建议对外）；
 //! - 不参与 Docker/Release/默认部署，**禁止在生产环境与 server `/ws` 同时对外暴露**。
 //!
@@ -20,10 +20,10 @@
 //! `receipt.read` / `typing` / `error`
 //!
 //! 环境变量：
-//! - `BOTCHAT_GATEWAY_EXPERIMENTAL=1`（**必填**；未设置时进程直接退出）
+//! - `ROBOCHAT_GATEWAY_EXPERIMENTAL=1`（**必填**；未设置时进程直接退出）
 //! - `GATEWAY_BIND`（默认 `127.0.0.1`，实验模块不建议对外暴露）
 //! - `GATEWAY_PORT`（默认 8001）
-//! - `BOTCHAT_API_BASE`（默认 http://127.0.0.1:8000）
+//! - `ROBOCHAT_API_BASE`（默认 http://127.0.0.1:8000）
 //!
 //! 注意：`message.send.data.content` 直接透传客户端的**端到端加密信封**给 REST，
 //! 网关不解密、也不解析明文（与 E2EE 设计一致）。
@@ -60,18 +60,18 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "botchat_gateway=info".into()),
+                .unwrap_or_else(|_| "robochat_gateway=info".into()),
         )
         .init();
 
     // M1-RT-6 / ADR-0005：实验性原型必须显式 opt-in，避免与 server 的 /ws 同时对外暴露。
-    let experimental = std::env::var("BOTCHAT_GATEWAY_EXPERIMENTAL")
+    let experimental = std::env::var("ROBOCHAT_GATEWAY_EXPERIMENTAL")
         .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
     if !experimental {
         eprintln!(
-            "botchat-gateway 是实验性原型（M1-RT-6）：正式唯一的 WS 入口是 apps/server 的 /ws。\n\
-             如确需运行本模块，请显式设置环境变量 BOTCHAT_GATEWAY_EXPERIMENTAL=1。"
+            "robochat-gateway 是实验性原型（M1-RT-6）：正式唯一的 WS 入口是 apps/server 的 /ws。\n\
+             如确需运行本模块，请显式设置环境变量 ROBOCHAT_GATEWAY_EXPERIMENTAL=1。"
         );
         std::process::exit(2);
     }
@@ -82,7 +82,7 @@ async fn main() -> anyhow::Result<()> {
         .and_then(|value| value.parse().ok())
         .unwrap_or(8001);
     let api_base =
-        std::env::var("BOTCHAT_API_BASE").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+        std::env::var("ROBOCHAT_API_BASE").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
 
     let state = AppState {
         api_base: api_base.trim_end_matches('/').to_string(),
@@ -114,7 +114,7 @@ async fn healthz(State(state): State<AppState>) -> impl IntoResponse {
     let online: usize = state.conns.lock().await.values().map(|v| v.len()).sum();
     Json(json!({
         "status": "ok",
-        "service": "botchat-gateway",
+        "service": "robochat-gateway",
         "experimental": true,
         "canonical_ws_endpoint": "ws(s)://<server-host>/ws (apps/server realtime)",
         "version": env!("CARGO_PKG_VERSION"),

@@ -1,15 +1,15 @@
 ﻿# 兼容 Windows PowerShell 5.1 / PowerShell 7
 <#
 .SYNOPSIS
-    构建 BotChat 便携式服务端（Windows 单文件 exe，内置 SQLite 零依赖模式）
+    构建 RoboChat 便携式服务端（Windows 单文件 exe，内置 SQLite 零依赖模式）
 
 .DESCRIPTION
-    用 PyInstaller 把 FastAPI 服务端打包成 `botchat-server.exe`：
+    用 PyInstaller 把 FastAPI 服务端打包成 `robochat-server.exe`：
       - 默认使用 exe 同目录的 SQLite 数据库并自动建表，无需安装 Python / Docker；
       - Redis 默认禁用（单实例降级）；
       - 生产环境请使用 Docker / PostgreSQL + Alembic（见 docs/BUILD.md）。
 
-    产物：apps/server/.cache/portable/dist/botchat-server.exe（已 gitignore）
+    产物：apps/server/.cache/portable/dist/robochat-server.exe（已 gitignore）
     注意：PyInstaller 通过 `uv run --with pyinstaller` 临时安装，不修改 uv.lock。
 
 .EXAMPLE
@@ -60,7 +60,7 @@ try {
     $args = @(
         'run', '--with', 'pyinstaller', 'python', '-m', 'PyInstaller',
         '--noconfirm', '--clean',
-        '--name', 'botchat-server',
+        '--name', 'robochat-server',
         $mode,
         '--distpath', $distDir,
         '--workpath', $workDir,
@@ -81,20 +81,20 @@ try {
     Pop-Location
 }
 
-$exe = if ($Onedir) { Join-Path $distDir 'botchat-server/botchat-server.exe' } else { Join-Path $distDir 'botchat-server.exe' }
+$exe = if ($Onedir) { Join-Path $distDir 'robochat-server/robochat-server.exe' } else { Join-Path $distDir 'robochat-server.exe' }
 if (-not (Test-Path $exe)) { Fail "未找到产物: $exe" }
 
 $sizeMb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-$checksumFile = Join-Path $distDir 'botchat-server.exe.sha256'
-"$hash  botchat-server.exe" | Set-Content -Path $checksumFile -Encoding ascii
+$checksumFile = Join-Path $distDir 'robochat-server.exe.sha256'
+"$hash  robochat-server.exe" | Set-Content -Path $checksumFile -Encoding ascii
 
 Write-Step '构建完成'
 Write-Ok "程序: $exe（$sizeMb MB）"
 Write-Ok "校验: $hash"
 Write-Host ''
 Write-Host '运行方式（便携模式，无需 Python/Docker）：' -ForegroundColor Green
-Write-Host '  .\botchat-server.exe                 # 默认 127.0.0.1:8000 + 同目录 SQLite'
-Write-Host '  .\botchat-server.exe --host 0.0.0.0 --port 8000 --db D:\data\botchat.db'
+Write-Host '  .\robochat-server.exe                 # 默认 127.0.0.1:8000 + 同目录 SQLite'
+Write-Host '  .\robochat-server.exe --host 0.0.0.0 --port 8000 --db D:\data\robochat.db'
 Write-Host ''
 Write-Warn '未设置 JWT_SECRET 时使用开发默认值，仅适合本机/内网测试；生产请用 PostgreSQL + Alembic。'

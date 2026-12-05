@@ -17,18 +17,18 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: botchat
-          POSTGRES_PASSWORD: botchat
-          POSTGRES_DB: botchat
+          POSTGRES_USER: robochat
+          POSTGRES_PASSWORD: robochat
+          POSTGRES_DB: robochat
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U botchat -d botchat"
+          --health-cmd "pg_isready -U robochat -d robochat"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql+asyncpg://botchat:botchat@127.0.0.1:5432/botchat
+      DATABASE_URL: postgresql+asyncpg://robochat:robochat@127.0.0.1:5432/robochat
       JWT_SECRET: ci-secret-0123456789-0123456789-abcdef
       REDIS_URL: ""
     defaults:
@@ -79,7 +79,7 @@ jobs:
       - name: TypeScript
         run: pnpm typecheck:web
       - name: Client crypto tests（ML-KEM / PolarLAC / AES-GCM）
-        run: pnpm --filter @botchat/crypto test
+        run: pnpm --filter @robochat/crypto test
       - name: Unit tests
         run: pnpm test:web
       - name: Build frontend
@@ -91,28 +91,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build server image
-        run: docker build -f deploy/Dockerfile.server -t botchat-server:ci .
+        run: docker build -f deploy/Dockerfile.server -t robochat-server:ci .
       - name: Smoke test（SQLite + 启动自检 + healthz + 非 root）
         run: |
           set -euo pipefail
-          cleanup() { docker rm -f botchat-ci >/dev/null 2>&1 || true; }
+          cleanup() { docker rm -f robochat-ci >/dev/null 2>&1 || true; }
           trap cleanup EXIT
-          docker run -d --name botchat-ci -p 18000:8000 \
+          docker run -d --name robochat-ci -p 18000:8000 \
             -e ENVIRONMENT=dev \
-            -e DATABASE_URL="sqlite+aiosqlite:////tmp/botchat.db" \
+            -e DATABASE_URL="sqlite+aiosqlite:////tmp/robochat.db" \
             -e AUTO_CREATE_TABLES=true \
             -e REDIS_URL=disabled \
             -e JWT_SECRET=ci-secret-0123456789-0123456789-abcdef \
             -e FILES_STORAGE_ROOT=/tmp/storage \
-            botchat-server:ci
+            robochat-server:ci
           ready=0
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18000/healthz; then ready=1; break; fi
             sleep 1
           done
-          docker logs botchat-ci
+          docker logs robochat-ci
           test "$ready" = "1"
-          docker exec botchat-ci id -u | grep -qx 10001
+          docker exec robochat-ci id -u | grep -qx 10001
 
   contracts:
     name: Contracts drift
@@ -159,7 +159,7 @@ jobs:
       - name: Install Node deps
         run: pnpm install --frozen-lockfile
       - name: Build frontend（tauri 编译期需要 frontendDist）
-        run: pnpm --filter @botchat/desktop build
+        run: pnpm --filter @robochat/desktop build
       - name: Cargo check
         run: cargo check
         working-directory: apps/desktop/src-tauri
@@ -188,7 +188,7 @@ jobs:
     name: E2E smoke (SQLite · 含 M1-SYNC)
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: sqlite+aiosqlite:///./botchat-smoke.db
+      DATABASE_URL: sqlite+aiosqlite:///./robochat-smoke.db
       AUTO_CREATE_TABLES: "true"
       REDIS_URL: ""
       JWT_SECRET: ci-smoke-secret-0123456789-0123456789
@@ -208,7 +208,7 @@ jobs:
       - name: E2E smoke（启动 SQLite 服务端 → scripts/smoke.mjs，含增量同步）
         run: |
           uv run --directory apps/server uvicorn app.main:app --host 127.0.0.1 --port 8000 \
-            > /tmp/botchat-server.log 2>&1 &
+            > /tmp/robochat-server.log 2>&1 &
           SERVER_PID=$!
           cleanup() { kill "$SERVER_PID" 2>/dev/null || true; }
           trap cleanup EXIT
@@ -219,7 +219,7 @@ jobs:
             fi
             if ! kill -0 "$SERVER_PID" 2>/dev/null; then
               echo "server exited unexpectedly"
-              cat /tmp/botchat-server.log
+              cat /tmp/robochat-server.log
               exit 1
             fi
             sleep 1
@@ -227,17 +227,17 @@ jobs:
           curl -fsS http://127.0.0.1:8000/healthz
           node scripts/smoke.mjs
           echo "--- server log tail ---"
-          tail -n 20 /tmp/botchat-server.log
+          tail -n 20 /tmp/robochat-server.log
 
   e2ee-e2e:
     name: E2EE end-to-end（ML-KEM/LAC + AES-GCM）
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: sqlite+aiosqlite:///./botchat-e2ee.db
+      DATABASE_URL: sqlite+aiosqlite:///./robochat-e2ee.db
       AUTO_CREATE_TABLES: "true"
       REDIS_URL: ""
       JWT_SECRET: ci-e2ee-secret-0123456789-0123456789
-      BOTCHAT_E2E_BASE_URL: http://127.0.0.1:8000
+      ROBOCHAT_E2E_BASE_URL: http://127.0.0.1:8000
       # E2EE E2E 不执行 AI Run；关闭后台 Worker，避免 SQLite 写事务争用
       AI_WORKER_ENABLED: "false"
     steps:
@@ -261,7 +261,7 @@ jobs:
       - name: E2EE E2E（启动 SQLite 服务端 → crypto 端到端测试）
         run: |
           uv run --directory apps/server uvicorn app.main:app --host 127.0.0.1 --port 8000 \
-            > /tmp/botchat-e2ee-server.log 2>&1 &
+            > /tmp/robochat-e2ee-server.log 2>&1 &
           SERVER_PID=$!
           cleanup() { kill "$SERVER_PID" 2>/dev/null || true; }
           trap cleanup EXIT
@@ -272,12 +272,12 @@ jobs:
             fi
             if ! kill -0 "$SERVER_PID" 2>/dev/null; then
               echo "server exited unexpectedly"
-              cat /tmp/botchat-e2ee-server.log
+              cat /tmp/robochat-e2ee-server.log
               exit 1
             fi
             sleep 1
           done
           curl -fsS http://127.0.0.1:8000/healthz
-          pnpm --filter @botchat/crypto test:e2e
+          pnpm --filter @robochat/crypto test:e2e
           echo "--- server log tail ---"
-          tail -n 20 /tmp/botchat-e2ee-server.log
+          tail -n 20 /tmp/robochat-e2ee-server.log

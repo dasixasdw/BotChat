@@ -4,7 +4,7 @@
 //! ----
 //! - 所有需要长期保存的敏感数据（登录会话、文件解密密钥、未来的 E2EE 私钥）放在
 //!   同一个 JSON 仓库里，整体用 **Windows DPAPI（用户作用域 + 应用熵）** 加密后落盘：
-//!   `%LOCALAPPDATA%\BotChat\secure\vault.bin`；
+//!   `%LOCALAPPDATA%\RoboChat\secure\vault.bin`；
 //! - DPAPI 密文与当前 Windows 用户绑定：拷到其他账户/机器即使拿到文件也解不开；
 //! - 前端只拿到 `get/set/remove/clear/available` 五个能力，明文只在进程内存里出现；
 //! - 非 Windows 平台返回 `available=false`，前端自动退回 WebCrypto + IndexedDB 加密仓库
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 /// 仓库格式版本（升级时用于迁移）。
 const VAULT_VERSION: u32 = 1;
 /// 追加熵：同一用户的其他程序无法直接解开本应用的密文。
-const ENTROPY: &[u8] = b"BotChat.SecureStore.v1";
+const ENTROPY: &[u8] = b"RoboChat.SecureStore.v1";
 /// 单个 key 的长度上限（防滥用）。
 const MAX_KEY_LEN: usize = 128;
 
@@ -47,7 +47,7 @@ fn vault_path() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("TEMP").map(PathBuf::from))
         .ok_or_else(|| "无法确定本地应用数据目录（LOCALAPPDATA/TEMP 均不可用）".to_string())?;
-    Ok(base.join("BotChat").join("secure").join("vault.bin"))
+    Ok(base.join("RoboChat").join("secure").join("vault.bin"))
 }
 
 fn validate_key(key: &str) -> Result<(), String> {
@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn vault_roundtrip_on_disk() {
         let directory =
-            std::env::temp_dir().join(format!("botchat-secure-test-{}", std::process::id()));
+            std::env::temp_dir().join(format!("robochat-secure-test-{}", std::process::id()));
         let path = directory.join("vault.bin");
         let _ = fs::remove_dir_all(&directory);
 

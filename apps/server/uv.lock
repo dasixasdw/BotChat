@@ -162,7 +162,7 @@ wheels = [
 ]
 
 [[package]]
-name = "botchat-server"
+name = "robochat-server"
 version = "1.0.0"
 source = { virtual = "." }
 dependencies = [

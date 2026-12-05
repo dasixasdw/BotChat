@@ -1,4 +1,4 @@
-import { formatDateTime } from '@botchat/shared';
+import { formatDateTime } from '@robochat/shared';
 
 import type { ConversationSummary } from './types';
 

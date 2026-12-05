@@ -1,9 +1,9 @@
 {
-  "name": "botchat",
+  "name": "robochat",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "BotChat: 模块化桌面聊天软件（IM 底座 + Bot/AI 扩展）",
+  "description": "RoboChat: 模块化桌面聊天软件（IM 底座 + Bot/AI 扩展）",
   "engines": {
     "node": ">=22"
   },
@@ -14,11 +14,11 @@
     "dev:server:sqlite": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-server-sqlite.ps1",
     "dev:server:sqlite:unix": "bash scripts/dev-server-sqlite.sh",
     "ai:worker": "uv run --directory apps/server python -m app.ai_worker",
-    "dev:desktop": "pnpm --filter @botchat/desktop tauri dev",
-    "build:desktop": "pnpm --filter @botchat/desktop tauri build",
-    "build:desktop:debug": "pnpm --filter @botchat/desktop tauri build --debug",
-    "build:web": "pnpm --filter @botchat/desktop build",
-    "build:server-image": "docker build -f deploy/Dockerfile.server -t botchat-server:latest .",
+    "dev:desktop": "pnpm --filter @robochat/desktop tauri dev",
+    "build:desktop": "pnpm --filter @robochat/desktop tauri build",
+    "build:desktop:debug": "pnpm --filter @robochat/desktop tauri build --debug",
+    "build:web": "pnpm --filter @robochat/desktop build",
+    "build:server-image": "docker build -f deploy/Dockerfile.server -t robochat-server:latest .",
     "server:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-server-portable.ps1",
     "gateway:check": "cargo check --manifest-path apps/gateway/Cargo.toml",
     "gateway:dev": "cargo run --manifest-path apps/gateway/Cargo.toml",

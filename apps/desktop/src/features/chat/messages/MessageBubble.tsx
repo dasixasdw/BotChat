@@ -1,4 +1,4 @@
-import { formatDateTime } from '@botchat/shared';
+import { formatDateTime } from '@robochat/shared';
 
 import { formatFileSize } from '../../files/chatFile';
 import { BotBadge, SenderAvatar } from './SenderAvatar';

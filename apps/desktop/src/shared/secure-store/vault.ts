@@ -9,7 +9,7 @@
  * 该实现也用于测试（内存 backend）和非 Windows 平台兜底。
  */
 
-import { base64ToBytes, bytesToBase64, utf8 } from '@botchat/crypto/bytes';
+import { base64ToBytes, bytesToBase64, utf8 } from '@robochat/crypto/bytes';
 
 import type { SecureStorageAdapter } from './types';
 

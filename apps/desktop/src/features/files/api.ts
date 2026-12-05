@@ -4,8 +4,8 @@
  * 服务端只接触密文；明文与文件密钥始终留在客户端。
  */
 
-import type { FileOut } from '@botchat/api-client';
-import { decryptFile, encryptFile, sha256Hex } from '@botchat/crypto/file';
+import type { FileOut } from '@robochat/api-client';
+import { decryptFile, encryptFile, sha256Hex } from '@robochat/crypto/file';
 
 import { apiClient } from '../auth/api';
 import { buildFileAddress, parseFileAddress } from './address';

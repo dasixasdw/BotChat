@@ -5,7 +5,7 @@
  * - **Tauri 桌面端**：走 `@tauri-apps/plugin-notification`（WebView2 不实现 Web Notification API）；
  * - **浏览器开发模式**：走标准 `Notification` API，权限被拒时静默降级。
  *
- * 角标统一用窗口标题表达（`(3) BotChat`）：浏览器与 Tauri 窗口都生效，
+ * 角标统一用窗口标题表达（`(3) RoboChat`）：浏览器与 Tauri 窗口都生效，
  * 不依赖托盘图标，也不需要额外的原生权限。
  */
 
@@ -129,7 +129,7 @@ export async function showIncomingNotification(
   }
 }
 
-const BASE_TITLE = 'BotChat';
+const BASE_TITLE = 'RoboChat';
 
 /**
  * 把应用窗口拉到前台（通知点击后调用）。
@@ -147,7 +147,7 @@ export function focusAppWindow(): void {
   if (typeof window !== 'undefined') window.focus();
 }
 
-/** 未读角标：更新窗口标题（`(3) BotChat`）；0 时还原。 */
+/** 未读角标：更新窗口标题（`(3) RoboChat`）；0 时还原。 */
 export function setUnreadBadge(totalUnread: number): void {
   if (typeof document === 'undefined') return;
   const count = Number.isFinite(totalUnread) ? Math.max(0, Math.trunc(totalUnread)) : 0;

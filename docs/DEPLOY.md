@@ -6,7 +6,7 @@
 ## 0. 部署形态与前置条件
 
 ```
-Internet ── 443/80 ──> Caddy（TLS 终止）── 127.0.0.1:8000 ──> botchat-server 容器
+Internet ── 443/80 ──> Caddy（TLS 终止）── 127.0.0.1:8000 ──> robochat-server 容器
                                                               ├─ PostgreSQL 17（仅容器网络）
                                                               └─ Redis 8（仅容器网络，可选）
 ```
@@ -57,17 +57,17 @@ sudo ufw status verbose
 ## 2. 获取代码
 
 ```bash
-sudo mkdir -p /srv/botchat && sudo chown "$USER":"$USER" /srv/botchat
-git clone https://github.com/dasixasdw/BotChat.git /srv/botchat
-cd /srv/botchat
+sudo mkdir -p /srv/robochat && sudo chown "$USER":"$USER" /srv/robochat
+git clone https://github.com/dasixasdw/RoboChat.git /srv/robochat
+cd /srv/robochat
 ```
 
-内网/不能直连 GitHub 时，可在构建机 `git archive` 打包上传后解压到 `/srv/botchat`。
+内网/不能直连 GitHub 时，可在构建机 `git archive` 打包上传后解压到 `/srv/robochat`。
 
 ## 3. 生成生产配置
 
 ```bash
-cd /srv/botchat
+cd /srv/robochat
 cp deploy/.env.prod.example deploy/.env.prod
 chmod 600 deploy/.env.prod
 
@@ -97,7 +97,7 @@ grep -E '^(POSTGRES_PASSWORD|JWT_SECRET|AI_RUN_ENCRYPTION_KEY)=' deploy/.env.pro
 ## 4. 构建并启动
 
 ```bash
-cd /srv/botchat
+cd /srv/robochat
 docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --build
 docker compose -f deploy/compose.prod.yml ps
 ```
@@ -115,7 +115,7 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod \
 
 ```bash
 curl -fsS http://127.0.0.1:8000/healthz
-# {"status":"ok","name":"BotChat","version":"1.0.0","environment":"prod"}
+# {"status":"ok","name":"RoboChat","version":"1.0.0","environment":"prod"}
 docker compose -f deploy/compose.prod.yml logs -f server
 ```
 
@@ -159,7 +159,7 @@ WebSocket：Caddy 自动处理 Upgrade，无需额外配置。
 powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1 -ApiBaseUrl https://<你的域名>
 ```
 
-产物：`apps/desktop/src-tauri/target/release/bundle/nsis/BotChat_1.0.0_x64-setup.exe`
+产物：`apps/desktop/src-tauri/target/release/bundle/nsis/RoboChat_1.0.0_x64-setup.exe`
 
 - 正式分发建议代码签名：`-Sign -CertThumbprint <SHA1>`（先 `scripts/generate-dev-cert.ps1`
   或使用公司签名证书），否则 Windows SmartScreen 会提示未知发布者。
@@ -173,19 +173,19 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1 -ApiBaseUrl h
 
 ```bash
 mkdir -p /srv/backup
-docker compose -f /srv/botchat/deploy/compose.prod.yml \
-  --env-file /srv/botchat/deploy/.env.prod \
-  exec -T postgres pg_dump -U botchat botchat \
-  | gzip > "/srv/backup/botchat-db-$(date +%F-%H%M).sql.gz"
+docker compose -f /srv/robochat/deploy/compose.prod.yml \
+  --env-file /srv/robochat/deploy/.env.prod \
+  exec -T postgres pg_dump -U robochat robochat \
+  | gzip > "/srv/backup/robochat-db-$(date +%F-%H%M).sql.gz"
 ```
 
 文件密文卷（先确认卷名：`docker volume ls | grep files`）：
 
 ```bash
 docker run --rm \
-  -v botchat-prod_botchat_files_prod:/data:ro \
+  -v robochat-prod_robochat_files_prod:/data:ro \
   -v /srv/backup:/backup \
-  alpine tar czf "/backup/botchat-files-$(date +%F).tar.gz" -C /data .
+  alpine tar czf "/backup/robochat-files-$(date +%F).tar.gz" -C /data .
 ```
 
 用 cron 或 systemd timer 定时执行；建议保留 7 天日备 + 30 天周备，并定期演练恢复。
@@ -198,7 +198,7 @@ docker run --rm \
 ### 8.1 手工升级（先迁移，再启动）
 
 ```bash
-cd /srv/botchat
+cd /srv/robochat
 # 1) 先备份（见 §7）
 # 2) 更新代码到目标版本
 git fetch --tags && git checkout -f v0.1.x      # 或 git pull --ff-only
@@ -234,7 +234,7 @@ curl -fsS https://<你的域名>/healthz
 ```text
 Release published
 → GitHub Actions checkout tag
-→ 构建并推送 ghcr.io/<owner>/botchat-server:<tag>
+→ 构建并推送 ghcr.io/<owner>/robochat-server:<tag>
 → production Environment 等待审批
 → SSH 到 DEPLOY_PATH
 → git fetch/checkout tag
@@ -249,7 +249,7 @@ Release published
 
 服务器前置条件：
 
-- `DEPLOY_PATH` 是 BotChat 的 git checkout（默认 `/srv/botchat`）；
+- `DEPLOY_PATH` 是 RoboChat 的 git checkout（默认 `/srv/robochat`）；
   流水线会执行 `git checkout -f <tag>`，服务器上**已跟踪文件的本地修改会被覆盖**；
   `.env.prod` 是未跟踪文件，不受影响；
 - 已有 `deploy/.env.prod`（不要提交），且 SSH 用户可执行 `docker compose`；
@@ -266,7 +266,7 @@ GitHub Secrets：
 | `DEPLOY_SSH_KEY` | 是 | 专用部署私钥（建议只允许该服务器） |
 | `DEPLOY_PORT` | 否 | 默认 22 |
 | `GHCR_READ_TOKEN` | 私有包必填 | 服务器拉取 GHCR 镜像的 PAT，权限 `read:packages` |
-| `DEPLOY_PATH`（Variable） | 否 | 默认 `/srv/botchat` |
+| `DEPLOY_PATH`（Variable） | 否 | 默认 `/srv/robochat` |
 | `GHCR_USER`（Variable） | 否 | 默认触发者 `github.actor` |
 | `HEALTHCHECK_URL`（Variable） | 否 | 默认 `http://127.0.0.1:8000/healthz` |
 
@@ -285,7 +285,7 @@ GitHub Secrets：
 
 ```bash
 # 1) 回滚镜像
-docker tag botchat-server:<上一版> ghcr.io/<owner>/botchat-server:<当前 tag>
+docker tag robochat-server:<上一版> ghcr.io/<owner>/robochat-server:<当前 tag>
 docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod \
   up -d --no-deps --force-recreate server
 
@@ -306,7 +306,7 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod \
 | 健康检查 | `GET https://<域名>/healthz`（建议接入外部监控，30s 一次） |
 | API 文档 | `https://<域名>/api/v1/docs`（生产可按需关闭） |
 | 磁盘 | `df -h`、`docker system df`（文件密文卷增长） |
-| 数据库 | `docker compose exec postgres psql -U botchat -d botchat` |
+| 数据库 | `docker compose exec postgres psql -U robochat -d robochat` |
 | 服务重启 | `docker compose restart server` |
 
 常见问题：
@@ -375,5 +375,5 @@ server {
 
 仓库提供 systemd 单元与安装说明：见 [`deploy/systemd/README.md`](../deploy/systemd/README.md)。
 要点：Ubuntu 安装 `postgresql redis-server`，用 `uv sync --frozen` 安装依赖，
-`DATABASE_URL` 指向本机 PostgreSQL，`FILES_STORAGE_ROOT=/var/lib/botchat/storage`，
+`DATABASE_URL` 指向本机 PostgreSQL，`FILES_STORAGE_ROOT=/var/lib/robochat/storage`，
 `alembic upgrade head` 后由 systemd 托管，Caddy 配置与 §5 相同。

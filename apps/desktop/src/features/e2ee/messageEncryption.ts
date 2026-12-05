@@ -1,6 +1,6 @@
-import type { CipherEnvelopeV2, E2eeClient } from '@botchat/crypto';
-import type { MessageOut } from '@botchat/api-client';
-import { ApiError } from '@botchat/shared';
+import type { CipherEnvelopeV2, E2eeClient } from '@robochat/crypto';
+import type { MessageOut } from '@robochat/api-client';
+import { ApiError } from '@robochat/shared';
 
 import { apiClient } from '../auth/api';
 import { getE2eeClient } from './e2eeManager';

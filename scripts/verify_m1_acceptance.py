@@ -108,7 +108,7 @@ def port_free(port: int) -> bool:
 
 def main() -> int:
     print("=" * 68)
-    print("  BotChat 验收：登录 / 权限 / 会话管理 / 内容管理 + 端到端加密")
+    print("  RoboChat 验收：登录 / 权限 / 会话管理 / 内容管理 + 端到端加密")
     print("=" * 68)
 
     if not PYTHON.exists():
@@ -120,7 +120,7 @@ def main() -> int:
         print(f"[X] 端口 {PORT} 已被占用，请先关闭占用它的程序")
         return 1
 
-    tmpdir = Path(tempfile.mkdtemp(prefix="botchat-verify-"))
+    tmpdir = Path(tempfile.mkdtemp(prefix="robochat-verify-"))
     db_path = tmpdir / "verify.db"
     env = os.environ.copy()
     env.update(

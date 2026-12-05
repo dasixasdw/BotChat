@@ -1,7 +1,7 @@
 ﻿# 兼容 Windows PowerShell 5.1 / PowerShell 7
 <#
 .SYNOPSIS
-    对已构建的 BotChat 产物签名 / 验证签名（Windows Authenticode）
+    对已构建的 RoboChat 产物签名 / 验证签名（Windows Authenticode）
 
 .DESCRIPTION
     两种用法：
@@ -22,7 +22,7 @@
 
 .EXAMPLE
     # PFX 文件签名（CI 常用）
-    powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -PfxPath .cache/signing/botchat-dev.pfx -PfxPassword botchat-dev-signing
+    powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -PfxPath .cache/signing/robochat-dev.pfx -PfxPassword robochat-dev-signing
 #>
 [CmdletBinding()]
 param(
@@ -57,7 +57,7 @@ function Get-TargetFiles {
         return $resolved
     }
     $files = @()
-    $exe = Join-Path $ReleaseDir 'botchat-desktop.exe'
+    $exe = Join-Path $ReleaseDir 'robochat-desktop.exe'
     if (Test-Path $exe) { $files += Get-Item $exe }
     $bundleDir = Join-Path $ReleaseDir 'bundle'
     if (Test-Path $bundleDir) {
@@ -68,7 +68,7 @@ function Get-TargetFiles {
         if (Test-Path $configPath) {
             $currentVersion = (Get-Content $configPath -Raw -Encoding UTF8 | ConvertFrom-Json).version
             $files = @($files | Where-Object {
-                $_.Name -eq 'botchat-desktop.exe' -or $_.Name -like ('*_' + $currentVersion + '_*')
+                $_.Name -eq 'robochat-desktop.exe' -or $_.Name -like ('*_' + $currentVersion + '_*')
             })
         }
     }

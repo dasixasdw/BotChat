@@ -1,7 +1,7 @@
 ﻿# 兼容 Windows PowerShell 5.1 / PowerShell 7
 <#
 .SYNOPSIS
-    生成 BotChat 开发/内测用自签名代码签名证书，并导入当前用户的受信任存储
+    生成 RoboChat 开发/内测用自签名代码签名证书，并导入当前用户的受信任存储
 
 .DESCRIPTION
     用于本机/内网测试"已签名安装包"的效果：
@@ -22,9 +22,9 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Subject = 'CN=BotChat Dev, O=BotChat',
+    [string]$Subject = 'CN=RoboChat Dev, O=RoboChat',
     [string]$OutDir = '',
-    [string]$PfxPassword = 'botchat-dev-signing',
+    [string]$PfxPassword = 'robochat-dev-signing',
     [switch]$MachineWide,
     [int]$ValidYears = 3
 )
@@ -55,8 +55,8 @@ Write-Ok "证书: $($cert.Subject)"
 Write-Ok "SHA1 指纹: $($cert.Thumbprint)"
 
 Write-Step '导出证书文件'
-$cerPath = Join-Path $OutDir 'botchat-dev.cer'
-$pfxPath = Join-Path $OutDir 'botchat-dev.pfx'
+$cerPath = Join-Path $OutDir 'robochat-dev.cer'
+$pfxPath = Join-Path $OutDir 'robochat-dev.pfx'
 Export-Certificate -Cert $cert -FilePath $cerPath -Force | Out-Null
 $securePassword = ConvertTo-SecureString $PfxPassword -AsPlainText -Force
 Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $securePassword -Force | Out-Null
@@ -81,7 +81,7 @@ Write-Host '构建已签名安装包（本机自签名）：' -ForegroundColor G
 Write-Host ('  powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1 -Sign -CertThumbprint ' + $cert.Thumbprint)
 Write-Host ''
 Write-Host '或设置环境变量后直接构建：' -ForegroundColor DarkGray
-Write-Host ('  $env:BOTCHAT_CERT_THUMBPRINT="' + $cert.Thumbprint + '"; pnpm build:desktop')
+Write-Host ('  $env:ROBOCHAT_CERT_THUMBPRINT="' + $cert.Thumbprint + '"; pnpm build:desktop')
 Write-Host ''
 Write-Host '验证签名：' -ForegroundColor DarkGray
 Write-Host '  powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -VerifyOnly'

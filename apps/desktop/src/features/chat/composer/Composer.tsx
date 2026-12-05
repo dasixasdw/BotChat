@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
 
-import { Button } from '@botchat/ui';
+import { Button } from '@robochat/ui';
 
 import { parseMentions, type ParsedMention } from './mentionParser';
 

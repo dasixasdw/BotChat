@@ -35,8 +35,8 @@ API = "/api/v1"
 @pytest_asyncio.fixture
 async def app() -> AsyncIterator[Any]:
     """AI 后台 Worker 需要真实文件数据库，避免 SQLite 内存库共享连接串场."""
-    db_path = Path(tempfile.gettempdir()) / f"botchat-ai-runs-{uuid.uuid4().hex}.db"
-    storage_root = Path(tempfile.gettempdir()) / f"botchat-ai-files-{uuid.uuid4().hex}"
+    db_path = Path(tempfile.gettempdir()) / f"robochat-ai-runs-{uuid.uuid4().hex}.db"
+    storage_root = Path(tempfile.gettempdir()) / f"robochat-ai-files-{uuid.uuid4().hex}"
     storage_root.mkdir()
     settings = Settings(
         _env_file=None,

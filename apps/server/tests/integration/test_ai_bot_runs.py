@@ -49,8 +49,8 @@ BOT_TOKEN = "bot-test-token-0123456789"
 # ---------------------------------------------------------------- fixtures
 @pytest_asyncio.fixture
 async def app() -> AsyncIterator[Any]:
-    db_path = Path(tempfile.gettempdir()) / f"botchat-bot-runs-{uuid.uuid4().hex}.db"
-    storage_root = Path(tempfile.gettempdir()) / f"botchat-bot-files-{uuid.uuid4().hex}"
+    db_path = Path(tempfile.gettempdir()) / f"robochat-bot-runs-{uuid.uuid4().hex}.db"
+    storage_root = Path(tempfile.gettempdir()) / f"robochat-bot-files-{uuid.uuid4().hex}"
     storage_root.mkdir()
     settings = Settings(
         _env_file=None,

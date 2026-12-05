@@ -172,7 +172,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title=f"{app_settings.app_name} API",
         version=app_settings.app_version,
-        description="BotChat 服务端：IM 底座 + Bot/AI 扩展",
+        description="RoboChat 服务端：IM 底座 + Bot/AI 扩展",
         debug=app_settings.debug,
         docs_url=f"{app_settings.api_prefix}/docs",
         redoc_url=None,
@@ -195,8 +195,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
         expose_headers=[
             "X-Request-ID",
-            "X-Botchat-File-Sha256",
-            "X-Botchat-File-Name",
+            "X-Robochat-File-Sha256",
+            "X-Robochat-File-Name",
             "Content-Disposition",
             "Content-Length",
         ],

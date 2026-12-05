@@ -33,7 +33,7 @@ PQCP/PolarLAC 仍是**实验性、未经安全审计**的实现。WASM shim 只�
 ```sh
 cd <PolarLAC>/wasm
 bash build.sh
-cp out/polarlac_kem.mjs <BotChat>/packages/crypto/wasm/polarlac_kem.js
+cp out/polarlac_kem.mjs <RoboChat>/packages/crypto/wasm/polarlac_kem.js
 ```
 
 产物为单文件（wasm 已内嵌），无需额外资源。

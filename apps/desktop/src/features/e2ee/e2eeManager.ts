@@ -1,4 +1,4 @@
-import { E2eeClient, type KemIdentity } from '@botchat/crypto';
+import { E2eeClient, type KemIdentity } from '@robochat/crypto';
 import { create } from 'zustand';
 
 import { apiClient } from '../auth/api';

@@ -1,4 +1,4 @@
-import type { KeyValueStorage } from '@botchat/client-core';
+import type { KeyValueStorage } from '@robochat/client-core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSyncTransport, createUserScopedCache, toKeyValueStorage, userCacheKey } from './adapters';

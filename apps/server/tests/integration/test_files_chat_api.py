@@ -99,7 +99,7 @@ async def test_member_can_upload_and_download_conversation_file(client: AsyncCli
     downloaded = await client.get(f"{API}/files/{file_id}", headers=bob["headers"])
     assert downloaded.status_code == 200
     assert downloaded.content == payload
-    assert downloaded.headers["x-botchat-file-sha256"] == hashlib.sha256(payload).hexdigest()
+    assert downloaded.headers["x-robochat-file-sha256"] == hashlib.sha256(payload).hexdigest()
 
 
 @pytest.mark.integration

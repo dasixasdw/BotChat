@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { MessageDeltaData, MessageFailedData } from '@botchat/ws-protocol';
+import type { MessageDeltaData, MessageFailedData } from '@robochat/ws-protocol';
 
 import {
   applyClearPending,

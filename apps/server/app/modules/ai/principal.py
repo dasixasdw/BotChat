@@ -9,4 +9,4 @@ from __future__ import annotations
 import uuid
 
 AI_PRINCIPAL_ID = uuid.UUID("00000000-0000-0000-0000-00000000a1a1")
-AI_PRINCIPAL_NAME = "BotChat AI"
+AI_PRINCIPAL_NAME = "RoboChat AI"

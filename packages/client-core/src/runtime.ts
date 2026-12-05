@@ -1,4 +1,4 @@
-import type { AnyWSEvent } from '@botchat/ws-protocol';
+import type { AnyWSEvent } from '@robochat/ws-protocol';
 
 import type { ClientCache } from './cache';
 import type {

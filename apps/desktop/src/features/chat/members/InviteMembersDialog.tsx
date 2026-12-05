@@ -1,5 +1,5 @@
-import type { PublicUser } from '@botchat/api-client';
-import { Button } from '@botchat/ui';
+import type { PublicUser } from '@robochat/api-client';
+import { Button } from '@robochat/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { apiClient } from '../../auth/api';

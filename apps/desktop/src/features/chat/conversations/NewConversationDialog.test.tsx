@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ConversationOut, PublicUser } from '@botchat/api-client';
+import type { ConversationOut, PublicUser } from '@robochat/api-client';
 
 import { NewConversationDialog } from './NewConversationDialog';
 import type { ConversationSummary } from './types';

@@ -50,7 +50,7 @@ vi.mock('../../shared/platform', () => {
 const VAULT_KEY = 'botchat.files.keyring.v1';
 const LEGACY_PREFIX = 'botchat.files.address.';
 const FILE_ID = '1f0f8f2e-0d4b-4b2c-9d1e-2c3a4b5c6d7e';
-const ADDRESS = `botchat://file/${FILE_ID}?s=share#k=key&i=iv&n=a.txt`;
+const ADDRESS = `robochat://file/${FILE_ID}?s=share#k=key&i=iv&n=a.txt`;
 
 function platformState(): MockPlatformState | undefined {
   return (globalThis as unknown as { __platformMock?: MockPlatformState }).__platformMock;

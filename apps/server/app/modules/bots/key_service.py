@@ -1,7 +1,7 @@
 """Bot 私钥 seed 的加密存储（服务端主密钥 AES-256-GCM）。
 
 私钥 seed 永不落明文：用随机 12 字节 nonce + AES-256-GCM，AAD 绑定
-``botchat/bot-key/v1|{bot_id}|{version}|{kem_id}``，防止密文在不同 Bot / 版本 /
+``robochat/bot-key/v1|{bot_id}|{version}|{kem_id}``，防止密文在不同 Bot / 版本 /
 算法之间被重放。seed 以 base64 字符串形式进出（与 `app.core.e2ee` 的
 `secret_keys` 表示一致）。
 
@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.core.config import Settings
 
-_AAD_CONTEXT: Final = "botchat/bot-key/v1"
+_AAD_CONTEXT: Final = "robochat/bot-key/v1"
 _IV_LEN: Final = 12
 
 

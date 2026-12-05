@@ -1,21 +1,21 @@
-# BotChat
+# RoboChat
 
-[![CI](https://github.com/dasixasdw/BotChat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dasixasdw/BotChat/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/dasixasdw/BotChat?include_prereleases&label=release)](https://github.com/dasixasdw/BotChat/releases)
+[![CI](https://github.com/dasixasdw/RoboChat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dasixasdw/RoboChat/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dasixasdw/RoboChat?include_prereleases&label=release)](https://github.com/dasixasdw/RoboChat/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > 模块化、可扩展的桌面聊天软件：**IM 底座 + Bot/AI 扩展**。
 > 同一套会话/消息模型承载「人 ↔ 人」与「人 ↔ Bot」对话；Bot 是会话中的一种主体（Principal），不是外挂功能。
 
-BotChat 是一个桌面端聊天应用：账号与会话、消息收发、实时长连接与离线同步构成 IM 底座；
+RoboChat 是一个桌面端聊天应用：账号与会话、消息收发、实时长连接与离线同步构成 IM 底座；
 Bot/AI 以「会话成员」的身份接入，支持流式回复与后续的工具调用扩展。工程上采用模块化单体 + 契约先行的 Monorepo 结构，便于维护与后续拆分。
 
 ## 下载安装
 
-从 **[Releases](https://github.com/dasixasdw/BotChat/releases)** 下载 Windows 安装包：
+从 **[Releases](https://github.com/dasixasdw/RoboChat/releases)** 下载 Windows 安装包：
 NSIS *-setup.exe（当前用户安装、免管理员）或 MSI（机器级安装、需 UAC）。
 安装包由 CI 在推送 `v*` tag 时自动构建，生成 draft Release 并由维护者确认后发布（详见 [docs/BUILD.md](docs/BUILD.md) §2）。
-服务端便携版（Windows，可选）：`botchat-server.exe`（SQLite 零依赖，无需 Python/Docker）也随 Release 提供。
+服务端便携版（Windows，可选）：`robochat-server.exe`（SQLite 零依赖，无需 Python/Docker）也随 Release 提供。
 
 ---
 
@@ -79,7 +79,7 @@ NSIS *-setup.exe（当前用户安装、免管理员）或 MSI（机器级安装
 | moderation | 内容安全钩子 | ⬜ 待开发（M4） | M4-MOD |
 
 > **WS 入口收敛（M1-RT-6）**：正式唯一的 WebSocket 入口是 `apps/server` 的 `/ws`；
-> `apps/gateway`（Rust WS 网关）改为**实验性原型**：必须显式设置 `BOTCHAT_GATEWAY_EXPERIMENTAL=1` 才能启动、
+> `apps/gateway`（Rust WS 网关）改为**实验性原型**：必须显式设置 `ROBOCHAT_GATEWAY_EXPERIMENTAL=1` 才能启动、
 > 默认只监听本机、不参与 Release/默认部署，**禁止与正式入口同时对外暴露**。
 > 决策见 [docs/adr/0005-ws-entrypoint.md](docs/adr/0005-ws-entrypoint.md)，模块说明见 [apps/gateway/README.md](apps/gateway/README.md)。
 
@@ -140,7 +140,7 @@ NSIS *-setup.exe（当前用户安装、免管理员）或 MSI（机器级安装
 ## 仓库结构
 
 ```text
-BotChat/
+RoboChat/
 ├── apps/
 │   ├── desktop/                 # 桌面客户端（Tauri 2 + React）
 │   │   ├── src/                 #   React：app / pages / features / shared
@@ -228,14 +228,14 @@ Linux 下把 `Copy-Item` 换成 `cp apps/server/.env.example apps/server/.env` �
 
 ```powershell
 pnpm dev:desktop               # Tauri 开发窗口（首次会编译 Rust）
-# 或仅前端（浏览器）：pnpm --filter @botchat/desktop dev
+# 或仅前端（浏览器）：pnpm --filter @robochat/desktop dev
 ```
 
 ### 4. 配置 AI API
 
 桌面端登录后进入 **AI 助手**，输入服务商提供的 API Key（如 `sk-...`）和可选模型名即可使用。
-SK 只保存在本机安全存储中，每次请求通过 `X-AI-API-Key` 请求头发送给本机 BotChat 服务端；
-BotChat 服务端不保存 SK，也不会把它写入日志或数据库。
+SK 只保存在本机安全存储中，每次请求通过 `X-AI-API-Key` 请求头发送给本机 RoboChat 服务端；
+RoboChat 服务端不保存 SK，也不会把它写入日志或数据库。
 
 服务端默认为 OpenAI，可通过环境变量接入 DeepSeek、Qwen、vLLM 等 OpenAI-compatible 服务：
 
@@ -246,7 +246,7 @@ AI_REQUEST_TIMEOUT_SECONDS=60
 ```
 
 例如 DeepSeek 可设置为 `AI_API_BASE_URL=https://api.deepseek.com/v1` 和
-`AI_DEFAULT_MODEL=deepseek-chat`。生产环境必须通过 HTTPS 暴露 BotChat 服务端，避免 SK 在客户端到服务端之间明文传输。
+`AI_DEFAULT_MODEL=deepseek-chat`。生产环境必须通过 HTTPS 暴露 RoboChat 服务端，避免 SK 在客户端到服务端之间明文传输。
 
 Bot 运行使用**服务端侧凭证**，与会话内用户 SK 分离：
 

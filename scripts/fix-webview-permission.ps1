@@ -1,16 +1,16 @@
 ﻿# 兼容 Windows PowerShell 5.1 / PowerShell 7
 <#
 .SYNOPSIS
-    修复 BotChat「只有以管理员身份才能启动」的问题（需右键“以管理员身份运行”一次）
+    修复 RoboChat「只有以管理员身份才能启动」的问题（需右键“以管理员身份运行”一次）
 
 .DESCRIPTION
-    原因：先用管理员权限启动过 BotChat 时，WebView2 的用户数据目录
-    (%LOCALAPPDATA%\com.botchat.desktop) 会被以管理员身份创建/占用；
+    原因：先用管理员权限启动过 RoboChat 时，WebView2 的用户数据目录
+    (%LOCALAPPDATA%\com.robochat.desktop) 会被以管理员身份创建/占用；
     之后普通权限启动无法写入该目录 → WebView2 初始化失败（0x800700AA / 拒绝访问），
     而再次用管理员启动又“成功”，形成循环。
 
     本脚本：结束残留进程 → 删除被高权限创建的数据目录 → 把目录权限交还当前用户。
-    执行完后请“普通双击”启动 BotChat（不要再用管理员），让它按当前用户重建数据目录。
+    执行完后请“普通双击”启动 RoboChat（不要再用管理员），让它按当前用户重建数据目录。
 
 .EXAMPLE
     # 右键“以管理员身份运行 PowerShell”，然后：
@@ -36,18 +36,18 @@ if (-not $isAdmin) {
 }
 Write-Ok '已获得管理员权限'
 
-Write-Step '结束 BotChat 相关进程'
-$processes = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'botchat' }
+Write-Step '结束 RoboChat 相关进程'
+$processes = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'robochat' }
 if ($processes) {
     $processes | ForEach-Object { Write-Host "  结束: $($_.ProcessName) (PID=$($_.Id))" }
     $processes | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
 } else {
-    Write-Ok '没有正在运行的 BotChat 进程'
+    Write-Ok '没有正在运行的 RoboChat 进程'
 }
 
 Write-Step '删除被高权限创建的 WebView2 用户数据目录'
-$dataDir = Join-Path $env:LOCALAPPDATA 'com.botchat.desktop'
+$dataDir = Join-Path $env:LOCALAPPDATA 'com.robochat.desktop'
 $currentUser = "$env:USERDOMAIN\$env:USERNAME"
 if (Test-Path $dataDir) {
     $owner = (Get-Acl $dataDir).Owner
@@ -66,15 +66,15 @@ if (Test-Path $dataDir) {
 }
 
 if ($Relaunch) {
-    Write-Step '以普通权限重新启动 BotChat'
+    Write-Step '以普通权限重新启动 RoboChat'
     $exeCandidates = @(
-        (Join-Path $env:LOCALAPPDATA 'Programs\BotChat\botchat-desktop.exe'),
-        (Join-Path $env:LOCALAPPDATA 'BotChat\botchat-desktop.exe'),
-        'C:\Users\22126\Desktop\BotChat\apps\desktop\src-tauri\target\release\botchat-desktop.exe'
+        (Join-Path $env:LOCALAPPDATA 'Programs\RoboChat\robochat-desktop.exe'),
+        (Join-Path $env:LOCALAPPDATA 'RoboChat\robochat-desktop.exe'),
+        'C:\Users\22126\Desktop\RoboChat\apps\desktop\src-tauri\target\release\robochat-desktop.exe'
     ) | Where-Object { Test-Path $_ }
     $exe = $exeCandidates | Select-Object -First 1
     if (-not $exe) {
-        Write-Warn '未找到 BotChat 可执行文件，请手动双击启动（不要用管理员）。'
+        Write-Warn '未找到 RoboChat 可执行文件，请手动双击启动（不要用管理员）。'
     } else {
         # 通过 explorer 以当前登录用户的普通权限启动（避免继承管理员令牌）
         Start-Process explorer.exe -ArgumentList ('"' + $exe + '"')
@@ -83,6 +83,6 @@ if ($Relaunch) {
 }
 
 Write-Step '完成'
-Write-Host '接下来请【普通双击】启动 BotChat（不要再用“以管理员身份运行”）。' -ForegroundColor Green
-Write-Host '如果仍失败：在 BotChat 安装目录运行以下命令收集日志并反馈：' -ForegroundColor DarkGray
-Write-Host '  & ".\botchat-desktop.exe" 2> "%TEMP%\botchat-startup.log"; Get-Content "%TEMP%\botchat-startup.log"' -ForegroundColor DarkGray
+Write-Host '接下来请【普通双击】启动 RoboChat（不要再用“以管理员身份运行”）。' -ForegroundColor Green
+Write-Host '如果仍失败：在 RoboChat 安装目录运行以下命令收集日志并反馈：' -ForegroundColor DarkGray
+Write-Host '  & ".\robochat-desktop.exe" 2> "%TEMP%\robochat-startup.log"; Get-Content "%TEMP%\robochat-startup.log"' -ForegroundColor DarkGray

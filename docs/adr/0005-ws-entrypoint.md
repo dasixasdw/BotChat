@@ -21,7 +21,7 @@ M0 起仓库里同时存在两个 WebSocket 实现：
 1. **M1/M2 阶段，唯一正式对外的 WebSocket 入口是 `apps/server` 的 `/ws`**。
    Docker 部署、GitHub Release、客户端默认 WS 地址都只指向它；不包含 gateway。
 2. `apps/gateway` 保留为**实验性原型**，但必须满足以下约束：
-   - 启动需显式设置 `BOTCHAT_GATEWAY_EXPERIMENTAL=1`，未设置时进程直接退出（退出码 2）；
+   - 启动需显式设置 `ROBOCHAT_GATEWAY_EXPERIMENTAL=1`，未设置时进程直接退出（退出码 2）；
    - 默认只绑定 `127.0.0.1`（`GATEWAY_BIND` 可改，但文档明确不建议对外）；
    - 不随 Release 产物发布，CI 只做 `cargo fmt --check` + `cargo check --locked` 编译检查；
    - **禁止**在生产环境与 server `/ws` 同时对外暴露。

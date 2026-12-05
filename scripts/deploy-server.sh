@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# BotChat 生产服务器受控部署脚本。
+# RoboChat 生产服务器受控部署脚本。
 #
 # 用法（在仓库根目录执行）：
-#   BOTCHAT_SERVER_IMAGE=ghcr.io/<owner>/botchat-server:v0.1.8 \
-#     bash scripts/deploy-server.sh v0.1.8
+#   ROBOCHAT_SERVER_IMAGE=ghcr.io/<owner>/robochat-server:v1.0.0 \
+#     bash scripts/deploy-server.sh v1.0.0
 #
 # 流程：备份数据库 → 拉取预构建镜像 → 执行 Alembic 迁移 → 重建 server →
 #       等待 /healthz → 失败时尝试回滚到上一版镜像。
@@ -24,8 +24,8 @@
 set -Eeuo pipefail
 umask 077
 
-TAG="${1:-${BOTCHAT_SERVER_TAG:-}}"
-IMAGE="${BOTCHAT_SERVER_IMAGE:-}"
+TAG="${1:-${ROBOCHAT_SERVER_TAG:-}}"
+IMAGE="${ROBOCHAT_SERVER_IMAGE:-}"
 COMPOSE_FILE="${COMPOSE_FILE:-deploy/compose.prod.yml}"
 ENV_FILE="${ENV_FILE:-deploy/.env.prod}"
 BACKUP_DIR="${BACKUP_DIR:-/srv/backup}"
@@ -53,10 +53,10 @@ done
 [ -f "$ENV_FILE" ] || die "找不到环境文件：$ENV_FILE"
 
 if [ -z "$IMAGE" ]; then
-  [ -n "$TAG" ] || die "必须设置 BOTCHAT_SERVER_IMAGE（或传入 tag 并使用本地镜像）"
-  IMAGE="botchat-server:${TAG}"
+  [ -n "$TAG" ] || die "必须设置 ROBOCHAT_SERVER_IMAGE（或传入 tag 并使用本地镜像）"
+  IMAGE="robochat-server:${TAG}"
 fi
-export BOTCHAT_SERVER_IMAGE="$IMAGE"
+export ROBOCHAT_SERVER_IMAGE="$IMAGE"
 
 compose() {
   docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"
@@ -97,9 +97,9 @@ else
 fi
 
 mkdir -p "$BACKUP_DIR"
-BACKUP_FILE="${BACKUP_DIR}/botchat-db-$(date +%Y%m%d-%H%M%S).sql.gz"
+BACKUP_FILE="${BACKUP_DIR}/robochat-db-$(date +%Y%m%d-%H%M%S).sql.gz"
 log "备份数据库到 $BACKUP_FILE"
-compose exec -T postgres pg_dump -U botchat botchat | gzip >"$BACKUP_FILE"
+compose exec -T postgres pg_dump -U robochat robochat | gzip >"$BACKUP_FILE"
 [ -s "$BACKUP_FILE" ] || die "数据库备份为空：$BACKUP_FILE"
 log "数据库备份完成"
 

@@ -87,7 +87,7 @@ async def test_upload_download_roundtrip(client: AsyncClient, test_settings: Set
     assert downloaded.status_code == 200
     assert downloaded.content == payload
     assert downloaded.headers["content-type"] == "application/octet-stream"
-    assert downloaded.headers["x-botchat-file-sha256"] == body["file"]["ciphertext_sha256"]
+    assert downloaded.headers["x-robochat-file-sha256"] == body["file"]["ciphertext_sha256"]
     assert "attachment" in downloaded.headers["content-disposition"]
 
     # 物理对象按密文 sha256 内容寻址

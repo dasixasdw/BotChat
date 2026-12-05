@@ -46,7 +46,7 @@ const cc = vi.hoisted(() => {
   return { ChatSocket: FakeChatSocket, ClientCoreRuntime: FakeClientCoreRuntime, Outbox: FakeOutbox, sockets, runtimes };
 });
 
-vi.mock('@botchat/client-core', () => ({
+vi.mock('@robochat/client-core', () => ({
   ChatSocket: cc.ChatSocket,
   ClientCoreRuntime: cc.ClientCoreRuntime,
   Outbox: cc.Outbox,

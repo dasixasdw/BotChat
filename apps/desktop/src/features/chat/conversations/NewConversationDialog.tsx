@@ -1,5 +1,5 @@
-import type { ConversationCreateRequest, ConversationOut, PublicUser } from '@botchat/api-client';
-import { Button } from '@botchat/ui';
+import type { ConversationCreateRequest, ConversationOut, PublicUser } from '@robochat/api-client';
+import { Button } from '@robochat/ui';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 
 import { apiClient } from '../../auth/api';

@@ -1,5 +1,5 @@
 {
-  "name": "@botchat/api-client",
+  "name": "@robochat/api-client",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@botchat/shared": "workspace:*"
+    "@robochat/shared": "workspace:*"
   },
   "license": "MIT"
 }

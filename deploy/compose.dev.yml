@@ -1,31 +1,31 @@
-name: botchat-dev
+name: robochat-dev
 
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: botchat-postgres
+    container_name: robochat-postgres
     environment:
-      POSTGRES_USER: botchat
-      POSTGRES_PASSWORD: botchat
-      POSTGRES_DB: botchat
+      POSTGRES_USER: robochat
+      POSTGRES_PASSWORD: robochat
+      POSTGRES_DB: robochat
     ports:
       - "5432:5432"
     volumes:
-      - botchat_pg:/var/lib/postgresql/data
+      - robochat_pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U botchat -d botchat"]
+      test: ["CMD-SHELL", "pg_isready -U robochat -d robochat"]
       interval: 5s
       timeout: 3s
       retries: 10
 
   redis:
     image: redis:8-alpine
-    container_name: botchat-redis
+    container_name: robochat-redis
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
     volumes:
-      - botchat_redis:/data
+      - robochat_redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -37,12 +37,12 @@ services:
   #   image: minio/minio:latest
   #   command: server /data --console-address ":9001"
   #   environment:
-  #     MINIO_ROOT_USER: botchat
-  #     MINIO_ROOT_PASSWORD: botchat-secret
+  #     MINIO_ROOT_USER: robochat
+  #     MINIO_ROOT_PASSWORD: robochat-secret
   #   ports: ["9000:9000", "9001:9001"]
-  #   volumes: [botchat_minio:/data]
+  #   volumes: [robochat_minio:/data]
 
 volumes:
-  botchat_pg:
-  botchat_redis:
-  # botchat_minio:
+  robochat_pg:
+  robochat_redis:
+  # robochat_minio:

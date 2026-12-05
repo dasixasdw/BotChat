@@ -19,7 +19,7 @@ describe('LoginPage', () => {
         <LoginPage />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('heading', { name: 'BotChat' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'RoboChat' })).toBeInTheDocument();
     expect(screen.getByText('用户名')).toBeInTheDocument();
     expect(screen.getByText('密码')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /登录/ })).toBeInTheDocument();

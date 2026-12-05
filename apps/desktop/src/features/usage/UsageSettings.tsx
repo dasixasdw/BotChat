@@ -1,4 +1,4 @@
-import type { UsageSummaryOut } from '@botchat/api-client';
+import type { UsageSummaryOut } from '@robochat/api-client';
 import { useEffect, useState } from 'react';
 
 import { apiClient } from '../auth/api';

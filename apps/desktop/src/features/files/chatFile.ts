@@ -1,5 +1,5 @@
-import type { DownloadedFile, FileUploadOut } from '@botchat/api-client';
-import { base64ToBytes, bytesToBase64, decryptFile, encryptFile, sha256Hex } from '@botchat/crypto';
+import type { DownloadedFile, FileUploadOut } from '@robochat/api-client';
+import { base64ToBytes, bytesToBase64, decryptFile, encryptFile, sha256Hex } from '@robochat/crypto';
 import type { ChatFileMeta } from '../chat/messages/types';
 
 import { apiClient } from '../auth/api';

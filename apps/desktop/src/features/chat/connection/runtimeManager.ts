@@ -8,8 +8,8 @@ import {
   type OutboxMessageInput,
   type SyncEngine,
   type SyncTransport,
-} from '@botchat/client-core';
-import type { AnyWSEvent, OutgoingEventInit } from '@botchat/ws-protocol';
+} from '@robochat/client-core';
+import type { AnyWSEvent, OutgoingEventInit } from '@robochat/ws-protocol';
 import { create } from 'zustand';
 
 import { getAccessToken } from '../../auth/store';

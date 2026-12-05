@@ -1,7 +1,7 @@
 import { getPlatform } from '../../shared/platform';
 
 /**
- * E2EE 身份结构（与 `@botchat/crypto` 的 `KemIdentity` 结构一致）。
+ * E2EE 身份结构（与 `@robochat/crypto` 的 `KemIdentity` 结构一致）。
  * 本地结构定义，避免直接依赖 crypto 包；后续 crypto 接入后可替换为导入类型。
  * 注意：secretKeys 是私钥，绝不能上传、不写入日志/控制台/测试报告。
  */

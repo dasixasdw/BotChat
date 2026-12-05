@@ -4,7 +4,7 @@ import type {
   SyncEngineSnapshot,
   SyncRunResult,
   SyncTransport,
-} from '@botchat/client-core';
+} from '@robochat/client-core';
 
 import type { ConversationSummary } from '../conversations/types';
 import type { MessagesByConversation } from '../messages/conversationMessages';

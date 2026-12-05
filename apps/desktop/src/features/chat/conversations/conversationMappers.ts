@@ -1,4 +1,4 @@
-import type { ConversationListOut, ConversationOut } from '@botchat/api-client';
+import type { ConversationListOut, ConversationOut } from '@robochat/api-client';
 
 import type { ConversationSummary } from './types';
 

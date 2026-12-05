@@ -1,4 +1,4 @@
-import { bytesToBase64Url } from '@botchat/crypto/bytes';
+import { bytesToBase64Url } from '@robochat/crypto/bytes';
 import { describe, expect, it } from 'vitest';
 
 import { buildFileAddress, isFileAddress, parseFileAddress } from './address';
@@ -20,7 +20,7 @@ describe('文件分享地址', () => {
       contentType: 'application/pdf',
     });
 
-    expect(address.startsWith(`botchat://file/${FILE_ID}?s=${SHARE}#`)).toBe(true);
+    expect(address.startsWith(`robochat://file/${FILE_ID}?s=${SHARE}#`)).toBe(true);
     // 密钥只出现在片段里（`#` 之后不会发送到服务端）
     expect(address.indexOf('#')).toBeLessThan(address.indexOf('k='));
 
@@ -49,15 +49,15 @@ describe('文件分享地址', () => {
   it('缺少密钥片段 / 文件名 / 合法 ID 时给出明确错误', () => {
     expect(() => parseFileAddress('')).toThrow('请先粘贴文件地址');
     expect(() => parseFileAddress('随便一段文字')).toThrow('地址格式不正确');
-    expect(() => parseFileAddress(`botchat://file/${FILE_ID}?s=${SHARE}`)).toThrow('缺少解密密钥');
+    expect(() => parseFileAddress(`robochat://file/${FILE_ID}?s=${SHARE}`)).toThrow('缺少解密密钥');
     expect(() =>
       parseFileAddress(
-        `botchat://file/not-a-uuid?x=1#k=${bytesToBase64Url(KEY)}&i=${bytesToBase64Url(IV)}&n=a`,
+        `robochat://file/not-a-uuid?x=1#k=${bytesToBase64Url(KEY)}&i=${bytesToBase64Url(IV)}&n=a`,
       ),
     ).toThrow('文件 ID');
     expect(() =>
       parseFileAddress(
-        `botchat://file/${FILE_ID}#k=${bytesToBase64Url(KEY)}&i=${bytesToBase64Url(IV)}`,
+        `robochat://file/${FILE_ID}#k=${bytesToBase64Url(KEY)}&i=${bytesToBase64Url(IV)}`,
       ),
     ).toThrow('缺少文件名');
   });
@@ -71,6 +71,6 @@ describe('文件分享地址', () => {
       name: 'a',
     });
     expect(isFileAddress(good)).toBe(true);
-    expect(isFileAddress('botchat://file/abc')).toBe(false);
+    expect(isFileAddress('robochat://file/abc')).toBe(false);
   });
 });

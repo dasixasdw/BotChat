@@ -1,4 +1,4 @@
-import { E2eeClient } from '@botchat/crypto';
+import { E2eeClient } from '@robochat/crypto';
 import { describe, expect, it } from 'vitest';
 
 import { initPolarLac, isPolarLacRegistered } from './algorithmInit';

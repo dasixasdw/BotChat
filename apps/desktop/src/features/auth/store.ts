@@ -1,4 +1,4 @@
-import type { TokenPair, UserOut } from '@botchat/api-client';
+import type { TokenPair, UserOut } from '@robochat/api-client';
 import { create } from 'zustand';
 
 import { getPlatform } from '../../shared/platform';

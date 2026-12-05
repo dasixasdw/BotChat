@@ -44,22 +44,22 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@botchat/api-client':
+      '@robochat/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@botchat/client-core':
+      '@robochat/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core
-      '@botchat/crypto':
+      '@robochat/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
-      '@botchat/shared':
+      '@robochat/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@botchat/ui':
+      '@robochat/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      '@botchat/ws-protocol':
+      '@robochat/ws-protocol':
         specifier: workspace:*
         version: link:../../packages/ws-protocol
       '@tanstack/react-query':
@@ -123,7 +123,7 @@ importers:
 
   packages/api-client:
     dependencies:
-      '@botchat/shared':
+      '@robochat/shared':
         specifier: workspace:*
         version: link:../shared
     devDependencies:
@@ -136,10 +136,10 @@ importers:
 
   packages/client-core:
     dependencies:
-      '@botchat/shared':
+      '@robochat/shared':
         specifier: workspace:*
         version: link:../shared
-      '@botchat/ws-protocol':
+      '@robochat/ws-protocol':
         specifier: workspace:*
         version: link:../ws-protocol
     devDependencies:

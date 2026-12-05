@@ -2582,7 +2582,7 @@
       "type": "object"
     }
   },
-  "$id": "https://botchat.local/contracts/ws-events.v1.json",
+  "$id": "https://robochat.local/contracts/ws-events.v1.json",
   "description": "v1 全量事件联合：契约导出与前端运行时校验的根模型。",
   "discriminator": {
     "mapping": {

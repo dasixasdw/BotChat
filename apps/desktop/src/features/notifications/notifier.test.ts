@@ -67,15 +67,15 @@ describe('通知偏好持久化', () => {
 describe('未读角标', () => {
   it('有未读时写入窗口标题，清零后还原', () => {
     setUnreadBadge(3);
-    expect(document.title).toBe('(3) BotChat');
+    expect(document.title).toBe('(3) RoboChat');
     setUnreadBadge(0);
-    expect(document.title).toBe('BotChat');
+    expect(document.title).toBe('RoboChat');
   });
 
   it('超过 99 显示 99+，非法值按 0 处理', () => {
     setUnreadBadge(120);
-    expect(document.title).toBe('(99+) BotChat');
+    expect(document.title).toBe('(99+) RoboChat');
     setUnreadBadge(Number.NaN);
-    expect(document.title).toBe('BotChat');
+    expect(document.title).toBe('RoboChat');
   });
 });

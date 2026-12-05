@@ -1,29 +1,29 @@
-# BotChat 服务端 systemd 单元（Linux 裸机 / 单机部署）
+# RoboChat 服务端 systemd 单元（Linux 裸机 / 单机部署）
 #
 # 安装（示例路径见 deploy/systemd/README.md）：
-#   sudo cp deploy/systemd/botchat-server.service /etc/systemd/system/
+#   sudo cp deploy/systemd/robochat-server.service /etc/systemd/system/
 #   sudo systemctl daemon-reload
-#   sudo systemctl enable --now botchat-server
+#   sudo systemctl enable --now robochat-server
 #
 # 约束：
 # - 只监听 127.0.0.1:8000，由前置 Caddy/Nginx 终止 TLS 并反代；
 # - 事件总线与 WebSocket 连接都在进程内，**只能单进程运行**（不要加 uvicorn --workers / systemd 多实例）。
 
 [Unit]
-Description=BotChat server (FastAPI + WebSocket)
-Documentation=https://github.com/dasixasdw/BotChat
+Description=RoboChat server (FastAPI + WebSocket)
+Documentation=https://github.com/dasixasdw/RoboChat
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=botchat
-Group=botchat
-WorkingDirectory=/opt/botchat/apps/server
-EnvironmentFile=/etc/botchat/server.env
+User=robochat
+Group=robochat
+WorkingDirectory=/opt/robochat/apps/server
+EnvironmentFile=/etc/robochat/server.env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/botchat/apps/server/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+ExecStart=/opt/robochat/apps/server/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=30
@@ -31,8 +31,8 @@ KillSignal=SIGTERM
 # 密文缓存文件默认 0600，仅服务用户可读
 UMask=0077
 
-# 数据目录：/var/lib/botchat（FILES_STORAGE_ROOT 指向这里）
-StateDirectory=botchat
+# 数据目录：/var/lib/robochat（FILES_STORAGE_ROOT 指向这里）
+StateDirectory=robochat
 StateDirectoryMode=0750
 
 # 安全加固
@@ -40,7 +40,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/botchat
+ReadWritePaths=/var/lib/robochat
 
 [Install]
 WantedBy=multi-user.target

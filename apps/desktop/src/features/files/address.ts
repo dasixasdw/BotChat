@@ -3,13 +3,13 @@
  *
  * 格式（密钥放在 URL 片段里，浏览器不会把 `#` 之后的内容发给服务端）：
  *
- *     botchat://file/<fileId>?s=<shareToken>#k=<b64url-key>&i=<b64url-iv>&n=<name>&t=<mime>
+ *     robochat://file/<fileId>?s=<shareToken>#k=<b64url-key>&i=<b64url-iv>&n=<name>&t=<mime>
  *
  * 也接受 HTTP 下载地址（`https://host/api/v1/files/<fileId>?s=...#k=...`），
  * 便于把服务端地址直接当分享链接用。
  */
 
-import { base64UrlToBytes, bytesToBase64Url } from '@botchat/crypto/bytes';
+import { base64UrlToBytes, bytesToBase64Url } from '@robochat/crypto/bytes';
 
 export interface FileAddress {
   fileId: string;
@@ -43,12 +43,12 @@ export function buildFileAddress(input: FileAddressInput): string {
     n: input.name,
   });
   if (input.contentType) fragment.set('t', input.contentType);
-  return `botchat://file/${input.fileId}?s=${encodeURIComponent(input.shareToken)}#${fragment.toString()}`;
+  return `robochat://file/${input.fileId}?s=${encodeURIComponent(input.shareToken)}#${fragment.toString()}`;
 }
 
 function extractFileId(url: URL): string | null {
   const segments = url.pathname.split('/').filter(Boolean);
-  if (url.protocol === 'botchat:') {
+  if (url.protocol === 'robochat:') {
     return segments[0] ?? null;
   }
   const filesIndex = segments.indexOf('files');
@@ -65,7 +65,7 @@ export function parseFileAddress(raw: string): FileAddress {
   try {
     url = new URL(trimmed);
   } catch {
-    throw new Error('地址格式不正确（应形如 botchat://file/…）');
+    throw new Error('地址格式不正确（应形如 robochat://file/…）');
   }
 
   const fileId = extractFileId(url);

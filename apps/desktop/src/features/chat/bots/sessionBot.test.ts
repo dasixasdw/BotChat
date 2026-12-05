@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MemberOut } from '@botchat/api-client';
+import type { MemberOut } from '@robochat/api-client';
 
 import { resolveBotMentions, sessionBotsFromMembers } from './sessionBot';
 

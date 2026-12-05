@@ -1,4 +1,4 @@
-"""生成 BotChat 占位图标（纯标准库，无需 Pillow）。
+"""生成 RoboChat 占位图标（纯标准库，无需 Pillow）。
 
 产物：apps/desktop/src-tauri/icons/{32x32.png,128x128.png,128x128@2x.png,icon.png,icon.ico}
 用途：Tauri 打包/窗口图标；正式品牌素材替换后重跑即可。

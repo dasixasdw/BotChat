@@ -1,7 +1,7 @@
 ﻿# 兼容 Windows PowerShell 5.1 / PowerShell 7
 <#
 .SYNOPSIS
-    零依赖启动 BotChat 服务端（SQLite + 自动建表，仅开发环境）
+    零依赖启动 RoboChat 服务端（SQLite + 自动建表，仅开发环境）
 
 .DESCRIPTION
     不需要 Docker / PostgreSQL / Redis：自动创建本地 SQLite 数据库并按 ORM 模型建表。
@@ -47,7 +47,7 @@ if (-not (Test-PortAvailable $Port)) {
         Write-Host ('    ' + $_.Line.Trim())
     }
     Write-Host '  解决方式:' -ForegroundColor Yellow
-    Write-Host "    1) 停止占用 $Port 的进程（很可能是另一个 BotChat 服务端实例；用任务管理器或 netstat -ano 查 PID）"
+    Write-Host "    1) 停止占用 $Port 的进程（很可能是另一个 RoboChat 服务端实例；用任务管理器或 netstat -ano 查 PID）"
     Write-Host "    2) 换端口启动：powershell -ExecutionPolicy Bypass -File scripts/dev-server-sqlite.ps1 -Port 8001"
     Write-Host '    3) 若确认没有进程占用（Hyper-V/WSL 保留端口导致 WinError 10013）：管理员执行 net stop winnat 后重试，成功后 net start winnat'
     exit 1
@@ -62,13 +62,13 @@ if (-not (Test-Path $venvPath)) {
 }
 
 # ---------------------------------------------------------------- 环境变量
-$dbPath = (Join-Path $serverDir 'botchat-dev.db') -replace '\\', '/'
+$dbPath = (Join-Path $serverDir 'robochat-dev.db') -replace '\\', '/'
 $env:DATABASE_URL = "sqlite+aiosqlite:///$dbPath"
 $env:AUTO_CREATE_TABLES = 'true'
 $env:REDIS_URL = 'disabled'
 
-Write-Step 'BotChat 服务端（零依赖 SQLite 模式）'
-if (Test-Path (Join-Path $serverDir 'botchat-dev.db')) {
+Write-Step 'RoboChat 服务端（零依赖 SQLite 模式）'
+if (Test-Path (Join-Path $serverDir 'robochat-dev.db')) {
     Write-Ok "数据库: $dbPath（复用已有数据；重置请停止后删除该文件）"
 } else {
     Write-Ok "数据库: $dbPath（首次启动将自动建表）"

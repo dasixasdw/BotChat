@@ -1,7 +1,7 @@
 ﻿# 兼容 Windows PowerShell 5.1 / PowerShell 7
 <#
 .SYNOPSIS
-    BotChat 启动问题诊断信息收集（给其他电脑排查“无法启动 / 只有管理员能启动”用）
+    RoboChat 启动问题诊断信息收集（给其他电脑排查“无法启动 / 只有管理员能启动”用）
 
 .DESCRIPTION
     收集系统环境、WebView2 Runtime、安装位置、启动日志、WebView2 数据目录权限、
@@ -20,7 +20,7 @@ Set-StrictMode -Off
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
     $desktop = [Environment]::GetFolderPath('Desktop')
-    $OutputPath = Join-Path $desktop 'BotChat-diagnostics.txt'
+    $OutputPath = Join-Path $desktop 'RoboChat-diagnostics.txt'
 }
 
 $report = New-Object System.Collections.Generic.List[string]
@@ -42,7 +42,7 @@ function Add-CommandOutput([string]$title, [scriptblock]$block) {
     }
 }
 
-Add-Line ('BotChat 启动诊断报告')
+Add-Line ('RoboChat 启动诊断报告')
 Add-Line ('生成时间: ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 Add-Line ('计算机: ' + $env:COMPUTERNAME + ' / 用户: ' + $env:USERDOMAIN + '\' + $env:USERNAME)
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -61,12 +61,12 @@ Add-Line ('LOCALAPPDATA: ' + $env:LOCALAPPDATA)
 Add-Line ('TEMP: ' + $env:TEMP)
 
 # ---------------------------------------------------------------- 2. 进程
-Add-Section '2. BotChat 相关进程'
-$procs = Get-Process | Where-Object { $_.ProcessName -match 'botchat' }
+Add-Section '2. RoboChat 相关进程'
+$procs = Get-Process | Where-Object { $_.ProcessName -match 'robochat' }
 if ($procs) {
     $procs | ForEach-Object { Add-Line ('PID=' + $_.Id + ' 名称=' + $_.ProcessName + ' 路径=' + $_.Path) }
 } else {
-    Add-Line '(没有 BotChat 进程在运行)'
+    Add-Line '(没有 RoboChat 进程在运行)'
 }
 
 # ---------------------------------------------------------------- 3. 安装位置
@@ -81,7 +81,7 @@ $shortcutDirs = @(
 $shortcuts = @()
 foreach ($dir in $shortcutDirs) {
     if (Test-Path $dir) {
-        $shortcuts += Get-ChildItem $dir -Recurse -Filter '*BotChat*.lnk' -ErrorAction SilentlyContinue
+        $shortcuts += Get-ChildItem $dir -Recurse -Filter '*RoboChat*.lnk' -ErrorAction SilentlyContinue
     }
 }
 if ($shortcuts) {
@@ -92,22 +92,22 @@ if ($shortcuts) {
         Add-Line ($lnk.FullName + ' -> ' + $target)
     }
 } else {
-    Add-Line '(未找到 BotChat 快捷方式)'
+    Add-Line '(未找到 RoboChat 快捷方式)'
 }
 Add-Line ''
 Add-Line '--- 可能的安装目录 ---'
 $candidateDirs = @(
-    (Join-Path $env:LOCALAPPDATA 'BotChat'),
-    (Join-Path $env:LOCALAPPDATA 'Programs\BotChat'),
-    (Join-Path $env:LOCALAPPDATA 'Programs\botchat'),
-    'C:\Program Files\BotChat',
-    'C:\Program Files (x86)\BotChat'
+    (Join-Path $env:LOCALAPPDATA 'RoboChat'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\RoboChat'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\robochat'),
+    'C:\Program Files\RoboChat',
+    'C:\Program Files (x86)\RoboChat'
 )
 foreach ($dir in $candidateDirs) {
     if (Test-Path $dir) { Add-Line ('存在: ' + $dir) }
 }
-Get-ChildItem (Join-Path $env:USERPROFILE 'Desktop') -Filter 'botchat*.exe' -ErrorAction SilentlyContinue | ForEach-Object { Add-Line ('桌面便携版: ' + $_.FullName) }
-Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'BotChat*' -ErrorAction SilentlyContinue | ForEach-Object { Add-Line ('下载目录: ' + $_.FullName) }
+Get-ChildItem (Join-Path $env:USERPROFILE 'Desktop') -Filter 'robochat*.exe' -ErrorAction SilentlyContinue | ForEach-Object { Add-Line ('桌面便携版: ' + $_.FullName) }
+Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'RoboChat*' -ErrorAction SilentlyContinue | ForEach-Object { Add-Line ('下载目录: ' + $_.FullName) }
 
 Add-Line ''
 Add-Line '--- 卸载注册项 ---'
@@ -118,7 +118,7 @@ $uninstallRoots = @(
 )
 foreach ($root in $uninstallRoots) {
     Get-ItemProperty $root -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -match 'BotChat' } |
+        Where-Object { $_.DisplayName -match 'RoboChat' } |
         ForEach-Object {
             Add-Line ('DisplayName=' + $_.DisplayName + ' Version=' + $_.DisplayVersion + ' Publisher=' + $_.Publisher)
             Add-Line ('   InstallLocation=' + $_.InstallLocation + ' UninstallString=' + $_.UninstallString)
@@ -158,14 +158,14 @@ foreach ($dir in $webviewDirs) {
     }
 }
 if (-not $webviewFound -and -not $webviewExeFound) {
-    Add-Line '!! 未检测到 WebView2 Runtime（BotChat 依赖它，安装器应自动安装；离线环境需手动安装 Evergreen Runtime）'
+    Add-Line '!! 未检测到 WebView2 Runtime（RoboChat 依赖它，安装器应自动安装；离线环境需手动安装 Evergreen Runtime）'
 }
 
 # ---------------------------------------------------------------- 5. 启动日志
-Add-Section '5. BotChat 启动日志'
+Add-Section '5. RoboChat 启动日志'
 $logPaths = @(
-    (Join-Path $env:LOCALAPPDATA 'BotChat\startup-error.log'),
-    (Join-Path $env:TEMP 'BotChat\startup-error.log')
+    (Join-Path $env:LOCALAPPDATA 'RoboChat\startup-error.log'),
+    (Join-Path $env:TEMP 'RoboChat\startup-error.log')
 )
 $logFound = $false
 foreach ($logPath in $logPaths) {
@@ -180,7 +180,7 @@ if (-not $logFound) { Add-Line '(未找到启动日志；可能是从未启动�
 
 # ---------------------------------------------------------------- 6. WebView2 数据目录
 Add-Section '6. WebView2 用户数据目录（权限问题的关键）'
-$dataDir = Join-Path $env:LOCALAPPDATA 'com.botchat.desktop'
+$dataDir = Join-Path $env:LOCALAPPDATA 'com.robochat.desktop'
 if (Test-Path $dataDir) {
     Add-Line ('目录: ' + $dataDir)
     $acl = Get-Acl $dataDir
@@ -206,7 +206,7 @@ foreach ($lnk in $shortcuts) {
     } catch { }
 }
 foreach ($dir in $candidateDirs) {
-    $exe = Join-Path $dir 'botchat-desktop.exe'
+    $exe = Join-Path $dir 'robochat-desktop.exe'
     if (Test-Path $exe) { $exePaths += $exe }
 }
 $exePaths = $exePaths | Select-Object -Unique
@@ -218,7 +218,7 @@ if ($exePaths) {
         Add-Line ('  文件属性: ' + ((Get-Item $exe).Attributes))
     }
 } else {
-    Add-Line '(未定位到 botchat-desktop.exe)'
+    Add-Line '(未定位到 robochat-desktop.exe)'
 }
 
 # ---------------------------------------------------------------- 8. 安全策略
@@ -228,7 +228,7 @@ Add-Line ('SmartScreen 启用: ' + (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\W
 $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue
 if ($mp) {
     Add-Line ('Defender 实时保护: ' + $mp.RealTimeProtectionEnabled + ' / 引擎: ' + $mp.AMEngineVersion)
-    Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { $_.Resources -match 'botchat' } | Select-Object -First 5 | ForEach-Object {
+    Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { $_.Resources -match 'robochat' } | Select-Object -First 5 | ForEach-Object {
         Add-Line ('Defender 检测: ' + $_.ThreatID + ' ' + ($_.Resources -join ','))
     }
 }
@@ -238,10 +238,10 @@ $ciPolicies = Get-ChildItem 'C:\Windows\System32\CodeIntegrity\CiPolicies\Active
 if ($ciPolicies) { $ciPolicies | ForEach-Object { Add-Line ('WDAC 策略: ' + $_.Name) } } else { Add-Line '(无活动 WDAC 策略文件)' }
 
 # ---------------------------------------------------------------- 9. 事件日志
-Add-Section '9. CodeIntegrity / AppLocker 事件（最近，含 botchat）'
+Add-Section '9. CodeIntegrity / AppLocker 事件（最近，含 robochat）'
 Add-CommandOutput 'CodeIntegrity 事件' {
     Get-WinEvent -LogName 'Microsoft-Windows-CodeIntegrity/Operational' -MaxEvents 200 -ErrorAction SilentlyContinue |
-        Where-Object { $_.Message -match 'botchat' } |
+        Where-Object { $_.Message -match 'robochat' } |
         Select-Object -First 10 |
         ForEach-Object { $_.TimeCreated.ToString('yyyy-MM-dd HH:mm:ss') + ' Id=' + $_.Id + ' ' + $_.Message }
 }

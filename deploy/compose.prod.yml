@@ -1,4 +1,4 @@
-# 生产单机编排：Postgres + Redis + BotChat 服务端
+# 生产单机编排：Postgres + Redis + RoboChat 服务端
 #
 # 使用（Linux）：
 #   cp deploy/.env.prod.example deploy/.env.prod    # 编辑密码/密钥
@@ -10,22 +10,22 @@
 #   curl http://127.0.0.1:8000/healthz
 #
 # 公网部署请在前面加 TLS 反代（Caddy/Nginx），并把桌面端构建期的 VITE_API_BASE_URL 指向 https 地址。
-# 文件密文缓存在具名卷 botchat_files_prod（容器内 /data/storage），重建容器不会丢。
+# 文件密文缓存在具名卷 robochat_files_prod（容器内 /data/storage），重建容器不会丢。
 
-name: botchat-prod
+name: robochat-prod
 
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: botchat
+      POSTGRES_USER: robochat
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 deploy/.env.prod 中设置 POSTGRES_PASSWORD}
-      POSTGRES_DB: botchat
+      POSTGRES_DB: robochat
     volumes:
-      - botchat_pg_prod:/var/lib/postgresql/data
+      - robochat_pg_prod:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U botchat -d botchat"]
+      test: ["CMD-SHELL", "pg_isready -U robochat -d robochat"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -35,7 +35,7 @@ services:
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - botchat_redis_prod:/data
+      - robochat_redis_prod:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -44,7 +44,7 @@ services:
 
   server:
     # 流水线部署使用预构建镜像；本地仍可 `up -d --build` 现场构建
-    image: ${BOTCHAT_SERVER_IMAGE:-botchat-server:latest}
+    image: ${ROBOCHAT_SERVER_IMAGE:-robochat-server:latest}
     build:
       context: ..
       dockerfile: deploy/Dockerfile.server
@@ -59,7 +59,7 @@ services:
         condition: service_healthy
     environment:
       ENVIRONMENT: prod
-      DATABASE_URL: postgresql+asyncpg://botchat:${POSTGRES_PASSWORD}@postgres:5432/botchat
+      DATABASE_URL: postgresql+asyncpg://robochat:${POSTGRES_PASSWORD}@postgres:5432/robochat
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?请在 deploy/.env.prod 中设置 JWT_SECRET（至少 32 位）}
       # 生产强制：加密 AI run 输入与用户 SK 的独立密钥（不复用 JWT_SECRET）
@@ -89,7 +89,7 @@ services:
       FILES_CLEANUP_INTERVAL_SECONDS: ${FILES_CLEANUP_INTERVAL_SECONDS:-3600}
       FILES_CLEANUP_BATCH_SIZE: ${FILES_CLEANUP_BATCH_SIZE:-200}
     volumes:
-      - botchat_files_prod:/data
+      - robochat_files_prod:/data
     ports:
       - "${BIND_ADDR:-127.0.0.1}:8000:8000"
     healthcheck:
@@ -100,6 +100,6 @@ services:
       start_period: 15s
 
 volumes:
-  botchat_pg_prod:
-  botchat_redis_prod:
-  botchat_files_prod:
+  robochat_pg_prod:
+  robochat_redis_prod:
+  robochat_files_prod:

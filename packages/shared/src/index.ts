@@ -1,6 +1,6 @@
-/** BotChat 跨端共享常量、错误模型与纯工具（无运行时依赖）。 */
+/** RoboChat 跨端共享常量、错误模型与纯工具（无运行时依赖）。 */
 
-export const APP_NAME = 'BotChat';
+export const APP_NAME = 'RoboChat';
 export const APP_VERSION = '0.1.0';
 export const API_PREFIX = '/api/v1';
 export const WS_PROTOCOL_VERSION = 1;

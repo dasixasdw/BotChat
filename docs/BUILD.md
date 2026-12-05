@@ -11,11 +11,11 @@
 | --- | --- | --- |
 | Windows 安装包（推荐） | `apps/desktop/src-tauri/target/release/bundle/nsis/*.exe` | NSIS 安装器，双击安装 |
 | Windows 安装包（MSI） | `apps/desktop/src-tauri/target/release/bundle/msi/*.msi` | 适合企业分发/静默安装 |
-| 免安装可执行文件 | `apps/desktop/src-tauri/target/release/botchat-desktop.exe` | 直接运行（仍需 WebView2） |
+| 免安装可执行文件 | `apps/desktop/src-tauri/target/release/robochat-desktop.exe` | 直接运行（仍需 WebView2） |
 | 前端静态资源 | `apps/desktop/dist/` | 调试/排查用 |
 | 服务端（源码运行） | `apps/server/` | `uv run uvicorn ...` |
-| 服务端（Docker 镜像） | `docker build -f deploy/Dockerfile.server -t botchat-server .` | 部署到服务器 |
-| 服务端（离线镜像包） | `docker save botchat-server \| gzip > botchat-server.tar.gz` | 内网传输 |
+| 服务端（Docker 镜像） | `docker build -f deploy/Dockerfile.server -t robochat-server .` | 部署到服务器 |
+| 服务端（离线镜像包） | `docker save robochat-server \| gzip > robochat-server.tar.gz` | 内网传输 |
 
 > ⚠️ 桌面端是「客户端」，需要能连上服务端才能登录聊天。本地体验时服务端跑在同一台机器即可
 > （默认地址 `http://127.0.0.1:8000`）；给他人使用需把服务端部署到可访问的地址，并在构建时注入地址（见 §4）。
@@ -23,10 +23,10 @@
 **构建状态**：Windows + MSVC 工具链可正常产出已签名 NSIS 安装包；安装包内置 WebView2 引导。
 首次构建需编译 Rust 依赖（约 3–10 分钟，视机器与缓存而定）。
 
-- 产物（示例）：`BotChat_x.y.z_x64-setup.exe`（约 3.6 MB，含 WebView2 引导）、`botchat-desktop.exe`（约 8.6 MB）
-- 签名验证：`Get-AuthenticodeSignature` → `Status = Valid`（自签名示例发布者为 `CN=BotChat Dev, O=BotChat`）
+- 产物（示例）：`RoboChat_x.y.z_x64-setup.exe`（约 3.6 MB，含 WebView2 引导）、`robochat-desktop.exe`（约 8.6 MB）
+- 签名验证：`Get-AuthenticodeSignature` → `Status = Valid`（自签名示例发布者为 `CN=RoboChat Dev, O=RoboChat`）
 - 构建产物不入库；CI 通过 Artifacts 分发（见 §2）。
-- 版本演进：单实例保护、启动失败日志（`%LOCALAPPDATA%\BotChat\startup-error.log`）、`--reset-webview-data` 修复参数、
+- 版本演进：单实例保护、启动失败日志（`%LOCALAPPDATA%\RoboChat\startup-error.log`）、`--reset-webview-data` 修复参数、
   代码签名流水线、安装器前置处理（WebView2 自动安装、关闭运行中实例、中文界面）、
   v0.1.5 起管理员权限启动时自动修复 WebView2 数据目录权限（避免"只有管理员能启动"循环）。
 
@@ -36,9 +36,9 @@
 
 | 文件 | 安装方式 | 是否需要管理员 | 说明 |
 | --- | --- | --- | --- |
-| `BotChat_x.y.z_x64-setup.exe`（NSIS） | 双击安装到当前用户 | ❌ 不需要 | 推荐；安装到 `%LOCALAPPDATA%\BotChat` |
-| `BotChat_x.y.z_x64_en-US.msi`（MSI） | 双击安装（机器级） | ✅ 需要（UAC） | 适合企业分发/静默安装 |
-| `botchat-desktop.exe`（便携） | 直接运行 | ❌ 不需要 | 免安装，适合快速验证 |
+| `RoboChat_x.y.z_x64-setup.exe`（NSIS） | 双击安装到当前用户 | ❌ 不需要 | 推荐；安装到 `%LOCALAPPDATA%\RoboChat` |
+| `RoboChat_x.y.z_x64_en-US.msi`（MSI） | 双击安装（机器级） | ✅ 需要（UAC） | 适合企业分发/静默安装 |
+| `robochat-desktop.exe`（便携） | 直接运行 | ❌ 不需要 | 免安装，适合快速验证 |
 
 **关于"风险预警"（未签名）**：自构建产物没有代码签名证书，Windows 会显示
 "Windows 已保护你的电脑 / 未知发布者"。这是未签名程序的标准提示，不代表程序有病毒：
@@ -48,20 +48,20 @@
 - 正式对外分发：必须做**代码签名**（OV/EV 证书，或 Azure Trusted Signing），否则每位用户都会看到警告；
 - 从浏览器/聊天工具下载得到的分发文件会带"网络来源标记（MOTW）"，SmartScreen 提示更严格；本地构建产物一般不带。
 
-**启动失败排查**：v0.1.1 起启动失败会弹窗并写日志 `%LOCALAPPDATA%\BotChat\startup-error.log`。
+**启动失败排查**：v0.1.1 起启动失败会弹窗并写日志 `%LOCALAPPDATA%\RoboChat\startup-error.log`。
 常见原因与处理：
 
 1. 已有实例在运行（安装版 + 便携版同时开）→ 只保留一个，或结束残留进程；
-2. 上次异常退出残留 `msedgewebview2` → 任务管理器结束 `BotChat` / `msedgewebview2` 后重试；
+2. 上次异常退出残留 `msedgewebview2` → 任务管理器结束 `RoboChat` / `msedgewebview2` 后重试；
 3. **数据目录被高权限进程创建/占用（"只有管理员能启动"的典型原因）** → 管理员执行一次
    `scripts/fix-webview-permission.ps1`，之后**普通双击**启动；或执行
-   `botchat-desktop.exe --reset-webview-data` 重置（普通权限即可，但需要目录归当前用户所有）；
+   `robochat-desktop.exe --reset-webview-data` 重置（普通权限即可，但需要目录归当前用户所有）；
 4. WebView2 Runtime 异常 → 在"应用和功能"中修复/重装 Microsoft Edge WebView2 Runtime。
 
 > **为什么"曾用管理员启动过"会坏**：WebView2 的用户数据目录随第一次启动创建，若第一次是管理员，
 > 目录/锁文件归管理员所有；普通权限进程无法安全使用同一目录，WebView2 返回 `0x800700AA`（资源在使用中）
 > 或 `拒绝访问 (os error 5)`。再次用管理员启动又复用/重建该目录，所以看起来"只有管理员能启动"。
-> 修复 = 删除该目录 + 普通权限首次启动重建。**日常不要用管理员运行 BotChat。**
+> 修复 = 删除该目录 + 普通权限首次启动重建。**日常不要用管理员运行 RoboChat。**
 
 ---
 
@@ -92,7 +92,7 @@ pnpm verify:signatures
 - 本地：导入 `Cert:\CurrentUser\My`，再用 `-Sign -CertThumbprint <SHA1>` 构建；
 - CI：在 GitHub Secrets 配置
   `WINDOWS_CERT_PFX_BASE64`（pfx 的 base64）与 `WINDOWS_CERT_PFX_PASSWORD`，
-  `release.yml` 会自动导入并签名；建议同时配置 `BOTCHAT_TIMESTAMP_URL`（如 `http://timestamp.digicert.com`）做时间戳；
+  `release.yml` 会自动导入并签名；建议同时配置 `ROBOCHAT_TIMESTAMP_URL`（如 `http://timestamp.digicert.com`）做时间戳；
 - **EV 证书 / Azure Trusted Signing** 才能较快建立 SmartScreen 信誉（OV 需要时间积累）。
 
 **C. 手动补签/验证**
@@ -103,7 +103,7 @@ powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -VerifyOnly
 # 手动签名（证书在 CurrentUser\My）
 powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -Thumbprint <SHA1>
 # PFX 文件签名
-powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -PfxPath .cache/signing/botchat-dev.pfx -PfxPassword <密码>
+powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -PfxPath .cache/signing/robochat-dev.pfx -PfxPassword <密码>
 ```
 
 > 本地构建 MSI 若报 WiX/ICE 错误（Windows Installer 服务受限），可只用 NSIS：`-Bundles nsis`；
@@ -114,12 +114,12 @@ powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -PfxPath .cach
 | 前置项 | 处理方式 | 用户需要做什么 |
 | --- | --- | --- |
 | WebView2 Runtime | 安装器内置 bootstrapper，缺失时自动下载安装（静默） | 无需手动安装（离线环境可用 `offlineInstaller` 模式） |
-| 旧版本/运行中实例 | 安装/卸载前自动 `taskkill` BotChat/msedgewebview2 | 无需手动关闭 |
+| 旧版本/运行中实例 | 安装/卸载前自动 `taskkill` RoboChat/msedgewebview2 | 无需手动关闭 |
 | 管理员权限 | NSIS 当前用户安装（`installMode: currentUser`） | **不需要管理员**（MSI 需要） |
 | VC++ 运行库 | Rust 静态链接 CRT（`bundleVCRuntime: false`） | 无需安装 VC++ Redistributable |
 | 安装语言 | 中文/英文（跟随系统） | 无 |
 | 用户数据 | 卸载默认保留 `%LOCALAPPDATA%` 数据 | 彻底清理需手动删除 |
-| 启动失败恢复 | `botchat-desktop.exe --reset-webview-data`；v0.1.5+ 管理员启动时自动修复数据目录权限 | 仅异常时需要 |
+| 启动失败恢复 | `robochat-desktop.exe --reset-webview-data`；v0.1.5+ 管理员启动时自动修复数据目录权限 | 仅异常时需要 |
 
 相关文件：`apps/desktop/src-tauri/windows/installer-hooks.nsh`（NSIS 钩子）、
 `apps/desktop/src-tauri/tauri.conf.json`（`webviewInstallMode` / `nsis.installerHooks` / `languages`）。
@@ -162,7 +162,7 @@ rustup component list --installed --toolchain stable-x86_64-pc-windows-msvc
 powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 ```
 
-脚本会：预检环境 → `pnpm install` → `pnpm --filter @botchat/desktop tauri build` → 打印安装包路径。
+脚本会：预检环境 → `pnpm install` → `pnpm --filter @robochat/desktop tauri build` → 打印安装包路径。
 
 > 命令基于 Windows 自带 PowerShell 5.1；若已安装 PowerShell 7，可把 `powershell -ExecutionPolicy Bypass -File` 简写为 `pwsh`。
 
@@ -209,7 +209,7 @@ dir apps\desktop\src-tauri\target\release\bundle
 
 ```powershell
 # 方式 1：开发模式（SQLite 零依赖，适合本地体验）
-$env:DATABASE_URL="sqlite+aiosqlite:///./botchat-dev.db"
+$env:DATABASE_URL="sqlite+aiosqlite:///./robochat-dev.db"
 $env:AUTO_CREATE_TABLES="true"
 pnpm dev:server
 
@@ -232,17 +232,17 @@ pnpm dev:server
 2. 打 tag 并推送：
 
 ```powershell
-git tag v0.1.5
-git push origin v0.1.5
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 3. `.github/workflows/release.yml` 自动执行：
 
    - **Desktop（Windows）**：构建 MSI + NSIS 安装包，生成 `checksums.txt`；便携 exe 不再由 CI 发布，可本地 `pnpm build:desktop` 生成。
-   - **Server（Docker）**：构建服务端镜像并导出离线包 `botchat-server-image.tar.gz`（附 sha256）；
+   - **Server（Docker）**：构建服务端镜像并导出离线包 `robochat-server-image.tar.gz`（附 sha256）；
    - **Publish**：汇总产物，自动创建 **draft Release**（含 Release Notes），人工检查后点击 **Publish release** 即可对外发布。
 
-4. 在 **Releases** 页面查看 `BotChat v0.1.5`；draft 状态下仅维护者可见，确认无误后再发布。
+4. 在 **Releases** 页面查看 `RoboChat v1.0.0`；draft 状态下仅维护者可见，确认无误后再发布。
 
 > 代码签名可选：在仓库 Secrets 配置 `WINDOWS_CERT_PFX_BASE64` + `WINDOWS_CERT_PFX_PASSWORD`，
 > release 工作流会自动导入证书并签名（细节见 §0.2）；未配置则构建未签名版本。
@@ -252,20 +252,20 @@ git push origin v0.1.5
 **Actions → Release → Run workflow**：
 
 - `tag` 留空：仅构建并上传 workflow **Artifacts**，不创建 Release；
-- 填 `v0.1.5`：使用该 tag 的代码构建，并创建 draft Release。
+- 填 `v1.0.0`：使用该 tag 的代码构建，并创建 draft Release。
 
 ### 2.3 产物清单
 
 | 产物 | 来源 | 说明 |
 | --- | --- | --- |
-| `BotChat_x.y.z_x64-setup.exe` | desktop-windows | NSIS 安装包（当前用户安装，免管理员） |
-| `BotChat_x.y.z_x64_en-US.msi` | desktop-windows | MSI 安装包（机器级安装，需 UAC） |
+| `RoboChat_x.y.z_x64-setup.exe` | desktop-windows | NSIS 安装包（当前用户安装，免管理员） |
+| `RoboChat_x.y.z_x64_en-US.msi` | desktop-windows | MSI 安装包（机器级安装，需 UAC） |
 | `checksums.txt` | desktop-windows | 上述安装包的 SHA256 |
 | （无便携 exe） | — | CI/Release 不再自动产出便携 exe；需要时本地 `pnpm build:desktop` 构建 |
-| `botchat-server-image.tar.gz` + `.sha256` | server-image | `docker load` 后即可运行的服务端镜像 |
-| `botchat-server.exe` + `.sha256` | server-portable | Windows 便携服务端（内置 SQLite 零依赖模式） |
+| `robochat-server-image.tar.gz` + `.sha256` | server-image | `docker load` 后即可运行的服务端镜像 |
+| `robochat-server.exe` + `.sha256` | server-portable | Windows 便携服务端（内置 SQLite 零依赖模式） |
 
-工作流同时保留 Actions **Artifacts**（`botchat-desktop-windows` / `botchat-server-image` / `botchat-server-portable`），
+工作流同时保留 Actions **Artifacts**（`robochat-desktop-windows` / `robochat-server-image` / `robochat-server-portable`），
 便于不发布 Release 时临时下载。
 
 ### 2.4 客户端连接远程服务端（构建期配置）
@@ -300,10 +300,10 @@ Linux / macOS（bash）：
 
 ```bash
 uv sync --directory apps/server
-export DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/botchat"
+export DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/robochat"
 export JWT_SECRET="<至少 32 位随机字符串>"
 export REDIS_URL="redis://host:6379/0"        # 可留空 = 单实例降级
-export FILES_STORAGE_ROOT="/var/lib/botchat/storage"   # 必须是可写目录
+export FILES_STORAGE_ROOT="/var/lib/robochat/storage"   # 必须是可写目录
 uv run --directory apps/server alembic upgrade head
 uv run --directory apps/server uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
@@ -312,7 +312,7 @@ Windows（PowerShell）：
 
 ```powershell
 uv sync --directory apps/server
-$env:DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/botchat"
+$env:DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/robochat"
 $env:JWT_SECRET="<至少 32 位随机字符串>"
 $env:REDIS_URL="redis://host:6379/0"     # 可留空 = 单实例降级
 uv run --directory apps/server alembic upgrade head
@@ -328,13 +328,13 @@ Windows 的 `pnpm dev:server:sqlite`），自动使用 SQLite + 自动建表，�
 ### 3.2 Docker 镜像
 
 ```bash
-docker build -f deploy/Dockerfile.server -t botchat-server:1.0.0 .
+docker build -f deploy/Dockerfile.server -t robochat-server:1.0.0 .
 docker run --rm -p 8000:8000 \
-  -v botchat_files:/data \
-  -e DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/botchat" \
+  -v robochat_files:/data \
+  -e DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/robochat" \
   -e JWT_SECRET="<至少 32 位随机字符串>" \
   -e REDIS_URL="redis://host:6379/0" \
-  botchat-server:1.0.0
+  robochat-server:1.0.0
 ```
 
 - 镜像以非 root（uid/gid `10001`）运行；`/data` 是密文缓存目录（`FILES_STORAGE_ROOT=/data/storage`），
@@ -342,7 +342,7 @@ docker run --rm -p 8000:8000 \
 - 首次连新库需要执行迁移（在容器内或本地用同一 `DATABASE_URL`）：
 
 ```bash
-docker run --rm -e DATABASE_URL="..." botchat-server:1.0.0 alembic upgrade head
+docker run --rm -e DATABASE_URL="..." robochat-server:1.0.0 alembic upgrade head
 # 或运行容器时加 -e AUTO_MIGRATE=true，让入口脚本启动前自动迁移
 ```
 
@@ -357,7 +357,7 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod up -d --bu
 docker compose -f deploy/compose.prod.yml exec server alembic upgrade head
 ```
 
-访问 `http://<服务器IP>:8000/healthz` 验证。文件密文保存在具名卷 `botchat_files_prod`（容器内 `/data/storage`），
+访问 `http://<服务器IP>:8000/healthz` 验证。文件密文保存在具名卷 `robochat_files_prod`（容器内 `/data/storage`），
 `docker compose down` 不会删除；如用 bind mount，需要让 uid `10001` 有写权限（`sudo chown -R 10001:10001 <dir>`）。
 
 **公网部署**：不要把 8000 端口直接暴露到公网；建议在前面加 TLS 反代（Caddy / Nginx），只开放 443，
@@ -381,16 +381,16 @@ Nginx 需要为 `/ws` 单独配置 `proxy_http_version 1.1` 与 `Upgrade`/`Conne
 
 适合本机/内网小规模体验，**不需要安装 Python 或 Docker**：
 
-1. 从 Releases 下载 `botchat-server.exe`，或本地构建：
+1. 从 Releases 下载 `robochat-server.exe`，或本地构建：
    `powershell -ExecutionPolicy Bypass -File scripts/build-server-portable.ps1`；
 2. 放到任意目录，直接运行：
 
 ```powershell
-.\botchat-server.exe
-# 默认 http://127.0.0.1:8000，数据在 exe 同目录 botchat-server.db（首次自动建表）
+.\robochat-server.exe
+# 默认 http://127.0.0.1:8000，数据在 exe 同目录 robochat-server.db（首次自动建表）
 
 # 自定义监听地址/端口/数据库位置
-.\botchat-server.exe --host 0.0.0.0 --port 8000 --db D:\data\botchat.db
+.\robochat-server.exe --host 0.0.0.0 --port 8000 --db D:\data\robochat.db
 ```
 
 3. 也可用环境变量覆盖配置（`DATABASE_URL` / `JWT_SECRET` / `REDIS_URL` 等，同服务端配置）。
@@ -403,17 +403,17 @@ Nginx 需要为 `/ws` 单独配置 `proxy_http_version 1.1` 与 `Upgrade`/`Conne
 仓库提供 `deploy/systemd/` 下的 systemd 单元与 env 模板，完整步骤见
 [`deploy/systemd/README.md`](../deploy/systemd/README.md)。要点：
 
-- 专用系统用户 `botchat`，代码放 `/opt/botchat`；数据目录由 systemd
-  `StateDirectory=botchat` 提供（`/var/lib/botchat`，自动授权）；
+- 专用系统用户 `robochat`，代码放 `/opt/robochat`；数据目录由 systemd
+  `StateDirectory=robochat` 提供（`/var/lib/robochat`，自动授权）；
 - 只监听 `127.0.0.1:8000`，由前置 Caddy/Nginx 终止 TLS 并反代；
-- `FILES_STORAGE_ROOT=/var/lib/botchat/storage`，密文缓存随数据目录持久化；
+- `FILES_STORAGE_ROOT=/var/lib/robochat/storage`，密文缓存随数据目录持久化；
 - **单进程运行**：事件总线与 WebSocket 连接都在进程内，不要配置 systemd 多实例或 `uvicorn --workers`。
 
 ```bash
-sudo cp deploy/systemd/botchat-server.service /etc/systemd/system/
-sudo install -m 0600 deploy/systemd/server.env.example /etc/botchat/server.env
+sudo cp deploy/systemd/robochat-server.service /etc/systemd/system/
+sudo install -m 0600 deploy/systemd/server.env.example /etc/robochat/server.env
 sudo systemctl daemon-reload
-sudo systemctl enable --now botchat-server
+sudo systemctl enable --now robochat-server
 ```
 
 ---
@@ -465,11 +465,11 @@ powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1
 | SmartScreen 提示"Windows 已保护你的电脑/未知发布者" | 程序未做代码签名 | 点"更多信息 → 仍要运行"；正式分发需购买代码签名证书 |
 | 被 Defender 隔离/报毒（未签名 Rust 二进制常见误报） | 无签名 + 信誉不足 | 从保护历史恢复 + 对该构建目录加排除；长期方案同上（签名） |
 | 双击 exe/安装包弹 UAC"是否允许更改" | MSI 是机器级安装；NSIS 便携版不应弹 | 改用 NSIS setup.exe 或便携 exe（均不需要管理员） |
-| 双击没反应/闪退 | v0.1.1 前无提示；旧版会因 WebView2 数据目录被占用静默崩溃 | 升级 v0.1.1+，看弹窗与 `%LOCALAPPDATA%\BotChat\startup-error.log`；结束残留 BotChat/msedgewebview2 进程 |
-| 提示"BotChat 已经在运行"但看不到窗口 | 上个实例残留或窗口卡住 | 任务管理器结束 BotChat 进程后重开 |
-| **只有管理员身份才能启动**（普通双击失败） | 曾用管理员启动（如 MSI 安装完成后勾选"运行"、右键"以管理员身份运行"）导致 WebView2 数据目录归管理员所有 | v0.1.5+ 自动修复：以管理员启动一次会重置目录权限，之后**普通双击**即可；旧版用管理员执行 `scripts/fix-webview-permission.ps1`，或删除 `%LOCALAPPDATA%\com.botchat.desktop` 后普通启动。**以后不要用管理员运行** |
-| 在其他电脑上无法启动，不知道原因 | 环境差异（WebView2 缺失、数据目录权限、SmartScreen/安全策略等） | 在目标电脑用**普通权限**运行：`powershell -ExecutionPolicy Bypass -File scripts/collect-startup-diagnostics.ps1`，把桌面生成的 `BotChat-diagnostics.txt` 反馈 |
-| 报 `0x800700AA 请求的资源在使用中` | 另一个实例/残留 WebView2 占用同一数据目录 | 结束 BotChat/msedgewebview2 进程；确保只运行一个实例；必要时 `--reset-webview-data` |
+| 双击没反应/闪退 | v0.1.1 前无提示；旧版会因 WebView2 数据目录被占用静默崩溃 | 升级 v0.1.1+，看弹窗与 `%LOCALAPPDATA%\RoboChat\startup-error.log`；结束残留 RoboChat/msedgewebview2 进程 |
+| 提示"RoboChat 已经在运行"但看不到窗口 | 上个实例残留或窗口卡住 | 任务管理器结束 RoboChat 进程后重开 |
+| **只有管理员身份才能启动**（普通双击失败） | 曾用管理员启动（如 MSI 安装完成后勾选"运行"、右键"以管理员身份运行"）导致 WebView2 数据目录归管理员所有 | v0.1.5+ 自动修复：以管理员启动一次会重置目录权限，之后**普通双击**即可；旧版用管理员执行 `scripts/fix-webview-permission.ps1`，或删除 `%LOCALAPPDATA%\com.robochat.desktop` 后普通启动。**以后不要用管理员运行** |
+| 在其他电脑上无法启动，不知道原因 | 环境差异（WebView2 缺失、数据目录权限、SmartScreen/安全策略等） | 在目标电脑用**普通权限**运行：`powershell -ExecutionPolicy Bypass -File scripts/collect-startup-diagnostics.ps1`，把桌面生成的 `RoboChat-diagnostics.txt` 反馈 |
+| 报 `0x800700AA 请求的资源在使用中` | 另一个实例/残留 WebView2 占用同一数据目录 | 结束 RoboChat/msedgewebview2 进程；确保只运行一个实例；必要时 `--reset-webview-data` |
 | 报 `拒绝访问 (os error 5)`（启动时） | WebView2 数据目录不可写（权限/系统策略） | 管理员执行修复脚本重置目录并交还当前用户；不要用管理员运行应用 |
 | `rustc ... is not applicable to the 'stable-...-msvc' toolchain` | MSVC 工具链组件缺失/损坏 | `rustup toolchain uninstall stable-x86_64-pc-windows-msvc` 后按 §1.1 重装 |
 | `link.exe` 报错 / 链接到 GNU 库 | PATH 中 MSYS2 的 `link.exe` 抢占 MSVC | 用 **Visual Studio Developer PowerShell** 构建，或把 MSVC 工具链放 PATH 前面 |

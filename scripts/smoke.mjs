@@ -12,7 +12,7 @@
  *   SMOKE_BASE_URL=http://127.0.0.1:8000 node scripts/smoke.mjs
  *
  * 零依赖本地体验（无需 Docker）：
- *   $env:DATABASE_URL="sqlite+aiosqlite:///./botchat-dev.db"; $env:AUTO_CREATE_TABLES="true"; $env:REDIS_URL=""
+ *   $env:DATABASE_URL="sqlite+aiosqlite:///./robochat-dev.db"; $env:AUTO_CREATE_TABLES="true"; $env:REDIS_URL=""
  *   uv run --directory apps/server uvicorn app.main:app --host 127.0.0.1 --port 8000
  */
 const BASE = (process.env.SMOKE_BASE_URL ?? 'http://127.0.0.1:8000').replace(/\/$/, '');

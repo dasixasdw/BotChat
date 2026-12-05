@@ -28,7 +28,7 @@ class AISecretBox:
         self._key = HKDF(
             algorithm=hashes.SHA256(),
             length=32,
-            salt=b"botchat-ai-run-v1",
+            salt=b"robochat-ai-run-v1",
             info=b"ai-run-sensitive-payload",
         ).derive(configured.encode("utf-8"))
 
