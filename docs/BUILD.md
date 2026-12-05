@@ -328,13 +328,13 @@ Windows 的 `pnpm dev:server:sqlite`），自动使用 SQLite + 自动建表，�
 ### 3.2 Docker 镜像
 
 ```bash
-docker build -f deploy/Dockerfile.server -t botchat-server:0.1.7 .
+docker build -f deploy/Dockerfile.server -t botchat-server:1.0.0 .
 docker run --rm -p 8000:8000 \
   -v botchat_files:/data \
   -e DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/botchat" \
   -e JWT_SECRET="<至少 32 位随机字符串>" \
   -e REDIS_URL="redis://host:6379/0" \
-  botchat-server:0.1.7
+  botchat-server:1.0.0
 ```
 
 - 镜像以非 root（uid/gid `10001`）运行；`/data` 是密文缓存目录（`FILES_STORAGE_ROOT=/data/storage`），
@@ -342,7 +342,7 @@ docker run --rm -p 8000:8000 \
 - 首次连新库需要执行迁移（在容器内或本地用同一 `DATABASE_URL`）：
 
 ```bash
-docker run --rm -e DATABASE_URL="..." botchat-server:0.1.7 alembic upgrade head
+docker run --rm -e DATABASE_URL="..." botchat-server:1.0.0 alembic upgrade head
 # 或运行容器时加 -e AUTO_MIGRATE=true，让入口脚本启动前自动迁移
 ```
 

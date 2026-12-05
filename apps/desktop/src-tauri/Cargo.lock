@@ -282,7 +282,7 @@ dependencies = [
 
 [[package]]
 name = "botchat-desktop"
-version = "0.1.7"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",

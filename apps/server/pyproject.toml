@@ -1,6 +1,6 @@
 [project]
 name = "botchat-server"
-version = "0.1.7"
+version = "1.0.0"
 license = { text = "MIT" }
 description = "BotChat server: IM base + Bot/AI extension"
 readme = "README.md"

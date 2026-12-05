@@ -1,6 +1,6 @@
 {
   "name": "botchat",
-  "version": "0.1.7",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "BotChat: 模块化桌面聊天软件（IM 底座 + Bot/AI 扩展）",
