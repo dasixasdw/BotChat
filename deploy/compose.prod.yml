@@ -73,7 +73,9 @@ services:
       # 8000 只绑定回环（BIND_ADDR），由本机 Caddy/Nginx 反代；
       # 容器看到的来源是 docker 网关而不是 127.0.0.1，因此信任反代写入的 X-Forwarded-*。
       # 不要改成 0.0.0.0 直接暴露 8000。
-      FORWARDED_ALLOW_IPS: "*"
+      # 只信任回环 / Docker 私网网段写入的 X-Forwarded-*（限流按客户端 IP 依赖该头）；
+      # 反代若在其它网段，请把对应 CIDR 追加进这个列表。
+      FORWARDED_ALLOW_IPS: "127.0.0.1,::1,172.16.0.0/12"
       # 首次部署可临时设为 "true" 让入口脚本自动迁移，稳定后建议改回 false
       AUTO_MIGRATE: "false"
       # OpenAI-compatible AI Provider；SK 由桌面端用户输入，不放在服务端环境变量中

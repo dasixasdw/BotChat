@@ -89,6 +89,8 @@ grep -E '^(POSTGRES_PASSWORD|JWT_SECRET|AI_RUN_ENCRYPTION_KEY)=' deploy/.env.pro
 - `JWT_SECRET` 至少 32 位；生产环境使用默认值会**启动失败**（配置层强制校验）。
 - `AI_RUN_ENCRYPTION_KEY` **生产必填**（≥32 位、不要复用 JWT_SECRET）；未配置会启动失败，
   且它用于加密历史 AI run 的输入/SK，**一旦变更旧的 AI run 输入将无法解密**，请妥善备份。
+- `FORWARDED_ALLOW_IPS` 默认只信任 `127.0.0.1,::1,172.16.0.0/12`（本机 Caddy 与 Docker 私网）；
+  限流按客户端 IP 计数依赖该头，反代在其它网段时需显式追加对应 CIDR，不要改回 `*`。
 - `deploy/.env.prod` 已被 `.gitignore` 忽略，不要提交、不要丢；丢失会导致所有人重新登录。
 - 数据库密码只允许字母数字（脚本已处理），避免 `@ : /` 破坏 `DATABASE_URL`。
 

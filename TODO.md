@@ -394,6 +394,7 @@
 ### M3-USAGE · 用量与配额（🚧 主链路完成；管理端待做）
 
 - [x] M3-USAGE-1 token 计量（按 Bot/用户/会话维度）与 `usage` 表
+      触发层已把 Bot 运行归属到触发用户（`trigger_user_id`），Bot 用量计入该用户月度配额
       `usage_records`：用户必填，Bot / 会话 / run 可空（`bots`、`ai_runs` 属 M2，落表后再补外键），
       附 Alembic 迁移与三个维度索引；写入口只有内部 `UsageService.record()`（供 M2 AI runner 调用），
       **不对 HTTP 开放**——否则客户端可伪造用量
@@ -420,7 +421,8 @@
       持久化死信表待引入 admin 角色后补
 - [x] M3-OPS-4 测试：限流边界（REST/WS）、审计主链路与消息撤回审计用例已覆盖
 - [~] M3-OPS-5 限流与滥用防护加固：请求体上限、按 IP 限流、WS 连接/消息限流、限制慢消费者、
-      全局磁盘水位已完成；`FORWARDED_ALLOW_IPS` 仍是 `*`（仅适合反代隔离部署），文件清理策略未做
+      全局磁盘水位已完成；`FORWARDED_ALLOW_IPS` 默认收敛到回环 + Docker 私网（可追加 CIDR），
+      文件缓存过期/孤儿清理策略未做
 
 ### M3-RELEASE · 自动更新与发布（🚧）
 
@@ -854,8 +856,8 @@ ruff / mypy / contracts:check 全通过。
 - M2-PRES-4：多实例 Redis 一致性、过期广播未测（本机/CI 无 Redis）。
 - M3-GROUP：重新邀请是否恢复原角色待产品确认（当前保留原角色）。
 - M3-FILES-CHAT：上传进度/取消、孤儿密文清理/配额回收、ChatPage 端到端集成测试。
-- M3-OPS-5：`FORWARDED_ALLOW_IPS` 仍为 `*`（仅适合反代隔离部署）；文件缓存过期/孤儿清理策略未做。
+- M3-OPS-5：文件缓存过期/孤儿清理策略未做（`FORWARDED_ALLOW_IPS` 已默认收敛）。
 - M3-RELEASE：自动更新、托盘角标、强制代码签名、指标/告警未做。
-- M3-USAGE：Bot 运行的 token 用量尚未入账（`start_bot` 未传触发用户，`user_id` 为空即跳过记账）。
+- M3-USAGE：管理端跨用户查询仍需全局 admin 角色（M3-USAGE-4）。
 - X：SQLite 迁移 CI、main 分支保护、PR 阶段 Rust、依赖审计、Tauri CSP。
 - 工程：仍有 CRLF 文件（与 `.gitattributes` 不符），待单独归一 PR + CI 守卫。

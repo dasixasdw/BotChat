@@ -118,6 +118,8 @@ async def _on_message_created(event: DomainEvent) -> None:
                         bot_name=name,
                         trigger_message_id=payload.message_id,
                     ),
+                    # 归属到触发用户：Bot token 用量计入该用户配额（M3-USAGE）
+                    trigger_user_id=payload.sender_id,
                 )
             except IntegrityError:
                 # 唯一约束兜底：并发下同一 (bot, trigger_message_id) 只建一条

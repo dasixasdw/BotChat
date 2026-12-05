@@ -116,6 +116,8 @@ async def test_message_mention_triggers_bot_and_creates_run(
     assert runs[0].conversation_id == conversation_id
     assert runs[0].trigger_message_id == message_id
     assert runs[0].status == "queued"
+    # 触发用户归属：Bot 运行的 token 用量计入触发者配额（M3-USAGE）
+    assert runs[0].user_id == uuid.UUID(alice["user"]["id"])
 
 
 @pytest.mark.integration
