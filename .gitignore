@@ -29,6 +29,7 @@ apps/desktop/src-tauri/gen/
 .env
 .env.*
 !.env.example
+!apps/desktop/.env.production
 !deploy/.env.prod.example
 *.local
 

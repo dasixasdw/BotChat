@@ -115,7 +115,7 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env.prod \
 
 ```bash
 curl -fsS http://127.0.0.1:8000/healthz
-# {"status":"ok","name":"RoboChat","version":"1.0.0","environment":"prod"}
+# {"status":"ok","name":"RoboChat","version":"2.0.0","environment":"prod"}
 docker compose -f deploy/compose.prod.yml logs -f server
 ```
 
@@ -159,7 +159,7 @@ WebSocket：Caddy 自动处理 Upgrade，无需额外配置。
 powershell -ExecutionPolicy Bypass -File scripts/build-desktop.ps1 -ApiBaseUrl https://<你的域名>
 ```
 
-产物：`apps/desktop/src-tauri/target/release/bundle/nsis/RoboChat_1.0.0_x64-setup.exe`
+产物：`apps/desktop/src-tauri/target/release/bundle/nsis/RoboChat_2.0.0_x64-setup.exe`
 
 - 正式分发建议代码签名：`-Sign -CertThumbprint <SHA1>`（先 `scripts/generate-dev-cert.ps1`
   或使用公司签名证书），否则 Windows SmartScreen 会提示未知发布者。

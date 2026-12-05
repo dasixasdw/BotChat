@@ -232,8 +232,8 @@ pnpm dev:server
 2. 打 tag 并推送：
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v2.0.0
+git push origin v2.0.0
 ```
 
 3. `.github/workflows/release.yml` 自动执行：
@@ -242,7 +242,7 @@ git push origin v1.0.0
    - **Server（Docker）**：构建服务端镜像并导出离线包 `robochat-server-image.tar.gz`（附 sha256）；
    - **Publish**：汇总产物，自动创建 **draft Release**（含 Release Notes），人工检查后点击 **Publish release** 即可对外发布。
 
-4. 在 **Releases** 页面查看 `RoboChat v1.0.0`；draft 状态下仅维护者可见，确认无误后再发布。
+4. 在 **Releases** 页面查看 `RoboChat v2.0.0`；draft 状态下仅维护者可见，确认无误后再发布。
 
 > 代码签名可选：在仓库 Secrets 配置 `WINDOWS_CERT_PFX_BASE64` + `WINDOWS_CERT_PFX_PASSWORD`，
 > release 工作流会自动导入证书并签名（细节见 §0.2）；未配置则构建未签名版本。
@@ -252,7 +252,7 @@ git push origin v1.0.0
 **Actions → Release → Run workflow**：
 
 - `tag` 留空：仅构建并上传 workflow **Artifacts**，不创建 Release；
-- 填 `v1.0.0`：使用该 tag 的代码构建，并创建 draft Release。
+- 填 `v2.0.0`：使用该 tag 的代码构建，并创建 draft Release。
 
 ### 2.3 产物清单
 
@@ -328,13 +328,13 @@ Windows 的 `pnpm dev:server:sqlite`），自动使用 SQLite + 自动建表，�
 ### 3.2 Docker 镜像
 
 ```bash
-docker build -f deploy/Dockerfile.server -t robochat-server:1.0.0 .
+docker build -f deploy/Dockerfile.server -t robochat-server:2.0.0 .
 docker run --rm -p 8000:8000 \
   -v robochat_files:/data \
   -e DATABASE_URL="postgresql+asyncpg://user:pass@host:5432/robochat" \
   -e JWT_SECRET="<至少 32 位随机字符串>" \
   -e REDIS_URL="redis://host:6379/0" \
-  robochat-server:1.0.0
+  robochat-server:2.0.0
 ```
 
 - 镜像以非 root（uid/gid `10001`）运行；`/data` 是密文缓存目录（`FILES_STORAGE_ROOT=/data/storage`），
@@ -342,7 +342,7 @@ docker run --rm -p 8000:8000 \
 - 首次连新库需要执行迁移（在容器内或本地用同一 `DATABASE_URL`）：
 
 ```bash
-docker run --rm -e DATABASE_URL="..." robochat-server:1.0.0 alembic upgrade head
+docker run --rm -e DATABASE_URL="..." robochat-server:2.0.0 alembic upgrade head
 # 或运行容器时加 -e AUTO_MIGRATE=true，让入口脚本启动前自动迁移
 ```
 
